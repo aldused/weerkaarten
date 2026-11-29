@@ -32,6 +32,9 @@ select,input[type=search]{border:1px solid var(--wl-color-border-strong);backgro
 .kpi{padding:12px 14px}.kpi .v{font:700 24px/1.1 var(--wl-font-sans);margin:2px 0}.kpi .l{font:var(--wl-text-label-md);color:var(--wl-color-text-muted)}
 .kpi .s{font:var(--wl-text-body-sm);color:var(--wl-color-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi button{all:unset;cursor:pointer}
+.roadsurf-picker{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-bottom:12px;border-left:5px solid #e07000}
+.roadsurf-picker select{flex:0 1 300px;max-width:100%;min-width:0}
+.roadsurf-note{margin:10px 0 0}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px;align-items:start}
 .mapcard{padding:0;overflow:hidden}
 .maphead{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--wl-color-border)}
@@ -105,6 +108,12 @@ footer a{color:inherit}
 <div class="card err" id="err"></div>
 <div class="card banner" id="banner"><div><b id="bannerTitle">Gegevens laden…</b><div class="small muted" id="bannerTxt"></div></div></div>
 <div class="kpis" id="kpis"></div>
+<section class="card roadsurf-picker" aria-labelledby="roadsurf-title">
+  <div><h2 id="roadsurf-title">RoadSurf · 48 uur vooruit</h2><div class="small muted" id="roadsurf-status" role="status">Meetpunten in Rijnmond laden…</div></div>
+  <select id="roadsurf-station" aria-labelledby="roadsurf-title" aria-describedby="roadsurf-status" disabled>
+    <option value="">Kies een meetpunt in Rijnmond</option>
+  </select>
+</section>
 
 <div class="grid">
   <section class="card mapcard">
@@ -284,6 +293,23 @@ function computeNow(){
 }
 function inArea(s){return!area||s.prov===area}
 function label(s){return(s.road?s.road+' ':'')+(s.place||s.prov||'')}
+
+function drawRoadSurfPicker(){
+  const picker=$('#roadsurf-station');
+  const stations=IDS.map(id=>D.S[id])
+    .filter(s=>s.rs)
+    .map(s=>[s.id,[s.place||s.prov,s.road,s.id].filter(Boolean).join(' · ')])
+    .sort((a,b)=>a[1].localeCompare(b[1],'nl'));
+  const placeholder=new Option('Kies een meetpunt in Rijnmond','');
+  placeholder.disabled=true;
+  picker.replaceChildren(placeholder,...stations.map(([id,name])=>new Option(name,id)));
+  picker.value=D.S[sel]?.rs?sel:'';
+  picker.disabled=!stations.length;
+  const status=stations.length
+    ? `Berekende wegdektemperatuur voor ${stations.length} meetpunten in Rijnmond`
+    : 'Er zijn tijdelijk geen RoadSurf-verwachtingen beschikbaar.';
+  if($('#roadsurf-status').textContent!==status)$('#roadsurf-status').textContent=status;
+}
 
 // ---- kaart ----
 function initMap(){
@@ -489,6 +515,7 @@ function chart(series,opt){
 function drawDetail(){
   const s=D.S[sel];if(!s)return;
   const box=$('#detail');box.hidden=false;
+  $('#roadsurf-station').value=s.rs?s.id:'';
   const tObs=T.slice(0,NOBS);
   const ser=[];
   if(s.ta)ser.push({pts:tObs.map((t,i)=>[t,s.ta[i]]),color:'#94a3b8',w:1.2});
@@ -502,8 +529,9 @@ function drawDetail(){
   box.innerHTML=`<div class="hd"><div><h2>${s.id} ${s.road||''} ${tags(s)}</h2><div class="small muted">${[s.place,s.prov].filter(Boolean).join(' · ')}${s.k?` · lucht/dauwpunt: KNMI ${s.k[2]}`:''}${saltTxt(s)?` · <b style="color:#075985">${saltTxt(s)}</b>`:''}</div></div><button class="x" aria-label="Sluiten">×</button></div>
   <div class="facts"><div><b>${fmt(vNow)}</b><span>${step>=NOBS?'verwacht':'wegdek'} ${hm(T[step])}</span></div><div><b>${sgn(d1At(s,Math.min(step,NOBS-1)))}</b><span>°C per uur</span></div><div><b>${fmt(s.mn)}</b><span>min. 24 u</span></div><div><b>${vNow!=null&&tdv!=null?sgn(vNow-tdv):'–'}</b><span>t.o.v. dauwpunt</span></div></div>
   ${chart(ser,{w:Math.max(300,box.clientWidth-34),h:innerWidth<640?190:210,t0:T[0],t1,now:T[NOBS-1],cursor:T[step],zero:true,tick:s.rs?12:6,label:'Wegdektemperatuur '+s.id})}
-  <div class="keys"><span><i style="border-color:#00205b"></i>wegdek gemeten</span><span><i style="border-color:#6d28d9;border-top-style:dashed"></i>RWS-verwachting</span>${s.rs?'<span><i style="border-color:#e07000;border-top-style:dashed"></i>RoadSurf · tot 48 uur</span>':''}${s.ta?'<span><i style="border-color:#94a3b8"></i>lucht</span><span><i style="border-color:#0d9488;border-top-style:dashed"></i>dauwpunt</span>':''}</div>`;
-  box.querySelector('.x').onclick=()=>{sel=null;box.hidden=true;drawMarkers();drawList()};
+  <div class="keys"><span><i style="border-color:#00205b"></i>wegdek gemeten</span><span><i style="border-color:#6d28d9;border-top-style:dashed"></i>RWS-verwachting</span>${s.rs?'<span><i style="border-color:#e07000;border-top-style:dashed"></i>RoadSurf · tot 48 uur</span>':''}${s.ta?'<span><i style="border-color:#94a3b8"></i>lucht</span><span><i style="border-color:#0d9488;border-top-style:dashed"></i>dauwpunt</span>':''}</div>
+  ${!s.rs&&D.rs?'<p class="small muted roadsurf-note">RoadSurf is voor dit meetpunt niet beschikbaar. Kies hierboven een meetpunt in Rijnmond voor de 48-uursverwachting.</p>':''}`;
+  box.querySelector('.x').onclick=()=>{sel=null;box.hidden=true;$('#roadsurf-station').value='';drawMarkers();drawList()};
 }
 function select(id,pan){
   sel=id;const s=D.S[id];drawDetail();drawMarkers();drawList();
@@ -571,6 +599,7 @@ async function refresh(){
     const previousTime=step===NOBS-1 ? null : T[step];
     const d=prepare(snapshot);
     D=d;
+    drawRoadSurfPicker();
     if(initial){
       const provs=[...new Set(IDS.map(id=>D.S[id].prov).filter(Boolean))].sort();
       $('#area').insertAdjacentHTML('beforeend',provs.map(p=>`<option>${p}</option>`).join(''));
@@ -585,12 +614,22 @@ async function refresh(){
     if(initial&&area)fitArea();
     if(initial&&P.get('id')&&D.S[P.get('id')])select(P.get('id'),true);
     $('#err').style.display='none';
-  }catch(e){$('#err').style.display='block';$('#err').textContent='Gegevens konden niet worden geladen: '+e.message+(D?' — laatste geldige set blijft staan.':'');console.error(e)}
+  }catch(e){if(!D)$('#roadsurf-status').textContent='RoadSurf-gegevens konden niet worden geladen.';$('#err').style.display='block';$('#err').textContent='Gegevens konden niet worden geladen: '+e.message+(D?' — laatste geldige set blijft staan.':'');console.error(e)}
 }
 function fitArea(){const pts=IDS.map(id=>D.S[id]).filter(inArea).map(s=>[s.lat,s.lon]);if(pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:11});else map.setView([52.15,5.3],7)}
 
 document.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>{layer=b.dataset.layer;document.querySelectorAll('[data-layer]').forEach(x=>x.setAttribute('aria-pressed',x===b));drawLegend();drawMarkers()});
 $('#area').onchange=e=>{area=e.target.value;renderAll();fitArea()};
+$('#roadsurf-station').onchange=e=>{
+  const station=D?.S[e.target.value];
+  if(!station?.rs)return;
+  if(!inArea(station)){
+    area=station.prov||'';
+    $('#area').value=area;
+    renderAll();
+  }
+  select(station.id,true);
+};
 $('#roads').onchange=e=>toggleRoads(e.target.checked);
 $('#trucksOn').onchange=drawTrucks;$('#trailOn').onchange=drawTrail;
 $('#q').oninput=drawTable;$('#csv').onclick=csv;
