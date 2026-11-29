@@ -172,7 +172,7 @@ footer a{color:inherit}
 <ul class="small">
 <li><b>Metingen</b>: Rijkswaterstaat wegdeksensoren (rijkswaterstaatstrooit.nl), elke 5 minuten, hier per 10 minuten (laatste meting in dat vak). Ontbrekende metingen blijven leeg en worden nooit ingevuld.</li>
 <li><b>RWS-verwachting</b> (paars, stippel): de eigen GMS-verwachting van Rijkswaterstaat voor ruim 2 uur vooruit, per kwartier.</li>
-<li><b>RoadSurf</b> (oranje, alleen Rijnmond-meetpunten): Weerlab/Meteobewaking-berekening met FMI RoadSurf, RUC → HARMONIE, radar-vochtstart. Experimenteel.</li>
+<li><b>RoadSurf</b> (oranje, alleen Rijnmond-meetpunten): Berekende wegdektemperatuur voor maximaal 48 uur. De starttemperatuur komt van het RWS-meetpunt. FMI RoadSurf gebruikt doorgaans ICON-D2-RUC en daarna HARMONIE. Bij ontbrekende radarvochtstart rekent het model met een droge start. Restzout is onbekend.</li>
 <li><b>Lucht en dauwpunt</b>: dichtstbijzijnde KNMI-station (10-minutenwaarden). Wegdek − dauwpunt ≤ 0 betekent condensatie op het wegdek; samen met wegdek ≤ 0 °C geeft dat kans op rijp.</li>
 <li><b>Strooien</b>: posities en status van de strooiwagens (oranje = strooit, grijs = rijdt) en de route waar de afgelopen 6 uur is gestrooid komen rechtstreeks van rijkswaterstaatstrooit.nl, net als het zoutverbruik (kg) en de gereden kilometers. <span class="tag salt">gestrooid</span> = een strooiende wagen kwam binnen 1,5 km of de gestrooide route ligt binnen 400 m van het meetpunt. Alleen wegen van Rijkswaterstaat; provincies en gemeenten ontbreken.</li>
 <li><b>Risico</b>: <span class="tag r3">vorst</span> wegdek ≤ 0 °C · <span class="tag r2">kritiek</span> ≤ 1 °C of RWS-verwachting ≤ 0 °C · <span class="tag r1">let op</span> ≤ 3 °C of verwachting ≤ 1 °C · <span class="tag rijp">rijp</span> wegdek ≤ 0,5 °C en onder het dauwpunt. Temperatuur en dauwpunt geven een indicatie. De sensoren in deze feed leveren geen meting van wegdekvocht. Een strooimelding in de buurt zegt niets over de hoeveelheid zout op het meetpunt.</li>
@@ -243,7 +243,12 @@ function prepare(d){
     const td=k&&d.knmi.td[ki]?d.knmi.td[ki].slice(0,NOBS).map(v=>v==null?null:v/10+SHIFT):null;
     const ta=k&&d.knmi.ta[ki]?d.knmi.ta[ki].slice(0,NOBS).map(v=>v==null?null:v/10+SHIFT):null;
     let rs=null;
-    if(d.rs?.v?.[id]){const t0=Date.parse(d.rs.t0);rs=d.rs.v[id].map((v,i)=>[t0+i*3600e3,v==null?null:v/10+SHIFT]).filter(p=>p[0]<=T[NOBS-1]+24*3600e3)}
+    if(d.rs?.v?.[id]){
+      const t0=Date.parse(d.rs.t0), horizon=48*3600e3;
+      const future=d.rs.v[id].map((v,i)=>[t0+i*3600e3,v==null?null:v/10+SHIFT])
+        .filter(([t])=>t>=T[NOBS-1]&&t<=T[NOBS-1]+horizon);
+      if(future.some(([,v])=>v!=null))rs=future;
+    }
     const sr=d.strooi;
     S[id]={id,lon,lat,road,place,prov,k,ser:o.concat(gv),td,ta,rs,sg:sr?.last?.[id]?sr.last[id]*60000:null,sn:!!sr?.near?.includes(id)};
   }
@@ -497,7 +502,7 @@ function drawDetail(){
   box.innerHTML=`<div class="hd"><div><h2>${s.id} ${s.road||''} ${tags(s)}</h2><div class="small muted">${[s.place,s.prov].filter(Boolean).join(' · ')}${s.k?` · lucht/dauwpunt: KNMI ${s.k[2]}`:''}${saltTxt(s)?` · <b style="color:#075985">${saltTxt(s)}</b>`:''}</div></div><button class="x" aria-label="Sluiten">×</button></div>
   <div class="facts"><div><b>${fmt(vNow)}</b><span>${step>=NOBS?'verwacht':'wegdek'} ${hm(T[step])}</span></div><div><b>${sgn(d1At(s,Math.min(step,NOBS-1)))}</b><span>°C per uur</span></div><div><b>${fmt(s.mn)}</b><span>min. 24 u</span></div><div><b>${vNow!=null&&tdv!=null?sgn(vNow-tdv):'–'}</b><span>t.o.v. dauwpunt</span></div></div>
   ${chart(ser,{w:Math.max(300,box.clientWidth-34),h:innerWidth<640?190:210,t0:T[0],t1,now:T[NOBS-1],cursor:T[step],zero:true,tick:s.rs?12:6,label:'Wegdektemperatuur '+s.id})}
-  <div class="keys"><span><i style="border-color:#00205b"></i>wegdek gemeten</span><span><i style="border-color:#6d28d9;border-top-style:dashed"></i>RWS-verwachting</span>${s.rs?'<span><i style="border-color:#e07000;border-top-style:dashed"></i>RoadSurf</span>':''}${s.ta?'<span><i style="border-color:#94a3b8"></i>lucht</span><span><i style="border-color:#0d9488;border-top-style:dashed"></i>dauwpunt</span>':''}</div>`;
+  <div class="keys"><span><i style="border-color:#00205b"></i>wegdek gemeten</span><span><i style="border-color:#6d28d9;border-top-style:dashed"></i>RWS-verwachting</span>${s.rs?'<span><i style="border-color:#e07000;border-top-style:dashed"></i>RoadSurf · tot 48 uur</span>':''}${s.ta?'<span><i style="border-color:#94a3b8"></i>lucht</span><span><i style="border-color:#0d9488;border-top-style:dashed"></i>dauwpunt</span>':''}</div>`;
   box.querySelector('.x').onclick=()=>{sel=null;box.hidden=true;drawMarkers();drawList()};
 }
 function select(id,pan){
