@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="nl">
-<head><script src="/weerlab-native-only.js?v=20261027-audit2"></script>
+<head><script src="/weerlab-native-only.js?v=20261129-pluim"></script>
 <meta charset="UTF-8">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -74,7 +74,7 @@
   <div class="header">
     <div>
       <div class="header-titel">📊 Ensemble pluim</div>
-      <div class="header-sub">Weerbewaking — ECMWF IFS-ENS · 50 verstoorde leden + Controle (51 berekeningen) · exacte HRES uit dezelfde run · actuele één-run-dekking</div>
+      <div class="header-sub">Weerbewaking — ECMWF IFS-ENS · 50 verstoorde leden + Controle (51 berekeningen) · HRES indien beschikbaar · actuele één-run-dekking</div>
     </div>
     <div class="header-rechts">
       <div class="datum" id="hdrDatum">—</div>
@@ -438,7 +438,7 @@ async function fetchEnsemble(lat, lon, runMeta, force = false) {
     throw new Error(e?.message || String(e));
   }
 }
-async function fetchHres(lat, lon, runMeta, force = false, optional = false) {
+async function fetchHres(lat, lon, runMeta, force = false) {
   const runInitialization = runInitializationFromMeta(runMeta);
   const url = `https://single-runs-api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
     + `&hourly=temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m,snowfall`
@@ -446,7 +446,7 @@ async function fetchHres(lat, lon, runMeta, force = false, optional = false) {
     + `&forecast_days=${SOURCE_FORECAST_DAYS}&temporal_resolution=native&timezone=GMT&wind_speed_unit=kmh`;
   try {
     const sentinel = runMetaSentinel(runMeta);
-    const data = await fetchJson(url, optional ? 8000 : 45000, optional ? 1 : 3, force, true, `hres:${sentinel}`);
+    const data = await fetchJson(url, 8000, 1, force, true, `hres:${sentinel}`);
     // IFS HRES eindigt operationeel na 10 dagen, terwijl ENS 15 dagen haalt.
     // De startcyclus moet exact gelijk zijn; een kortere HRES-staart is geldig
     // en wordt later als ontbrekend op de langere ENS-as uitgelijnd.
@@ -479,7 +479,7 @@ function embeddedHresFromEnsemble(ens, runMeta) {
 
 async function fetchCoherentPlumeBatch(lat, lon, force = false) {
   const runControl = window.WeerlabPlumeRuns;
-  const locationMode = await runControl?.ensureLocation?.(lat, lon);
+  await runControl?.ensureLocation?.(lat, lon);
   const selectedRunMs = Date.parse(runControl?.selectedRunIso?.() || '');
   const liveRunMs = Number(runControl?.state?.liveMeta?.last_run_initialisation_time) * 1000;
   if (Number.isFinite(selectedRunMs) && selectedRunMs === liveRunMs) {
@@ -494,10 +494,10 @@ async function fetchCoherentPlumeBatch(lat, lon, force = false) {
     let hres = embeddedHresFromEnsemble(ens, metaBefore);
     if (!hres) {
       try {
-        hres = await fetchHres(lat, lon, metaBefore, force || attempt > 0, locationMode?.fallback);
+        hres = await fetchHres(lat, lon, metaBefore, force || attempt > 0);
       } catch (error) {
-        if (!locationMode?.fallback) throw error;
-        console.warn('Geen HRES voor vrije pluimlocatie:', error.message);
+        // HRES is een extra lijn. De 51 leden van de gekozen ENS-run zijn voldoende.
+        console.warn('Geen HRES voor deze ECMWF-run:', error.message);
       }
     }
     const metaAfter = await fetchRunMeta();

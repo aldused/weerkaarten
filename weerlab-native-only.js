@@ -3,14 +3,15 @@
 const ROOT='https://om.weerlab.nl',nativeFetch=g.fetch?.bind(g);
 // Private-use ECMWF exception: only free ensemble endpoints, never customer API/key.
 const freeModels=new Set(['ecmwf_ifs025','ecmwf_ifs025_ensemble','ecmwf_ifs_europe_ensemble']);
-const freeCache=new Map();let freeMetaPromise=null,freeMetaAt=0,freeChoice=null,freeStandard=null;
+const freeCache=new Map();let freeMetaPromise=null,freeMetaAt=0,freeStandard=null;
+const forecastHours=hour=>[0,12].includes(hour)?360:144;
 const freeJson=d=>new Response(JSON.stringify(d),{headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 function chargeFree(cost){
  const now=Date.now(),key='weerlab-free-ecmwf-browser',day=new Date(now).toISOString().slice(0,10);
  let d;try{d=JSON.parse(localStorage.getItem(key)||'null');}catch{}
  if(!d||d.day!==day)d={day,credits:0,recent:[]};d.recent=d.recent.filter(r=>now-r[0]<61000);
  if(d.credits+cost>1000)throw Error('Gratis pluimlimiet voor vandaag bereikt; gebruik een van de vaste archiefpunten.');
- if(d.recent.reduce((n,r)=>n+r[1],0)+cost>150)throw Error('Even wachten: de gratis pluimlimiet per minuut is bereikt. Probeer over één minuut opnieuw.');
+ if(d.recent.reduce((n,r)=>n+r[1],0)+cost>600)throw Error('Even wachten: de gratis pluimlimiet per minuut is bereikt. Probeer over één minuut opnieuw.');
  d.credits+=cost;d.recent.push([now,cost]);try{localStorage.setItem(key,JSON.stringify(d));}catch{}
 }
 async function freeLatestMetadata(){
@@ -21,14 +22,23 @@ async function freeLatestMetadata(){
    nativeFetch('https://ensemble-api.open-meteo.com/data/ecmwf_ifs025_ensemble/static/meta.json').then(r=>{if(!r.ok)throw Error('Metadata');return r.json();}),
    nativeFetch('https://ensemble-api.open-meteo.com/data_run/ecmwf_ifs_europe_ensemble/latest.json').then(r=>{if(!r.ok)throw Error('Vroege metadata');return r.json();})]);
   const candidates=[];
-  if(results[0].status==='fulfilled'){const m=results[0].value;if(Number.isFinite(m.last_run_initialisation_time))candidates.push(freeStandard={...m,free_model:'ecmwf_ifs025'});}
+  freeStandard=null;
+  if(results[0].status==='fulfilled'){
+   const m=results[0].value,start=m.last_run_initialisation_time,hour=new Date(start*1000).getUTCHours();
+   const end=start+forecastHours(hour)*3600;
+   // The metadata can include the last native interval's exclusive end.
+   if(Number.isFinite(start)&&[0,6,12,18].includes(hour)&&m.data_end_time>=end){
+    freeStandard={...m,data_end_time:end,free_model:'ecmwf_ifs025'};
+    candidates.push(freeStandard);
+   }
+  }
   if(results[1].status==='fulfilled'){
    const m=results[1].value,t=Date.parse(m.reference_time)/1000,end=Date.parse(m.valid_times?.at(-1))/1000,h=new Date(t*1000).getUTCHours();
-   if([0,6].includes(h)&&end-t>=([0].includes(h)?360:144)*3600)candidates.push({last_run_initialisation_time:t,last_run_availability_time:Date.parse(m.created_at)/1000,last_run_modification_time:Date.parse(m.created_at)/1000,data_end_time:end,temporal_resolution_seconds:3600,free_model:'ecmwf_ifs_europe_ensemble'});
+   if([0,6].includes(h)&&end-t>=forecastHours(h)*3600)candidates.push({last_run_initialisation_time:t,last_run_availability_time:Date.parse(m.created_at)/1000,last_run_modification_time:Date.parse(m.created_at)/1000,data_end_time:end,temporal_resolution_seconds:3600,free_model:'ecmwf_ifs_europe_ensemble'});
   }
   candidates.sort((a,b)=>b.last_run_initialisation_time-a.last_run_initialisation_time||(b.free_model==='ecmwf_ifs_europe_ensemble')-(a.free_model==='ecmwf_ifs_europe_ensemble'));
   if(!candidates.length)throw Error('Gratis ECMWF-runmetadata tijdelijk niet beschikbaar');
-  freeChoice=candidates[0];return freeChoice;
+  return candidates[0];
  })().catch(e=>{freeMetaPromise=null;throw e;});return freeMetaPromise;
 }
 async function freeMetadata(full=false){
@@ -48,7 +58,7 @@ async function freeEnsemble(url,options){
  else{if(runMs!==freeStandard?.last_run_initialisation_time*1000)throw Error('Deze historische ECMWF-run ontbreekt in de gratis bron');p.delete('run');}
  p.delete('apikey');
  for(const k of [...p.keys()])if(k.startsWith('_'))p.delete(k);
- const hours=[0,12].includes(new Date(requested+'Z').getUTCHours())?360:144;
+ const hours=forecastHours(new Date(runMs).getUTCHours());
  p.set('forecast_days',hours===360?'16':'7');p.set('timezone','GMT');for(const k of ['start_hour','end_hour','start_date','end_date'])p.delete(k);p.set('elevation',(p.get('latitude')||'').split(',').map(()=> 'nan').join(','));
  if(p.get('models')==='ecmwf_ifs025'){p.delete('forecast_days');p.set('start_hour',requested);p.set('end_hour',new Date(runMs+hours*3600000).toISOString().slice(0,16));}
  const key=u.href,cached=freeCache.get(key);if(cached&&Date.now()-cached.at<300000)return (await cached.promise).clone();
