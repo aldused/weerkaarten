@@ -110,7 +110,7 @@ footer a{color:inherit}
 <div class="card banner" id="banner"><div><b id="bannerTitle">Gegevens laden…</b><div class="small muted" id="bannerTxt"></div></div></div>
 <div class="kpis" id="kpis"></div>
 <section class="card roadsurf-picker" aria-labelledby="roadsurf-title">
-  <div><h2 id="roadsurf-title">RoadSurf · 48 uur vooruit</h2><div class="small muted" id="roadsurf-status" role="status">Landelijke meetpunten laden…</div><a class="small" href="#wegdek-verwachting">Open de 48-uurstabel ↓</a></div>
+  <div><h2 id="roadsurf-title">RoadSurf · 48 uur vooruit</h2><div class="small muted" id="roadsurf-status" role="status">Landelijke meetpunten laden…</div><a class="small" href="#wegdek-grafiek">Open 48-uursgrafiek ↓</a> · <a class="small" href="#wegdek-verwachting">Open de 48-uurstabel ↓</a></div>
   <select id="roadsurf-station" aria-labelledby="roadsurf-title" aria-describedby="roadsurf-status" disabled>
     <option value="">Kies een meetpunt</option>
   </select>
@@ -147,6 +147,8 @@ footer a{color:inherit}
     </section>
   </aside>
 </div>
+
+<section id="wegdek-grafiek" class="full" aria-label="Interactieve wegdekverwachting"></section>
 
 <section class="card full">
   <h2>Verloop alle meetpunten</h2>
@@ -225,6 +227,7 @@ footer a{color:inherit}
 <script src="beta-wegdek/assets/leaflet.js"></script>
 <script src="strooien.js?v=1"></script>
 <script src="wegdek-verwachting.js?v=2"></script>
+<script src="wegdek-grafiek.js?v=1"></script>
 <script>
 'use strict';
 const P=new URLSearchParams(location.search);
@@ -234,6 +237,7 @@ const DEMO_STROOI=LOCAL&&P.has('demoStrooi'); // verzonnen strooinacht, alleen l
 const SHIFT=LOCAL&&P.get('scenario')==='vorst'?-9:0; // demo: alles 9 °C kouder om de risicoweergave te zien
 const $=s=>document.querySelector(s);
 const forecastTable=createWegdekForecastTable($('#wegdek-verwachting'));
+const roadChart=createRoadWeatherChart($('#wegdek-grafiek'));
 const fmt=(v,d=1)=>v==null||isNaN(v)?'–':v.toFixed(d).replace('.',',').replace('-','−');
 const sgn=v=>v==null?'–':(v>0?'+':'')+fmt(v);
 const TZ='Europe/Amsterdam';
@@ -271,6 +275,21 @@ async function load(){
 function currentRoadSurf(rs){
   const age=Date.now()-Date.parse(rs?.observed || rs?.run);
   return age>=-5*60e3 && age<=2*3600e3;
+}
+
+function updateRoadChart(d, preferred){
+  const rs=d?.rs;
+  if(!rs){roadChart.update(null);return;}
+  const first=Date.parse(rs.t0);
+  const ids=Object.keys(rs.v).filter(id=>d.S[id]?.rs);
+  const temps=row=>(row||[]).map(value=>Number.isFinite(value)?value/10+SHIFT:null);
+  const stations=ids.map(id=>{
+    const s=d.S[id], wx=rs.weather?.[id];
+    return {id,label:[s.place,s.road,id].filter(Boolean).join(' · '),
+      road:temps(rs.v[id]),air:temps(wx?.air),dew:temps(wx?.dew)};
+  }).sort((a,b)=>a.label.localeCompare(b.label,'nl'));
+  const length=Math.max(0,...ids.map(id=>rs.v[id].length));
+  roadChart.update({run:rs.run,observed:rs.observed,times:Array.from({length},(_,i)=>first+i*3600e3),stations},preferred);
 }
 
 function prepare(d){
@@ -585,6 +604,7 @@ function drawDetail(){
   box.querySelector('.x').onclick=()=>{sel=null;box.hidden=true;$('#roadsurf-station').value='';drawMarkers();drawList()};
 }
 function select(id,pan){
+  roadChart.select(id);
   sel=id;const s=D.S[id];drawDetail();drawMarkers();drawList();
   if(pan&&s)map.setView([s.lat,s.lon],Math.max(map.getZoom(),10));
   if(pan&&innerWidth<1100)$('#detail').scrollIntoView({behavior:'smooth',block:'nearest'});
@@ -652,6 +672,7 @@ async function refresh(){
     D=d;
     drawRoadSurfPicker();
     forecastTable.update(snapshot);
+    updateRoadChart(snapshot,initial?P.get('id'):null);
     if(initial){
       const provs=[...new Set(IDS.map(id=>D.S[id].prov).filter(Boolean))].sort();
       $('#area').insertAdjacentHTML('beforeend',provs.map(p=>`<option>${p}</option>`).join(''));
@@ -670,11 +691,13 @@ async function refresh(){
     if(!D){
       $('#roadsurf-status').textContent='RoadSurf-gegevens konden niet worden geladen.';
       forecastTable.update(null);
+      updateRoadChart(null);
     }else if(D.rs&&!currentRoadSurf(D.rs)){
       D.rs=null;
       for(const station of Object.values(D.S))station.rs=null;
       drawRoadSurfPicker();
       forecastTable.update(D);
+      updateRoadChart(null);
       if(sel)drawDetail();
     }
     $('#err').style.display='block';
