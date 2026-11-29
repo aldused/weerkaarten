@@ -268,7 +268,13 @@ async function load(){
   throw lastErr;
 }
 
+function currentRoadSurf(rs){
+  const age=Date.now()-Date.parse(rs?.observed || rs?.run);
+  return age>=-5*60e3 && age<=2*3600e3;
+}
+
 function prepare(d){
+  if(!currentRoadSurf(d.rs))d.rs=null;
   const n=d.n;T=[];for(let i=0;i<n;i++)T.push((d.t0+i*d.dt)*60000);
   NOBS=n;
   // laatste tijdstap met metingen
@@ -660,7 +666,21 @@ async function refresh(){
     if(initial&&area)fitArea();
     if(initial&&P.get('id')&&D.S[P.get('id')])select(P.get('id'),true);
     $('#err').style.display='none';
-  }catch(e){if(!D){$('#roadsurf-status').textContent='RoadSurf-gegevens konden niet worden geladen.';forecastTable.update(null)}$('#err').style.display='block';$('#err').textContent='Gegevens konden niet worden geladen: '+e.message+(D?' — laatste geldige set blijft staan.':'');console.error(e)}
+  }catch(e){
+    if(!D){
+      $('#roadsurf-status').textContent='RoadSurf-gegevens konden niet worden geladen.';
+      forecastTable.update(null);
+    }else if(D.rs&&!currentRoadSurf(D.rs)){
+      D.rs=null;
+      for(const station of Object.values(D.S))station.rs=null;
+      drawRoadSurfPicker();
+      forecastTable.update(D);
+      if(sel)drawDetail();
+    }
+    $('#err').style.display='block';
+    $('#err').textContent='Gegevens konden niet worden geladen: '+e.message+(D?' — laatste geldige waarnemingen blijven staan.':'');
+    console.error(e);
+  }
 }
 function fitArea(){const pts=IDS.map(id=>D.S[id]).filter(inArea).map(s=>[s.lat,s.lon]);if(pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:11});else map.setView([52.15,5.3],7)}
 
