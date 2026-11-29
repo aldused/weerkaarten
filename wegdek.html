@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="weerlab_design_tokens.css">
 <link rel="stylesheet" href="beta-wegdek/assets/leaflet.css">
 <link rel="stylesheet" href="strooien.css?v=1">
+<link rel="stylesheet" href="wegdek-verwachting.css?v=1">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:var(--wl-color-background);color:var(--wl-color-text);font:var(--wl-text-body-md)}
@@ -109,7 +110,7 @@ footer a{color:inherit}
 <div class="card banner" id="banner"><div><b id="bannerTitle">Gegevens laden…</b><div class="small muted" id="bannerTxt"></div></div></div>
 <div class="kpis" id="kpis"></div>
 <section class="card roadsurf-picker" aria-labelledby="roadsurf-title">
-  <div><h2 id="roadsurf-title">RoadSurf · 48 uur vooruit</h2><div class="small muted" id="roadsurf-status" role="status">Landelijke meetpunten laden…</div></div>
+  <div><h2 id="roadsurf-title">RoadSurf · 48 uur vooruit</h2><div class="small muted" id="roadsurf-status" role="status">Landelijke meetpunten laden…</div><a class="small" href="#wegdek-verwachting">Open de 48-uurstabel ↓</a></div>
   <select id="roadsurf-station" aria-labelledby="roadsurf-title" aria-describedby="roadsurf-status" disabled>
     <option value="">Kies een meetpunt</option>
   </select>
@@ -153,6 +154,37 @@ footer a{color:inherit}
   <div id="natChart"></div>
 </section>
 
+<section class="card full forecast-48" id="wegdek-verwachting" aria-labelledby="forecast-title">
+  <div class="forecast-header">
+    <h2 id="forecast-title">Wegdektemperaturen komende 48 uur</h2>
+    <div class="forecast-periods" role="group" aria-label="Verwacht tijdvak">
+      <button type="button" data-period="0" aria-pressed="true" disabled>0–24 uur</button>
+      <button type="button" data-period="1" aria-pressed="false" disabled>24–48 uur</button>
+    </div>
+  </div>
+  <div class="forecast-tools">
+    <div class="forecast-filters">
+      <label class="small" for="forecast-province">Provincie
+        <select id="forecast-province" disabled><option value="">Heel Nederland</option></select>
+      </label>
+      <input type="search" id="forecast-search" aria-label="Zoek een meetpunt voor de verwachting" placeholder="Zoek station, weg of plaats" disabled>
+    </div>
+    <div class="forecast-pagination small" aria-label="Meetpunten per pagina">
+      <button type="button" data-page="-1" aria-label="Vorige meetpunten" disabled>Vorige</button>
+      <span class="forecast-page" aria-live="polite"></span>
+      <button type="button" data-page="1" aria-label="Volgende meetpunten" disabled>Volgende</button>
+    </div>
+  </div>
+  <p class="forecast-status small muted" role="status">Verwachting laden…</p>
+  <div class="forecast-scroll" tabindex="0" role="region" aria-label="Wegdekverwachting per uur, horizontaal scrollbaar" hidden></div>
+  <div class="forecast-legend small" aria-label="Temperatuurlegenda">
+    <span class="forecast-frost">Onder 0 °C</span><span class="forecast-cold">0 tot 3 °C</span>
+    <span class="forecast-mild">3 tot 10 °C</span><span class="forecast-warm">Vanaf 10 °C</span>
+    <span class="forecast-missing">Geen gegevens</span><span class="forecast-dewkey">Wegdek ≤ dauwpunt</span>
+  </div>
+  <p class="small muted forecast-source">RoadSurf berekent de wegdektemperatuur. Bij wegdek op of onder het dauwpunt is condens of rijp mogelijk. De weerrijen tonen het gemiddelde van de gefilterde meetpunten uit dezelfde modelinvoer. De stationsgrafiek op de kaart toont ook de RWS-verwachting voor de eerste uren.</p>
+</section>
+
 <section class="card full">
   <div class="tablehead"><div><h2>Alle meetpunten</h2><div class="small muted" id="count"></div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><input type="search" id="q" placeholder="Zoek station, weg of plaats" aria-label="Zoeken"><button class="seg" id="csv" style="border:1px solid var(--wl-color-border-strong);padding:6px 12px;border-radius:8px;cursor:pointer;background:var(--wl-color-surface)">CSV</button></div></div>
@@ -192,6 +224,7 @@ footer a{color:inherit}
 
 <script src="beta-wegdek/assets/leaflet.js"></script>
 <script src="strooien.js?v=1"></script>
+<script src="wegdek-verwachting.js?v=1"></script>
 <script>
 'use strict';
 const P=new URLSearchParams(location.search);
@@ -200,6 +233,7 @@ const R2='https://data.weerlab.nl/wegdek/live.json';
 const DEMO_STROOI=LOCAL&&P.has('demoStrooi'); // verzonnen strooinacht, alleen lokaal
 const SHIFT=LOCAL&&P.get('scenario')==='vorst'?-9:0; // demo: alles 9 °C kouder om de risicoweergave te zien
 const $=s=>document.querySelector(s);
+const forecastTable=createWegdekForecastTable($('#wegdek-verwachting'));
 const fmt=(v,d=1)=>v==null||isNaN(v)?'–':v.toFixed(d).replace('.',',').replace('-','−');
 const sgn=v=>v==null?'–':(v>0?'+':'')+fmt(v);
 const TZ='Europe/Amsterdam';
@@ -611,6 +645,7 @@ async function refresh(){
     const d=prepare(snapshot);
     D=d;
     drawRoadSurfPicker();
+    forecastTable.update(snapshot);
     if(initial){
       const provs=[...new Set(IDS.map(id=>D.S[id].prov).filter(Boolean))].sort();
       $('#area').insertAdjacentHTML('beforeend',provs.map(p=>`<option>${p}</option>`).join(''));
@@ -625,7 +660,7 @@ async function refresh(){
     if(initial&&area)fitArea();
     if(initial&&P.get('id')&&D.S[P.get('id')])select(P.get('id'),true);
     $('#err').style.display='none';
-  }catch(e){if(!D)$('#roadsurf-status').textContent='RoadSurf-gegevens konden niet worden geladen.';$('#err').style.display='block';$('#err').textContent='Gegevens konden niet worden geladen: '+e.message+(D?' — laatste geldige set blijft staan.':'');console.error(e)}
+  }catch(e){if(!D){$('#roadsurf-status').textContent='RoadSurf-gegevens konden niet worden geladen.';forecastTable.update(null)}$('#err').style.display='block';$('#err').textContent='Gegevens konden niet worden geladen: '+e.message+(D?' — laatste geldige set blijft staan.':'');console.error(e)}
 }
 function fitArea(){const pts=IDS.map(id=>D.S[id]).filter(inArea).map(s=>[s.lat,s.lon]);if(pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:11});else map.setView([52.15,5.3],7)}
 
