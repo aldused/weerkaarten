@@ -109,9 +109,9 @@ footer a{color:inherit}
 <div class="card banner" id="banner"><div><b id="bannerTitle">Gegevens laden…</b><div class="small muted" id="bannerTxt"></div></div></div>
 <div class="kpis" id="kpis"></div>
 <section class="card roadsurf-picker" aria-labelledby="roadsurf-title">
-  <div><h2 id="roadsurf-title">RoadSurf · 48 uur vooruit</h2><div class="small muted" id="roadsurf-status" role="status">Meetpunten in Rijnmond laden…</div></div>
+  <div><h2 id="roadsurf-title">RoadSurf · 48 uur vooruit</h2><div class="small muted" id="roadsurf-status" role="status">Landelijke meetpunten laden…</div></div>
   <select id="roadsurf-station" aria-labelledby="roadsurf-title" aria-describedby="roadsurf-status" disabled>
-    <option value="">Kies een meetpunt in Rijnmond</option>
+    <option value="">Kies een meetpunt</option>
   </select>
 </section>
 
@@ -181,7 +181,7 @@ footer a{color:inherit}
 <ul class="small">
 <li><b>Metingen</b>: Rijkswaterstaat wegdeksensoren (rijkswaterstaatstrooit.nl), elke 5 minuten, hier per 10 minuten (laatste meting in dat vak). Ontbrekende metingen blijven leeg en worden nooit ingevuld.</li>
 <li><b>RWS-verwachting</b> (paars, stippel): de eigen GMS-verwachting van Rijkswaterstaat voor ruim 2 uur vooruit, per kwartier.</li>
-<li><b>RoadSurf</b> (oranje, alleen Rijnmond-meetpunten): Berekende wegdektemperatuur voor maximaal 48 uur. De starttemperatuur komt van het RWS-meetpunt. FMI RoadSurf gebruikt doorgaans ICON-D2-RUC en daarna HARMONIE. Bij ontbrekende radarvochtstart rekent het model met een droge start. Restzout is onbekend.</li>
+<li><b>RoadSurf</b> (oranje): Berekende wegdektemperatuur voor maximaal 48 uur bij RWS-meetpunten in Nederland met een recente startmeting. FMI RoadSurf gebruikt doorgaans ICON-D2-RUC en daarna HARMONIE. Bij ontbrekende radarvochtstart rekent het model met een droge start. Restzout is onbekend.</li>
 <li><b>Lucht en dauwpunt</b>: dichtstbijzijnde KNMI-station (10-minutenwaarden). Wegdek − dauwpunt ≤ 0 betekent condensatie op het wegdek; samen met wegdek ≤ 0 °C geeft dat kans op rijp.</li>
 <li><b>Strooien</b>: posities en status van de strooiwagens (oranje = strooit, grijs = rijdt) en de route waar de afgelopen 6 uur is gestrooid komen rechtstreeks van rijkswaterstaatstrooit.nl, net als het zoutverbruik (kg) en de gereden kilometers. <span class="tag salt">gestrooid</span> = een strooiende wagen kwam binnen 1,5 km of de gestrooide route ligt binnen 400 m van het meetpunt. Alleen wegen van Rijkswaterstaat; provincies en gemeenten ontbreken.</li>
 <li><b>Risico</b>: <span class="tag r3">vorst</span> wegdek ≤ 0 °C · <span class="tag r2">kritiek</span> ≤ 1 °C of RWS-verwachting ≤ 0 °C · <span class="tag r1">let op</span> ≤ 3 °C of verwachting ≤ 1 °C · <span class="tag rijp">rijp</span> wegdek ≤ 0,5 °C en onder het dauwpunt. Temperatuur en dauwpunt geven een indicatie. De sensoren in deze feed leveren geen meting van wegdekvocht. Een strooimelding in de buurt zegt niets over de hoeveelheid zout op het meetpunt.</li>
@@ -296,17 +296,28 @@ function label(s){return(s.road?s.road+' ':'')+(s.place||s.prov||'')}
 
 function drawRoadSurfPicker(){
   const picker=$('#roadsurf-station');
-  const stations=IDS.map(id=>D.S[id])
-    .filter(s=>s.rs)
-    .map(s=>[s.id,[s.place||s.prov,s.road,s.id].filter(Boolean).join(' · ')])
-    .sort((a,b)=>a[1].localeCompare(b[1],'nl'));
-  const placeholder=new Option('Kies een meetpunt in Rijnmond','');
+  const stations=IDS.map(id=>D.S[id]).filter(s=>s.rs);
+  const provinces=new Map();
+  for(const s of stations){
+    const province=s.prov||'Overige meetpunten';
+    const name=[s.place,s.road,s.id].filter(Boolean).join(' · ');
+    if(!provinces.has(province))provinces.set(province,[]);
+    provinces.get(province).push([name,s.id]);
+  }
+  const groups=[...provinces].sort((a,b)=>a[0].localeCompare(b[0],'nl')).map(([province,options])=>{
+    const group=document.createElement('optgroup');
+    group.label=province;
+    options.sort((a,b)=>a[0].localeCompare(b[0],'nl'));
+    group.append(...options.map(([name,id])=>new Option(name,id)));
+    return group;
+  });
+  const placeholder=new Option('Kies een meetpunt','');
   placeholder.disabled=true;
-  picker.replaceChildren(placeholder,...stations.map(([id,name])=>new Option(name,id)));
+  picker.replaceChildren(placeholder,...groups);
   picker.value=D.S[sel]?.rs?sel:'';
   picker.disabled=!stations.length;
   const status=stations.length
-    ? `Berekende wegdektemperatuur voor ${stations.length} meetpunten in Rijnmond`
+    ? `Berekende wegdektemperatuur voor ${stations.length} meetpunten in Nederland`
     : 'Er zijn tijdelijk geen RoadSurf-verwachtingen beschikbaar.';
   if($('#roadsurf-status').textContent!==status)$('#roadsurf-status').textContent=status;
 }
@@ -530,7 +541,7 @@ function drawDetail(){
   <div class="facts"><div><b>${fmt(vNow)}</b><span>${step>=NOBS?'verwacht':'wegdek'} ${hm(T[step])}</span></div><div><b>${sgn(d1At(s,Math.min(step,NOBS-1)))}</b><span>°C per uur</span></div><div><b>${fmt(s.mn)}</b><span>min. 24 u</span></div><div><b>${vNow!=null&&tdv!=null?sgn(vNow-tdv):'–'}</b><span>t.o.v. dauwpunt</span></div></div>
   ${chart(ser,{w:Math.max(300,box.clientWidth-34),h:innerWidth<640?190:210,t0:T[0],t1,now:T[NOBS-1],cursor:T[step],zero:true,tick:s.rs?12:6,label:'Wegdektemperatuur '+s.id})}
   <div class="keys"><span><i style="border-color:#00205b"></i>wegdek gemeten</span><span><i style="border-color:#6d28d9;border-top-style:dashed"></i>RWS-verwachting</span>${s.rs?'<span><i style="border-color:#e07000;border-top-style:dashed"></i>RoadSurf · tot 48 uur</span>':''}${s.ta?'<span><i style="border-color:#94a3b8"></i>lucht</span><span><i style="border-color:#0d9488;border-top-style:dashed"></i>dauwpunt</span>':''}</div>
-  ${!s.rs&&D.rs?'<p class="small muted roadsurf-note">RoadSurf is voor dit meetpunt niet beschikbaar. Kies hierboven een meetpunt in Rijnmond voor de 48-uursverwachting.</p>':''}`;
+  ${!s.rs&&D.rs?'<p class="small muted roadsurf-note">RoadSurf is voor dit meetpunt momenteel niet beschikbaar. Kies hierboven een meetpunt met een verwachting.</p>':''}`;
   box.querySelector('.x').onclick=()=>{sel=null;box.hidden=true;$('#roadsurf-station').value='';drawMarkers();drawList()};
 }
 function select(id,pan){
