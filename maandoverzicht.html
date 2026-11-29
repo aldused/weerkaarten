@@ -309,20 +309,26 @@ function vulStations() {
 }
 
 function vulJaren() {
-  var sel = document.getElementById('sj');
-  for (var j = J; j >= 1957; j--) {
-    var o = document.createElement('option');
-    o.value = o.textContent = j;
-    sel.appendChild(o);
-  }
+  var jaren = new Set([liveMaand.jaar, J]);
+  Object.keys(D).forEach(function(datum) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(datum)) jaren.add(+datum.slice(0, 4));
+  });
+
+  var opties = document.createDocumentFragment();
+  Array.from(jaren).sort(function(a, b) { return b - a; }).forEach(function(jaar) {
+    var optie = document.createElement('option');
+    optie.value = optie.textContent = jaar;
+    opties.appendChild(optie);
+  });
+  var keuze = document.getElementById('sj');
+  keuze.replaceChildren(opties);
+  keuze.value = J;
 }
 
 function sync() {
   document.getElementById('sm').value = M;
   var years=document.getElementById('sj');
-  if(!Array.from(years.options).some(function(o){return +o.value===J;})) {
-    var option=document.createElement('option');option.value=option.textContent=J;years.add(option,0);
-  }
+  if (!Array.from(years.options).some(function(o) { return +o.value === J; })) vulJaren();
   years.value = J;
 }
 
@@ -467,6 +473,7 @@ function laadData(achtergrond) {
   document.getElementById('msg').textContent = 'Laden...';
   document.getElementById('tbl').style.display = 'none';
   D = {};
+  vulJaren();
   }
   Promise.all([
     fetch(dataUrl(hSt.file), { cache: 'no-store', signal:AbortSignal.timeout(30000) })
@@ -482,6 +489,7 @@ function laadData(achtergrond) {
       TOPLIJST = res[1] || {};
       knmiMaandnormen = res[2];
       D = corrigeerMetToplijst(j.data || {}, requestedStation.naam);
+      vulJaren();
       document.getElementById('bw').textContent = hSt.naam + ' (0' + hSt.nr + ') · ' + (j.bijgewerkt || '');
       toon();
     })
@@ -784,7 +792,6 @@ function toon() {
 }
 
 vulStations();
-vulJaren();
 sync();
 laadData();
 
