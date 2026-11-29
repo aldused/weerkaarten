@@ -70,10 +70,10 @@ function createWegdekForecastTable(root) {
     }
   }
 
-  function weatherRows(body, selected, indices, data) {
+  function weatherRows(body, shown, indices, data) {
     const wx = data.weather;
-    if (!wx || !selected.some(station => wx[station.id])) return;
-    const name = element('th', 'Weer bij de geselecteerde meetpunten');
+    if (!wx || !shown.some(station => wx[station.id])) return;
+    const name = element('th', shown.length === 1 ? 'Weer bij dit meetpunt' : 'Weer bij deze meetpunten');
     name.scope = 'rowgroup';
     const heading = body.insertRow();
     heading.className = 'forecast-weather-title';
@@ -87,7 +87,7 @@ function createWegdekForecastTable(root) {
       th.scope = 'row';
       row.append(th);
       for (const i of indices) {
-        const values = selected.map(station => wx[station.id]?.[field]?.[i]).filter(Number.isFinite);
+        const values = shown.map(station => wx[station.id]?.[field]?.[i]).filter(Number.isFinite);
         const cell = row.insertCell();
         if (!values.length) {
           cell.textContent = '—';
@@ -142,8 +142,9 @@ function createWegdekForecastTable(root) {
     table.setAttribute('aria-label', 'Uurlijkse RoadSurf-wegdektemperaturen');
     table.append(tableHeader(times));
     const body = table.createTBody();
-    for (const station of selected.slice(from, from+pageSize)) stationRow(body, station, indices, data);
-    weatherRows(table.createTBody(), selected, indices, data);
+    const shown = selected.slice(from, from+pageSize);
+    for (const station of shown) stationRow(body, station, indices, data);
+    weatherRows(table.createTBody(), shown, indices, data);
     scroller.replaceChildren(table);
   }
 
