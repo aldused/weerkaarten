@@ -1397,7 +1397,7 @@ function adaptRun(run,mode,length) {
 function chooseRun(runs) {
   for (const option of byId('cycles').options) {
     if (option.value==='auto') continue;
-    const candidates=[...runs.map(r=>({run:r.run,hours:coverage(r)})),...gridOptions];
+    const candidates=[...runs.map(r=>({run:r.run,hours:coverage(r)})),...gridOptions,...(liveOption?[liveOption]:[])];
     const run=candidates.filter(r=>r.run.slice(11,13)===option.value)
       .sort((a,b)=>Date.parse(b.run)-Date.parse(a.run))[0];
     option.disabled=!run;
@@ -1579,7 +1579,7 @@ byId('pdf').addEventListener('click',()=>window.print());
 const local = location.protocol==='http:' && ['127.0.0.1','localhost'].includes(location.hostname);
 const archiveRoot = local ? '' : 'https://data.weerlab.nl/';
 const ensembleUrl='https://ensemble-api.open-meteo.com/v1/ensemble';
-const ensembleMeta='https://ensemble-api.open-meteo.com/data/ecmwf_ifs025_ensemble/static/meta.json?_weerlab_full_ecmwf=1';
+const ensembleMeta='https://ensemble-api.open-meteo.com/data/ecmwf_ifs025_ensemble/static/meta.json';
 const pdok='https://api.pdok.nl/bzk/locatieserver/search/v3_1/free';
 let sourceRequest=null;
 let placeSearch=null;
@@ -1668,20 +1668,32 @@ function liveRun(data,start,limit,revision) {
     grid:{lat:data.latitude,lon:data.longitude},runs:[{run:id,times_ms:times,members,
       source:{model:'ecmwf_ifs025_ensemble',run_initialisation:id}}]};
 }
-async function loadLive(place,signal,cached) {
+async function getLiveOption(signal) {
   const meta=await fetchJson(ensembleMeta,signal);
   const start=meta.last_run_initialisation_time*1000;
   const cycle=new Date(start).getUTCHours();
-  if (!Number.isFinite(start) || ![0,6,12,18].includes(cycle)) throw new Error('De actuele modelrun is onbekend.');
+  if (!Number.isFinite(start) || ![0,6,12,18].includes(cycle)) return null;
+  const hours=[0,12].includes(cycle)?360:144;
+  const limit=Math.min(meta.data_end_time*1000,start+hours*hour);
+  if (!Number.isFinite(limit) || limit-start<6*hour) return null;
   const revision=(meta.last_run_modification_time || meta.last_run_initialisation_time)*1000;
-  if (cached?.provider==='ECMWF via Open-Meteo' && cached.updated===new Date(revision).toISOString()
-      && Date.parse(cached.runs[0].run)===start) return cached;
-  const limit=Math.min(meta.data_end_time*1000,start+([0,12].includes(cycle)?360:144)*hour);
+  return {run:new Date(start).toISOString(),live:true,start,limit,hours:(limit-start)/hour,revision,
+    early:meta.free_model==='ecmwf_ifs_europe_ensemble'};
+}
+async function loadLive(place,option,signal,cached) {
+  const {run,start,limit,revision,early}=option;
+  if (cached?.liveRevision===revision && cached.runs.some(item=>item.run===run)) return cached;
+  // Alleen de velden van de Europese bron vragen. Drukvlakken in het verzoek
+  // schakelen de gedeelde Weerlab-client anders terug naar de standaardbron.
+  const fields=early
+    ? [...lookups.overview,...coreFields.extended]
+    : [...new Set(Object.values(lookups).flat())];
   const params=new URLSearchParams({latitude:String(place.lat),longitude:String(place.lon),models:'ecmwf_ifs025',
-    hourly:[...new Set(Object.values(lookups).flat())].join(','),run:new Date(start).toISOString(),
-    temporal_resolution:'native',timezone:'GMT',wind_speed_unit:'kmh'});
-  const data=await fetchJson(ensembleUrl+'?'+params,signal);
-  return liveRun(data,start,limit,revision);
+    hourly:fields.join(','),run,temporal_resolution:'native',timezone:'GMT',wind_speed_unit:'kmh'});
+  const response=await fetchJson(ensembleUrl+'?'+params,signal);
+  const data=liveRun(response,start,limit,revision);
+  return {...data,liveRevision:revision,
+    provider:early?'Actuele ECMWF IFS ENS Europa (9 km) via Open-Meteo':data.provider};
 }
 function findArchive(place) {
   if (locationKey(place)===locationKey(defaultPlace)) return 'rotterdam';
@@ -1691,6 +1703,7 @@ function findArchive(place) {
   return point?.[0] || '';
 }
 let gridOptions=[];
+let liveOption=null;
 const gridPoints=new Map();
 
 function selectCoverage(entries) {
@@ -1744,6 +1757,7 @@ async function refresh(changed=false,selectionChanged=false) {
   if (changed) {
     archive=sourceCache.get(key) || null;
     gridOptions=[];
+    liveOption=null;
     sourceError=false;
     sourceStatus='Modelgegevens laden…';
     current=null;
@@ -1757,8 +1771,12 @@ async function refresh(changed=false,selectionChanged=false) {
   }
   try {
     const slug=findArchive(place);
-    const options=getGridOptions(controller.signal);
+    const options=Promise.all([
+      getGridOptions(controller.signal),
+      getLiveOption(controller.signal).catch(()=>null)
+    ]);
     let data=null;
+    let sourceWarning='';
     if (slug) {
       try {
         const candidate=await fetchJson(archiveRoot+'pluim_trend_'+slug+'.json',controller.signal);
@@ -1767,9 +1785,12 @@ async function refresh(changed=false,selectionChanged=false) {
         if (controller.signal.aborted) throw error;
       }
     }
-    gridOptions=await options;
+    const [availableGrid,availableLive]=await options;
+    if (controller.signal.aborted) return;
+    gridOptions=availableGrid;
+    liveOption=availableLive;
     const archived=runsOf(data,settings.view).map(run=>({run:run.run,hours:coverage(run)}));
-    const candidates=[...archived,...gridOptions].sort((a,b)=>Date.parse(b.run)-Date.parse(a.run));
+    const candidates=[...archived,...gridOptions,...(liveOption?[liveOption]:[])].sort((a,b)=>Date.parse(b.run)-Date.parse(a.run));
     const wanted=selectCoverage(candidates);
     if (wanted?.path) {
       const point=await loadGrid(place,wanted,controller.signal);
@@ -1777,7 +1798,22 @@ async function refresh(changed=false,selectionChanged=false) {
       const combined=[...point.runs,...stationRuns.filter(run=>run.run!==wanted.run)];
       data={...point,runs:combined};
     }
-    if (!data) data=await loadLive(place,controller.signal,sourceCache.get(key));
+    if (wanted?.live) {
+      try {
+        const newest=await loadLive(place,wanted,controller.signal,sourceCache.get(key));
+        const cachedRuns=sourceCache.get(key)?.runs || [];
+        const stationRuns=data?.runs || [];
+        const runs=new Map([...cachedRuns,...stationRuns,...newest.runs].map(run=>[run.run,run]));
+        if (!runsOf(newest,'overview').some(candidate=>candidate.run===wanted.run)) {
+          throw new Error('De actuele ECMWF-run is onvolledig.');
+        }
+        data={...newest,runs:[...runs.values()]};
+      } catch (error) {
+        if (controller.signal.aborted || !data || settings.cycle!=='auto') throw error;
+        sourceWarning='Actuele ECMWF-bron tijdelijk onbeschikbaar';
+      }
+    }
+    if (!data) throw new Error(liveOption ? 'Deze cyclus is voor deze locatie nog niet beschikbaar.' : 'ECMWF-bron tijdelijk onbereikbaar.');
     if (controller.signal.aborted) return;
     if (!runsOf(data,'overview').length || !Number.isFinite(Date.parse(data.updated))) {
       throw new Error('Onvolledige modelgegevens voor deze locatie.');
@@ -1789,7 +1825,8 @@ async function refresh(changed=false,selectionChanged=false) {
     if (Number.isFinite(data.grid?.lat) && Number.isFinite(data.grid?.lon)) {
       sourceStatus+=' · modelpunt '+data.grid.lat+'° N, '+data.grid.lon+'° O';
     }
-    sourceError=false;
+    if (sourceWarning) sourceStatus+=' · '+sourceWarning;
+    sourceError=Boolean(sourceWarning);
   } catch (error) {
     if (controller.signal.aborted) return;
     sourceStatus=archive ? 'Verversen mislukt · laatst geladen gegevens' : error.message;
