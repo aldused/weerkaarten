@@ -1397,9 +1397,11 @@ function adaptRun(run,mode,length) {
 function chooseRun(runs) {
   for (const option of byId('cycles').options) {
     if (option.value==='auto') continue;
-    const run=runs.find(r=>r.run.slice(11,13)===option.value);
+    const candidates=[...runs.map(r=>({run:r.run,hours:coverage(r)})),...gridOptions];
+    const run=candidates.filter(r=>r.run.slice(11,13)===option.value)
+      .sort((a,b)=>Date.parse(b.run)-Date.parse(a.run))[0];
     option.disabled=!run;
-    option.textContent=run ? option.value+' UTC · +'+coverage(run)+' u' : option.value+' UTC · ontbreekt';
+    option.textContent=run ? option.value+' UTC · +'+run.hours+' u' : option.value+' UTC · nog niet beschikbaar';
   }
   if (settings.cycle!=='auto') return runs.find(r=>r.run.slice(11,13)===settings.cycle);
   return runs.find(r=>coverage(r)>=24*settings.days) || runs[0];
@@ -1543,7 +1545,8 @@ for (const id of ['view','cycles','days']) byId(id).addEventListener('change',ev
   if (id==='cycles') settings.cycle=event.target.value;
   if (id==='days') settings.days=Number(event.target.value);
   persist();
-  render();
+  if (id==='cycles' || id==='days') refresh(false,true);
+  else render();
 });
 byId('favorites').addEventListener('change',event=>{
   if (!event.target.value) return;
@@ -1552,8 +1555,7 @@ byId('favorites').addEventListener('change',event=>{
   event.target.value='';
   byId('place').value=settings.place.name;
   persist();
-  if (prior!==locationKey(settings.place)) refresh(true);
-  else render();
+  refresh(prior!==locationKey(settings.place),true);
 });
 byId('save').addEventListener('click',()=>{
   byId('favorite-name').value=settings.place.name.slice(0,55);
@@ -1688,8 +1690,51 @@ function findArchive(place) {
     Math.hypot((lat-place.lat)*111,(lon-place.lon)*68)<8);
   return point?.[0] || '';
 }
-async function refresh(changed=false) {
-  if (sourceRequest && !changed) return;
+let gridOptions=[];
+const gridPoints=new Map();
+
+function selectCoverage(entries) {
+  if (settings.cycle!=='auto') return entries.find(item=>item.run.slice(11,13)===settings.cycle);
+  return entries.find(item=>item.hours>=24*settings.days) || entries[0];
+}
+async function getGridOptions(signal) {
+  try {
+    const manifest=await fetchJson(archiveRoot+'pluimstudio-nl-runs.json',signal);
+    if (manifest.schema!==1 || !Array.isArray(manifest.runs) || !Number.isFinite(Date.parse(manifest.updated))) return [];
+    return manifest.runs.filter(entry=>{
+      const time=Date.parse(entry?.run);
+      if (!Number.isFinite(time) || !cycles.includes(entry.run.slice(11,13))) return false;
+      const expected=[0,12].includes(new Date(time).getUTCHours())?360:144;
+      return entry.hours===expected && /^pluimstudio-nl\/\d{8}T(?:00|06|12|18)\/[a-f0-9]{64}$/.test(entry.path) &&
+        lookups.overview.slice(0,3).every(field=>entry.fields?.includes(field)) &&
+        coreFields.extended.every(field=>entry.fields?.includes(field));
+    }).sort((a,b)=>Date.parse(b.run)-Date.parse(a.run)).map(entry=>({...entry,updated:manifest.updated}));
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return [];
+  }
+}
+async function loadGrid(place,entry,signal) {
+  const y=Math.round(place.lat*4),x=Math.round(place.lon*4);
+  const key=entry.path+'/'+y+'_'+x+'.json';
+  if (gridPoints.has(key)) return gridPoints.get(key);
+  const payload=await fetchJson(archiveRoot+key,signal);
+  if (payload.schema!==1 || payload.latitude!==y/4 || payload.longitude!==x/4 || payload.run!==entry.run) {
+    throw new Error('Het landelijke modelpunt hoort niet bij de gekozen run.');
+  }
+  const run={...payload,source:{model:'ecmwf_ifs025_ensemble',run_initialisation:entry.run}};
+  const data={schema:3,provider:'ECMWF Open Data · landelijk Weerlab-archief',
+    grid:{lat:y/4,lon:x/4},updated:entry.updated,runs:[run]};
+  if (!runsOf(data,'overview').length || !runsOf(data,'extended').length || coverage(run)!==entry.hours) {
+    throw new Error('De landelijke modelrun is onvolledig.');
+  }
+  gridPoints.set(key,data);
+  if (gridPoints.size>10) gridPoints.delete(gridPoints.keys().next().value);
+  return data;
+}
+
+async function refresh(changed=false,selectionChanged=false) {
+  if (sourceRequest && !changed && !selectionChanged) return;
   sourceRequest?.abort();
   const controller=new AbortController();
   sourceRequest=controller;
@@ -1698,6 +1743,7 @@ async function refresh(changed=false) {
   byId('refresh').disabled=true;
   if (changed) {
     archive=sourceCache.get(key) || null;
+    gridOptions=[];
     sourceError=false;
     sourceStatus='Modelgegevens laden…';
     current=null;
@@ -1711,6 +1757,7 @@ async function refresh(changed=false) {
   }
   try {
     const slug=findArchive(place);
+    const options=getGridOptions(controller.signal);
     let data=null;
     if (slug) {
       try {
@@ -1720,18 +1767,26 @@ async function refresh(changed=false) {
         if (controller.signal.aborted) throw error;
       }
     }
+    gridOptions=await options;
+    const archived=runsOf(data,settings.view).map(run=>({run:run.run,hours:coverage(run)}));
+    const candidates=[...archived,...gridOptions].sort((a,b)=>Date.parse(b.run)-Date.parse(a.run));
+    const wanted=selectCoverage(candidates);
+    if (wanted?.path) {
+      const point=await loadGrid(place,wanted,controller.signal);
+      const stationRuns=data?.runs || [];
+      const combined=[...point.runs,...stationRuns.filter(run=>run.run!==wanted.run)];
+      data={...point,runs:combined};
+    }
     if (!data) data=await loadLive(place,controller.signal,sourceCache.get(key));
     if (controller.signal.aborted) return;
     if (!runsOf(data,'overview').length || !Number.isFinite(Date.parse(data.updated))) {
       throw new Error('Onvolledige modelgegevens voor deze locatie.');
     }
-    if (archive && Date.parse(data.updated)<Date.parse(archive.updated)) throw new Error('Bronarchief loopt achter.');
     archive=data;
     sourceCache.set(key,data);
     if (sourceCache.size>8) sourceCache.delete(sourceCache.keys().next().value);
-    const live=data.provider==='ECMWF via Open-Meteo';
-    sourceStatus=live ? 'Actuele ECMWF-run via Open-Meteo' : 'Weerlab-archief gecontroleerd';
-    if (live && Number.isFinite(data.grid?.lat) && Number.isFinite(data.grid?.lon)) {
+    sourceStatus=data.provider || 'Weerlab-archief gecontroleerd';
+    if (Number.isFinite(data.grid?.lat) && Number.isFinite(data.grid?.lon)) {
       sourceStatus+=' · modelpunt '+data.grid.lat+'° N, '+data.grid.lon+'° O';
     }
     sourceError=false;

@@ -280,6 +280,11 @@ def main():
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:return
         drain_direct(args.repo,args.state,publish=not args.no_publish)
+        try:
+            from pluimstudio_grid import drain_grid
+            drain_grid(args.repo, args.state, publish=not args.no_publish)
+        except Exception as error:
+            print(f"PLUIMSTUDIO_GRID_WAIT: {error}", flush=True)
         from pluim_top3_om import update_native_runs
         update_native_runs(args.repo,args.state,publish=not args.no_publish)
 

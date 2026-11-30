@@ -1563,10 +1563,12 @@ def main(argv: list[str]) -> int:
         flush=True,
     )
 
-    sample_stations, ranking_groups = stations, []
+    sample_stations, ranking_groups, grid_indices = stations, [], []
     if args.fields in ('core','complete') and not (args.no_write or args.slug or args.test_step or args.limit_steps):
         from pluim_top3_landelijk import sampling_configuration
+        from pluimstudio_grid import sample_grid
         sample_stations, raw_params, ranking_groups = sampling_configuration(args.repo_dir, stations, raw_params)
+        sample_stations, grid_indices = sample_grid(sample_stations)
     shape = (51, len(sample_stations), len(steps))
     step_to_index = {step: index for index, step in enumerate(steps)}
     metrics = Metrics(started_monotonic=time.monotonic())
@@ -1812,9 +1814,20 @@ def main(argv: list[str]) -> int:
             if ranking_groups:
                 try:
                     from pluim_top3_landelijk import queue_direct
-                    queue_direct(args.repo_dir, run, steps, fields, ranking_groups, len(stations))
+                    ranking_count = len(stations) + len(ranking_groups)
+                    ranking_fields = {key: series[:, :ranking_count, :] for key, series in fields.items()}
+                    queue_direct(args.repo_dir, run, steps, ranking_fields, ranking_groups, len(stations))
                 except Exception as error:
                     print(f"NL_TOP3_WAIT: landelijke wachtrij kon niet worden opgeslagen: {error}", file=sys.stderr, flush=True)
+            if grid_indices:
+                try:
+                    from pluim_top3_landelijk import STATE
+                    from pluimstudio_grid import queue_grid
+                    grid_state = Path(os.environ.get("PLUIM_TOP3_STATE_DIR", str(STATE)))
+                    if grid_state != STATE or Path("/Volumes/WEERLAB").is_mount():
+                        queue_grid(grid_state, run, steps, fields, grid_indices)
+                except Exception as error:
+                    print(f"PLUIMSTUDIO_GRID_WAIT: {error}", file=sys.stderr, flush=True)
             if run_checkpoint is not None:
                 run_checkpoint.unlink(missing_ok=True)
             print("WRITTEN:" + " ".join(str(path) for path in written), flush=True)
