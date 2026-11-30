@@ -222,7 +222,8 @@
         button.addEventListener('click',()=>{
           ascending=sortColumn===index?!ascending:true;sortColumn=index;
           rows.sort((a,b)=>{
-            const av=sortValue(a.cells[index]?.textContent||''),bv=sortValue(b.cells[index]?.textContent||'');
+            const cellA=a.cells[index],cellB=b.cells[index];
+            const av=sortValue(cellA?.dataset.sortValue??cellA?.textContent??''),bv=sortValue(cellB?.dataset.sortValue??cellB?.textContent??'');
             const cmp=typeof av==='number'&&typeof bv==='number'?av-bv:String(av).localeCompare(String(bv),'nl',{numeric:true});
             return ascending?cmp:-cmp;
           });
