@@ -2,14 +2,31 @@
 // height controls colour and the opacity of an occupied cloud fragment.
 export const CLOUD_STYLES=Object.freeze({
   high:{label:'Hoge bewolking',rgb:[255,255,255],opacity:[.10,.25],sample:.12},
-  mid:{label:'Middelbare bewolking',rgb:[232,236,240],opacity:[.50,.75],sample:.65},
-  low:{label:'Lage bewolking',rgb:[207,216,223],opacity:[.60,.95],sample:.85},
+  mid:{label:'Middelbare bewolking',rgb:[244,247,249],opacity:[.50,.75],sample:.65},
+  low:{label:'Lage bewolking',rgb:[217,222,226],opacity:[.60,.95],sample:.85},
 });
 // Display threshold, not an official aviation/warning category. Only an
 // actual model cloud-base field may select this style; never cloud fraction.
 export const VERY_LOW_CLOUD=Object.freeze({maxBase:150,rgb:[222,220,202],opacity:.85});
 export const isVeryLowCloud=metres=>Number.isFinite(metres)&&metres>=0&&metres<VERY_LOW_CLOUD.maxBase;
 const clamp=(v,lo=0,hi=1)=>Math.min(hi,Math.max(lo,v));
+// Visible-light approximation for an IFS grid cell. The input paths are
+// column masses per square metre of grid area. Assume 10 µm liquid droplets
+// and 30 µm ice particles (spherical equivalent); 3/(2ρr) gives the mass
+// extinction coefficients. Ice shape, sun angle, and vertical profiles
+// would require a radiative transfer model such as RTTOV.
+export function cloudReflectance(cover,liquid,ice){
+  if(!(cover>0&&cover<=100&&Number.isFinite(liquid)&&Number.isFinite(ice))||liquid<0||ice<0)return NaN;
+  const fraction=Math.max(.08,cover/100);
+  const extinction=150*liquid+55*ice;
+  return extinction/(extinction+7.7*fraction);
+}
+export function writeOpticalCloud(alpha,rgb,reflectance,pixels,offset){
+  const brightness=.85*reflectance;
+  for(let i=0;i<3;i++)pixels[offset+i]=rgb[i]+(255-rgb[i])*brightness;
+  const opacity=alpha*(1-.48*(1-reflectance)+.70*(1-alpha)*reflectance);
+  pixels[offset+3]=255*opacity;
+}
 function hash(x,y){let h=Math.imul(x,374761393)+Math.imul(y,668265263);h=Math.imul(h^(h>>>13),1274126177);return (h^(h>>>16))>>>0;}
 const F=(Math.sqrt(3)-1)/2,G=(3-Math.sqrt(3))/6;
 function corner(ix,iy,x,y){
@@ -36,8 +53,13 @@ for(let i=0;i<4096;i++)cdf[Math.round(clamp((noise(i*.754877666,i*.569840296)+1)
 for(let i=0,sum=0;i<cdf.length;i++){sum+=cdf[i];cdf[i]=sum/4096;}
 const rank=n=>{const x=clamp((n+1)/2)*255,i=Math.min(254,Math.floor(x));return cdf[i]+(cdf[i+1]-cdf[i])*(x-i);};
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
-// Scale of the illustrative structure per layer, in kilometres.
-const LAYER_SCALE={high:8,mid:21,low:16};
+// The broad shapes survive at country scale. Finer modulation comes in when
+// the map can show it, so neither tiled edges nor pixel-size speckles appear.
+const TEXTURE={
+  high:{scale:28,along:92,across:28,skewX:.49,skewY:-.28,offsetX:0,offsetY:0},
+  mid:{scale:41,along:58,across:44,skewX:-.14,skewY:.12,offsetX:67,offsetY:-19},
+  low:{scale:34,along:43,across:34,skewX:.24,skewY:-.14,offsetX:-41,offsetY:23},
+};
 /** How much of a layer covers this point, as opacity. Identical formula to
  * the array-returning cloudLayerStyle; a tile renderer calls this millions of
  * times, so it allocates nothing and may reuse a precomputed `resolved`. */
@@ -45,31 +67,37 @@ export function cloudLayerOpacity(type,cover,lon,lat,detail=true,kmPerPixel=0,re
   const style=CLOUD_STYLES[type],c=clamp(cover/100);
   if(!Number.isFinite(c)||c===0)return 0;
   if(!detail)return c*style.sample;
-  if(resolved===undefined)resolved=visibility(LAYER_SCALE[type],kmPerPixel);
+  const texture=TEXTURE[type];
+  if(resolved===undefined)resolved=visibility(texture.scale,kmPerPixel);
   // Zoomed far out the structure is invisible; then the result is exactly the
   // averaged area and the noise need not be evaluated at all.
   if(resolved===0)return c*style.sample;
-  const x=lon*70,y=lat*111;
-  // Thin elongated fibres above, broad patches in the middle, compact low
-  // cells below. Their coordinates do not depend on cloud amount or time.
-  const n=type==='high'?noise((x+.45*y)/52,(y-.25*x)/8):type==='mid'?noise(x/26+67,y/21-19):noise(x/16-41,y/16+23);
-  const amount=rank(n);
-  // Feather illustrative edges: a forecast fraction is not a sharp outline
-  // of an observed cloud. The normal map uses area averaging (detail=false).
-  const mask=c===1?1:smooth((c-amount+.10)/.20);
+  const east=lon*70,north=lat*111;
+  const x=(east+texture.skewX*north)/texture.along+texture.offsetX;
+  const y=(north+texture.skewY*east)/texture.across+texture.offsetY;
+  const broadRank=rank(noise(x,y));
+  // Symmetric feathering preserves the requested area. Its width shrinks at
+  // the endpoints so very small fractions stay confined and a full deck closes.
+  const feather=Math.min(.09,c,1-c);
+  const mask=c===1?1:smooth((c-broadRank+feather)/(2*feather));
   // At coarse zoom / with texture disabled, fractional area is averaged;
   // the intrinsic cloud opacity remains the same for every cover value.
   const area=c*(1-resolved)+mask*resolved;
+  if(!area)return 0;
   const min=style.opacity[0],max=style.opacity[1];
-  const structure=.5+.5*n;
-  const opacity=style.sample*(1-resolved)+(min+(max-min)*structure)*resolved;
+  const fineStrength=.43*visibility(texture.scale*.39,kmPerPixel);
+  const broadDensity=1-broadRank;
+  const fineDensity=fineStrength?rank(noise(x*2.7+.6*y+19,y*2.4-.4*x-11)):broadDensity;
+  const density=broadDensity+(fineDensity-broadDensity)*fineStrength;
+  const occupied=density<.5?min+(style.sample-min)*2*density:style.sample+(max-style.sample)*(2*density-1);
+  const opacity=style.sample+(occupied-style.sample)*resolved;
   return area*opacity;
 }
 /** Per-row structure visibility for the three layers; only kmPerPixel varies. */
 export function cloudResolved(detail,kmPerPixel,out=new Float64Array(3)){
-  out[0]=detail?visibility(LAYER_SCALE.high,kmPerPixel):0;
-  out[1]=detail?visibility(LAYER_SCALE.mid,kmPerPixel):0;
-  out[2]=detail?visibility(LAYER_SCALE.low,kmPerPixel):0;
+  out[0]=detail?visibility(TEXTURE.high.scale,kmPerPixel):0;
+  out[1]=detail?visibility(TEXTURE.mid.scale,kmPerPixel):0;
+  out[2]=detail?visibility(TEXTURE.low.scale,kmPerPixel):0;
   return out;
 }
 export function cloudLayerStyle(type,cover,lon,lat,detail=true,kmPerPixel=0){
@@ -125,15 +153,17 @@ export function cloudIconType(low,mid,high){
 // general textured renderer, including missing layers and very low cloud.
 export function writeAveragedCloud(low,mid,high,visible,cloudBase,pixels,offset){
   if(!Number.isFinite(low)||!Number.isFinite(mid)||!Number.isFinite(high))return;
-  const h=(visible&4)&&high>0?Math.min(1,high/100)*.12:0;
-  const m=(visible&2)&&mid>0?Math.min(1,mid/100)*.65:0;
-  const l=(visible&1)&&low>0?Math.min(1,low/100)*.85:0;
+  const styles=CLOUD_STYLES;
+  const h=(visible&4)&&high>0?Math.min(1,high/100)*styles.high.sample:0;
+  const m=(visible&2)&&mid>0?Math.min(1,mid/100)*styles.mid.sample:0;
+  const l=(visible&1)&&low>0?Math.min(1,low/100)*styles.low.sample:0;
   const above=1-m,below=1-l;
   const a=l+(m+h*above)*below;
   if(!a)return;
   const veryLow=l>0&&isVeryLowCloud(cloudBase);
-  const r=(veryLow?222:207)*l+(232*m+255*h*above)*below;
-  const g=(veryLow?220:216)*l+(236*m+255*h*above)*below;
-  const b=(veryLow?202:223)*l+(240*m+255*h*above)*below;
+  const lowRGB=veryLow?VERY_LOW_CLOUD.rgb:styles.low.rgb,midRGB=styles.mid.rgb,highRGB=styles.high.rgb;
+  const r=lowRGB[0]*l+(midRGB[0]*m+highRGB[0]*h*above)*below;
+  const g=lowRGB[1]*l+(midRGB[1]*m+highRGB[1]*h*above)*below;
+  const b=lowRGB[2]*l+(midRGB[2]*m+highRGB[2]*h*above)*below;
   pixels[offset]=Math.round(r/a);pixels[offset+1]=Math.round(g/a);pixels[offset+2]=Math.round(b/a);pixels[offset+3]=a*255;
 }

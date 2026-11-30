@@ -12,9 +12,12 @@ REPO=Path('/Users/aldus/KNMI_Project/weerlab');PROJECT=REPO.parent
 sys.path[:0]=[str(REPO/'scripts'),str(REPO/'shell')]
 import ecmwf_native_update as native
 UTC=dt.timezone.utc;REV='direct-1';BOUNDS=[-26,29,46,73]
+CLOUD_OPTICS_REV='direct-2'
+CLOUD_CONDENSATE=('tclw','tciw')
 PARAMS=['2t','2d','msl','10u','10v','tp','sf','lcc','mcc','hcc','tcc','mucape','10fg','t850','t500']
 EXTRA={**native.EXTRA,'t500':('t',500,'pl')}
 UNITS={'2t':'K','2d':'K','msl':'Pa','10u':'m s**-1','10v':'m s**-1','tp':'m','sf':'m of water equivalent','lcc':'(0 - 1)','mcc':'(0 - 1)','hcc':'(0 - 1)','tcc':'(0 - 1)','mucape':'J kg**-1','10fg':'m s**-1','t850':'K','t500':'K'}
+UNITS.update(dict.fromkeys(CLOUD_CONDENSATE,'kg m**-2'))
 VARS=['temperature_2m','dew_point_2m','pressure_msl','cloud_cover','wind_u_component_10m','wind_gusts_10m','precipitation','snowfall_water_equivalent','precipitation_total','snowfall_total','temperature_850hPa','temperature_500hPa','cape']
 def axes(res):
  step=.1 if res=='0p1' else .25
@@ -103,23 +106,37 @@ def difference(now,before,errors,hours):
  delta=(now.astype('float64')-before)*1000;error=sum(errors)*1000+1e-5
  if np.min(delta)<-error:raise ValueError('Cumulatie daalt buiten bronprecisie')
  return (np.maximum(delta,0)/hours).astype('float32')
-def packet(dest,name,values,run,h,res,directions=None,layers=None,total=False):
+def packet(dest,name,values,run,h,res,directions=None,layers=None,total=False,revision=REV,condensate=None):
  dest.mkdir(parents=True,exist_ok=True);path=dest/f'{h:03d}_{name}.bin.gz'
  if path.exists():return
  lat,lon=axes(res);grid={'n_lat':len(lat),'n_lon':len(lon),'lat_min':float(lat[0]),'lat_max':float(lat[-1]),'lon_min':float(lon[0]),'lon_max':float(lon[-1])}
- meta={'schema':1,'kind':'regular','source':f'/ifs-interactive/{res}/{run:%Y%m%d%H}-{REV}/{h:03d}.bin','variable':'cloud_layers' if name=='cloud_cover' else name,'bounds':BOUNDS,'grid':grid,'model':res,'resolution_degrees':.1 if res=='0p1' else .25}
+ meta={'schema':1,'kind':'regular','source':f'/ifs-interactive/{res}/{run:%Y%m%d%H}-{revision}/{h:03d}.bin','variable':'cloud_layers' if name=='cloud_cover' else name,'bounds':BOUNDS,'grid':grid,'model':res,'resolution_degrees':.1 if res=='0p1' else .25}
  if directions is not None:meta['directions']=True
  if layers is not None:meta['cloudLayers']=True
+ if condensate is not None:
+  if name!='cloud_optical' or layers is None or len(condensate)!=2 or any(a.shape!=values.shape for a in condensate):
+   raise ValueError('Ongeldige wolkenwater- en ijsvelden')
+  meta['hasCloudCondensate']=True
  if total:meta['accumulation']={'run':int(run.timestamp()*1000),'start':int(run.timestamp()*1000),'end':int((run+dt.timedelta(hours=h)).timestamp()*1000)}
  b=json.dumps(meta,separators=(',',':')).encode();offset=12+(len(b)+3)//4*4
  raw=struct.pack('<III',0x31524c57,len(b),values.size)+b+b'\0'*(offset-12-len(b))+np.asarray(values,dtype='<f4').tobytes()
  if directions is not None:raw+=np.asarray(directions,dtype='<f4').tobytes()
  for a in layers or []:raw+=np.asarray(a,dtype='<f4').tobytes()
+ for a in condensate or []:raw+=np.asarray(a,dtype='<f4').tobytes()
  tmp=path.with_suffix('.tmp.gz');tmp.write_bytes(gzip.compress(raw,compresslevel=5,mtime=0));tmp.replace(path)
 
+def cloud_optical_packet(dest,run,h,res,cache,revision,cover,layers):
+ condensate=[]
+ for param in CLOUD_CONDENSATE:
+  values,info=field(run,h,param,res,cache)
+  if np.min(values)<-info['error']:
+   raise ValueError(f'Negatieve kolommassa buiten bronprecisie: {param} +{h}')
+  condensate.append(np.maximum(values,0))
+ packet(dest,'cloud_optical',cover,run,h,res,layers=layers,revision=revision,condensate=condensate)
+
 def export_lead(job):
- run,h,res,cache,dest=job
- expected=[dest/f'{h:03d}_{v}.bin.gz' for v in VARS]
+ run,h,res,cache,dest,revision,variables=job
+ expected=[dest/f'{h:03d}_{v}.bin.gz' for v in variables]
  if all(p.exists() for p in expected):return
  a={};info={}
  for p in PARAMS:a[p],info[p]=field(run,h,p,res,cache)
@@ -127,11 +144,16 @@ def export_lead(job):
  rain_before,rain_error=field(run,h-hours,'tp',res,cache);snow_before,snow_error=field(run,h-hours,'sf',res,cache)
  values={'temperature_2m':a['2t']-273.15,'dew_point_2m':a['2d']-273.15,'pressure_msl':a['msl']/100,'wind_u_component_10m':np.hypot(a['10u'],a['10v'])*3.6,'wind_gusts_10m':a['10fg']*3.6,'cloud_cover':a['tcc']*100,'cape':a['mucape'],'temperature_850hPa':a['t850']-273.15,'temperature_500hPa':a['t500']-273.15,'precipitation':difference(a['tp'],rain_before,[info['tp']['error'],rain_error['error']],hours),'snowfall_water_equivalent':difference(a['sf'],snow_before,[info['sf']['error'],snow_error['error']],hours),'precipitation_total':a['tp']*1000,'snowfall_total':a['sf']*1000}
  direction=(np.degrees(np.arctan2(-a['10u'],-a['10v']))+360)%360
- for variable,v in values.items():packet(dest,variable,v,run,h,res,directions=direction if variable=='wind_u_component_10m' else None,layers=[a[p]*100 for p in ['lcc','mcc','hcc']] if variable=='cloud_cover' else None,total=variable.endswith('_total'))
+ layers=[a[p]*100 for p in ['lcc','mcc','hcc']]
+ for variable,v in values.items():packet(dest,variable,v,run,h,res,directions=direction if variable=='wind_u_component_10m' else None,layers=layers if variable=='cloud_cover' else None,total=variable.endswith('_total'),revision=revision)
+ if 'cloud_optical' in variables:
+  cloud_optical_packet(dest,run,h,res,cache,revision,values['cloud_cover'],layers)
  print(f'{res} +{h:03d} interactieve velden gereed',flush=True)
 
 def main():
- ap=argparse.ArgumentParser();ap.add_argument('--state',type=Path,required=True);ap.add_argument('--resolutions',nargs='+',choices=['0p25','0p1'],default=['0p25','0p1']);ap.add_argument('--publish',action='store_true');ap.add_argument('--test-lead',type=int);ap.add_argument('--workers',type=int,default=4);args=ap.parse_args();args.state.mkdir(parents=True,exist_ok=True)
+ ap=argparse.ArgumentParser();ap.add_argument('--state',type=Path,required=True);ap.add_argument('--resolutions',nargs='+',choices=['0p25','0p1'],default=['0p25','0p1']);ap.add_argument('--publish',action='store_true');ap.add_argument('--test-lead',type=int);ap.add_argument('--workers',type=int,default=4);ap.add_argument('--cloud-optics',action='store_true',help='Voeg optische wolkenpakketten toe (Worker en kaart eerst bijwerken)');args=ap.parse_args();args.state.mkdir(parents=True,exist_ok=True)
+ revision=CLOUD_OPTICS_REV if args.cloud_optics else REV
+ variables=[*VARS,'cloud_optical'] if args.cloud_optics else VARS
  lock=(args.state/'export.lock').open('a')
  try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
  except BlockingIOError:print('Interactieve export draait al');return
@@ -144,20 +166,20 @@ def main():
    run=dt.datetime.fromisoformat(entry['run_utc']);r=subprocess.run(['curl','-fSsI','--connect-timeout','10','--max-time','20',stem(run,360,res,'sfc')+'.index'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
    if r.returncode==0:chosen=entry;break
   if chosen is None:print(res,'geen volledige bron beschikbaar');continue
-  run=dt.datetime.fromisoformat(chosen['run_utc']);leads=[f['lead'] for f in chosen['frames']];folder=f'{run:%Y%m%d%H}-{REV}';cache=args.state/res/'cache'/folder;dest=args.state/res/'packets'/folder;current=args.state/res/'current.json'
+  run=dt.datetime.fromisoformat(chosen['run_utc']);leads=[f['lead'] for f in chosen['frames']];folder=f'{run:%Y%m%d%H}-{revision}';cache=args.state/res/'cache'/f'{run:%Y%m%d%H}-{REV}';dest=args.state/res/'packets'/folder;current=args.state/res/'current.json'
   if current.exists() and not args.test_lead:
    old=json.loads(current.read_text())
-   if old.get('reference_time')==chosen['run_utc'] and old.get('version')==folder:continue
+   if old.get('reference_time')==chosen['run_utc'] and set(variables)<=set(old.get('variables',[])):continue
   if res=='0p25':catalogue(run,cache)
-  jobs=[(run,h,res,cache,dest) for h in ([args.test_lead] if args.test_lead else leads)]
+  jobs=[(run,h,res,cache,dest,revision,variables) for h in ([args.test_lead] if args.test_lead else leads)]
   with concurrent.futures.ProcessPoolExecutor(max_workers=args.workers) as pool:
    for _ in pool.map(export_lead,jobs):pass
   if args.test_lead or not args.publish:continue
   for h in leads:
-   for v in VARS:
+   for v in variables:
     with gzip.open(dest/f'{h:03d}_{v}.bin.gz','rb') as f:assert f.read(4)==struct.pack('<I',0x31524c57)
   subprocess.run(['/opt/homebrew/bin/rclone','copy',str(dest),f'r2:weerlab-data/ifs-interactive/{res}/{folder}','--transfers','12','--exclude','*.tmp.*','--header-upload','Cache-Control: public, max-age=31536000, immutable'],check=True)
-  manifest={'schema':1,'model':res,'reference_time':chosen['run_utc'],'version':folder,'resolution_degrees':.1 if res=='0p1' else .25,'bounds':BOUNDS,'variables':VARS,'valid_times':[f['valid_utc'] for f in chosen['frames']],'leads':leads,'base':f'https://data.weerlab.nl/ifs-interactive/{res}/{folder}/','updated':dt.datetime.now(UTC).isoformat()}
+  manifest={'schema':1,'model':res,'reference_time':chosen['run_utc'],'version':folder,'resolution_degrees':.1 if res=='0p1' else .25,'bounds':BOUNDS,'variables':variables,'valid_times':[f['valid_utc'] for f in chosen['frames']],'leads':leads,'base':f'https://data.weerlab.nl/ifs-interactive/{res}/{folder}/','updated':dt.datetime.now(UTC).isoformat()}
   tmp=current.with_suffix('.tmp');tmp.write_text(json.dumps(manifest));tmp.replace(current)
   subprocess.run(['/opt/homebrew/bin/rclone','copyto',str(current),f'r2:weerlab-data/ifs-interactive/{res}/current.json','--header-upload','Cache-Control: no-cache'],check=True)
   print('GEPUBLICEERD interactief',res,chosen['run_utc'],'t/m +360',flush=True)

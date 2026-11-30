@@ -10,7 +10,7 @@ import {temperatureLegend} from './core.mjs';
 export function pngFilename(model,iso,mode){
   return `weerlab-ed-aldus-${model}-${iso.replace(/[:.]/g,'-')}-${mode}.png`;
 }
-export function exportLegends({mode,variables,cloudVisible,hasBase,cloudDisplay='natural'}){
+export function exportLegends({mode,variables,cloudVisible,hasBase,cloudDisplay='natural',cloudOptics=false}){
   const rows=[];
   if(mode==='significant'){for(const s of SIGNIFICANT_WEATHER)rows.push({label:s.label,color:s.color[3]===0?'transparent':`rgb(${s.color.slice(0,3)})`});rows.push({label:'Windkracht in Bft · pijl: richting waarin de wind waait',color:'#ffffff'});}
   else if(mode==='rain_total'||mode==='snow_total'){const snow=mode==='snow_total',legend=totalLegend(snow);rows.push({label:snow?'Cumulatieve sneeuw · mm smeltwater':'Cumulatieve neerslag · mm',labels:legend.labels,stops:legend.stops});}
@@ -29,6 +29,7 @@ export function exportLegends({mode,variables,cloudVisible,hasBase,cloudDisplay=
   }
   if(variables.includes('visibility'))for(const band of [...FOG_BANDS].reverse())rows.push({label:`Mist · ${band.label.toLowerCase()}`,color:band.color});
   if(variables.includes('cloud_cover')&&cloudDisplay==='natural'&&hasBase&&(cloudVisible&1))rows.push({label:'Zeer lage bewolking · wolkenbasis <150 m',color:'#dedcca'});
+  if(cloudOptics)rows.push({label:'Wolkenhelderheid uit IFS-wolkenwater en -ijs',color:'#f4f7f9'});
   if(mode==='weather'&&variables.includes('thunderstorm'))rows.push({label:'Onweer · modelindicatie',color:'#ff46aa'});
   return rows;
 }

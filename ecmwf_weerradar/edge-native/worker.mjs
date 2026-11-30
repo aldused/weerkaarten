@@ -1,5 +1,5 @@
 const CORS={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, HEAD, OPTIONS','Access-Control-Allow-Headers':'Range','Access-Control-Expose-Headers':'Content-Length, Content-Type, Cache-Control'};
-const ALLOWED=/^\/ifs-interactive\/(?:0p25|0p1)\/(?:current\.json|\d{10}-direct-\d+\/\d{3}_(?:temperature_2m|dew_point_2m|pressure_msl|cloud_cover|wind_u_component_10m|wind_gusts_10m|precipitation|snowfall_water_equivalent|precipitation_total|snowfall_total|temperature_850hPa|temperature_500hPa|cape)\.bin\.gz)$/;
+const ALLOWED=/^\/ifs-interactive\/(?:0p25|0p1)\/(?:current\.json|\d{10}-direct-\d+\/\d{3}_(?:temperature_2m|dew_point_2m|pressure_msl|cloud_cover|cloud_optical|wind_u_component_10m|wind_gusts_10m|precipitation|snowfall_water_equivalent|precipitation_total|snowfall_total|temperature_850hPa|temperature_500hPa|cape)\.bin\.gz)$/;
 export default {async fetch(request,env,ctx){
  const path=new URL(request.url).pathname;
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers:CORS});

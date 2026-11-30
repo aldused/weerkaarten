@@ -1,4 +1,4 @@
-import {isDirectIFS,nativeIFSLatest,directIFSFrames} from './native-ifs.mjs';
+import {DEFAULT_IFS_MODEL,FALLBACK_IFS_MODEL,isDirectIFS,nativeIFSLatest,directIFSFrames} from './native-ifs.mjs';
 import {isTimeNavigationKey} from './time-navigation.mjs';
 import {readConvectiveFields} from './convective-fields.mjs';
 import {installGestureProfile} from './gesture-profile.mjs';
@@ -16,7 +16,7 @@ import {createProjectedGrid} from './projected-grid.mjs';
 import {drawCloudHeightLabels} from './cloud-height-labels.mjs';
 import {LAYER_COLORS,BASE_LEVELS,BASE_COLORS} from './cloud-display.mjs';
 import {CLOUD_STYLES,cloudIconType,isVeryLowCloud} from './cloud-style.mjs';
-import {CLOUD_KEYS,cloudBytes} from './cloud-fields.mjs';
+import {CLOUD_CONDENSATE_KEYS,CLOUD_KEYS,CLOUD_OPTICAL_VARIABLE,cloudBytes} from './cloud-fields.mjs';
 import {captureMap,composePNG,exportLegends,pngFilename} from './png-export.mjs';
 import {installAreaSelection} from './area-selection.mjs';
 import {beaufort,windLegend,windDirectionText} from './wind-style.mjs';
@@ -74,7 +74,11 @@ for(const [type,style] of Object.entries(CLOUD_STYLES)){
   });
 }
 const cloudDisplay=()=>$('cloud-display').value;
+const cloudOptics=()=>$('cloud-optics').checked;
+let texturePreference;
+const cloudTexture=frame=>texturePreference??!frame.modelMeta.variables.includes(CLOUD_OPTICAL_VARIABLE);
 const cloudVisibility=()=>($('cloud-low').checked?1:0)|($('cloud-mid').checked?2:0)|($('cloud-high').checked?4:0);
+const opticalCloudActive=frame=>frame.mode==='weather'&&$('clouds').checked&&cloudDisplay()==='natural'&&cloudVisibility()===7&&cloudOptics()&&!!frame.samples.cloud_cover?.cloudLiquidWater;
 function syncCloudButtons(){
   document.querySelectorAll('[data-cloud-preset]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.cloudPreset)===cloudVisibility())));
   for(const type of ['high','mid','low']){
@@ -101,6 +105,7 @@ const adjacentFrames=new AdjacentFrames();
 const warmQueue=new WarmQueue({concurrency:4,delayMs:300});
 let nextFrameReady=false;
 const intervalByURL = new Map();
+const opticalCloudFiles=new Set();
 const domain=domainOptions.find(d=>d.value==='ecmwf_ifs');
 const fieldPackets=new FieldPackets();
 const fieldCache=new Map();
@@ -122,7 +127,7 @@ function clearRetainedViews(){for(const view of retainedViews.values())removeLay
 function cancelModePreparation(){clearTimeout(modePreparationTimer);modePreparation?.abort();modePreparation=null;}
 function viewKey(frame,viewMode){
  const b=map.getBounds();
- return JSON.stringify([frame.url,viewMode,tempLevel,cloudDisplay(),cloudVisibility(),$('texture').checked,$('clouds').checked,$('fog').checked,$('snow').checked,map.getZoom(),b.getWest(),b.getSouth(),b.getEast(),b.getNorth()]);
+ return JSON.stringify([frame.url,viewMode,tempLevel,cloudDisplay(),cloudVisibility(),cloudOptics(),cloudTexture(frame),$('clouds').checked,$('fog').checked,$('snow').checked,map.getZoom(),b.getWest(),b.getSouth(),b.getEast(),b.getNorth()]);
 }
 for(const event of ['pointerenter','focus'])document.querySelector('[data-mode="significant"]').addEventListener(event,()=>prepareOtherMode());
 function prepareOtherMode(){
@@ -141,6 +146,18 @@ function prepareOtherMode(){
 }
 
 const accumulationFields=new AccumulationFields((...args)=>fieldPackets.read(...args));
+function packetVariable(file,variable){
+  return variable==='cloud_cover'&&opticalCloudFiles.has(file)?CLOUD_OPTICAL_VARIABLE:variable;
+}
+async function readModelPacket(file,variable,bounds,signal){
+  const packet=packetVariable(file,variable);
+  try{return await fieldPackets.read(file,packet,bounds,signal);}
+  catch(error){
+    signal.throwIfAborted();
+    if(packet===variable)throw error;
+    return fieldPackets.read(file,variable,bounds,signal);
+  }
+}
 function readField(file,variable,signal){
   signal?.throwIfAborted();
   const b=map.getBounds(),view=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()],needed=fieldWindow(view,map.getZoom()).bounds;
@@ -165,10 +182,10 @@ function readField(file,variable,signal){
       if(thunderVariables(frame.modelMeta).length&&fieldFile(frame,'temperature_500hPa'))variables.push('temperature_500hPa');
       const {fields,unavailable}=await readConvectiveFields(variables,v=>readField(fieldFile(frame,v),v,readSignal),readSignal);
       readSignal.throwIfAborted();const started=performance.now();const build=variable==='thunderstorm'?buildThunderFieldAsync:buildSignificantFieldAsync;const result=await build(fields,window.bounds,MODEL_CONFIG[modelFor(frame.modelMeta)].nativeResolutionKm,readSignal);result.metadata.unavailable=unavailable;$('app').dataset.significantComputeMs=Math.round(performance.now()-started);return result;
-    })():isAccumulation(variable)&&file.includes('/ifs-interactive/')?await fieldPackets.read(file,variable,window.bounds,readSignal):isAccumulation(variable)?await accumulationFields.get(accumulationPlan(request.frame,request.anchor,variable),variable,window.bounds,readSignal,(done,total)=>{if(isAccumulation(variable))status(`Totaal berekenen: ${done} van ${total} tijdstappen…`);}):await fieldPackets.read(file,variable,window.bounds,readSignal);
+    })():isAccumulation(variable)&&file.includes('/ifs-interactive/')?await fieldPackets.read(file,variable,window.bounds,readSignal):isAccumulation(variable)?await accumulationFields.get(accumulationPlan(request.frame,request.anchor,variable),variable,window.bounds,readSignal,(done,total)=>{if(isAccumulation(variable))status(`Totaal berekenen: ${done} van ${total} tijdstappen…`);}):await readModelPacket(file,variable,window.bounds,readSignal);
     if(!['significant_weather','thunderstorm'].includes(variable)&&!isAccumulation(variable)&&(data.metadata.kind!=='regular'||file.includes('/ncep_gfs')))normalizeFieldData(data,variable,intervalByURL.get(file));
     const field={data,grid:data.metadata.kind==='regular'?createRegularGrid(data.metadata.grid):data.metadata.kind==='projected'?createProjectedGrid(data.metadata):createPackedGrid(data.metadata),packed:data.metadata,variable,key,ranges,gridData:domain.grid};
-    for(const key of CLOUD_KEYS)if(data[key])field[key]=data[key];
+    for(const key of [...CLOUD_KEYS,...CLOUD_CONDENSATE_KEYS])if(data[key])field[key]=data[key];
     if(data.cloudBase)field.cloudBase=data.cloudBase;
     const entry=fieldCache.get(key);
     if(entry)entry.bytes=data.values.byteLength+(data.directions?.byteLength||0)+cloudBytes(field);
@@ -180,9 +197,11 @@ function readField(file,variable,signal){
   trimFieldCache();
   return consumeTask(task,signal);
 }
-mapEngine.setWeatherLoader((url,signal)=>{const u=new URL(url.replace(/^om:\/\//,'')),variable=u.searchParams.get('variable');return readField(u.origin+u.pathname,variable,signal).then(field=>({...field,texture:$('texture').checked,cloudVisible:Number(u.searchParams.get('clouds')??7),cloudDisplay:u.searchParams.get('cloudDisplay')||'natural'}));});
+mapEngine.setWeatherLoader((url,signal)=>{const u=new URL(url.replace(/^om:\/\//,'')),variable=u.searchParams.get('variable');return readField(u.origin+u.pathname,variable,signal).then(field=>({...field,texture:u.searchParams.get('texture')==='1',cloudOptics:u.searchParams.get('cloudOptics')==='1',cloudVisible:Number(u.searchParams.get('clouds')??7),cloudDisplay:u.searchParams.get('cloudDisplay')||'natural'}));});
 const params = new URLSearchParams(location.search);
-let selectedModel=MODELS[params.get('model')]?params.get('model'):'ecmwf_ifs';
+const linkedModel=params.get('model');
+let useStartupFallback=!Object.hasOwn(MODELS,linkedModel);
+let selectedModel=useStartupFallback?DEFAULT_IFS_MODEL:linkedModel;
 // Temperature level: 2 m, 850 hPa or 500 hPa. Pressure levels come from the
 // model's own upper-air source (MODEL_CONFIG.upperAir), never from another model.
 let tempLevel=Object.hasOwn(UPPER_AIR_LEVELS,params.get('level'))?params.get('level'):'2m';
@@ -197,7 +216,7 @@ function fieldFile(frame,variable){
  }
 if(modelFor(frame.modelMeta)==='ncep_gfs013')return gfsFieldFile(frame,variable);return variable.endsWith('hPa')?upperAirFile(frame,modelFor(frame.modelMeta),variable):frame.url;}
 $('model-select').value=selectedModel;
-$('model-select').addEventListener('change',()=>{const next=$('model-select').value,keepView=isDirectIFS(selectedModel)&&isDirectIFS(next);selectedModel=next;start(undefined,next,!keepView);});
+$('model-select').addEventListener('change',()=>{const next=$('model-select').value,keepView=isDirectIFS(selectedModel)&&isDirectIFS(next);useStartupFallback=false;selectedModel=next;start(undefined,next,!keepView);});
 // Optional local diagnostics: no reporting endpoint and no visitor tracking.
 if(params.get('profile')==='1'){
   setInterval(()=>{
@@ -341,6 +360,14 @@ async function discoverRuns(now,prefetchedLatest) {
 }
 
 let modelDiscoveryController;
+function fallbackFromFineResolution(modelId){
+  if(current||!useStartupFallback||modelId!==DEFAULT_IFS_MODEL)return false;
+  useStartupFallback=false;
+  selectedModel=FALLBACK_IFS_MODEL;
+  $('model-select').value=selectedModel;
+  start(undefined,selectedModel);
+  return true;
+}
 async function start(prefetchedLatest,modelId=selectedModel,focusRegion=false) {
   modelDiscoveryController?.abort();modelDiscoveryController=new AbortController();
   const signal=modelDiscoveryController.signal;
@@ -364,7 +391,11 @@ async function start(prefetchedLatest,modelId=selectedModel,focusRegion=false) {
     else timeline=regionalFrames(await json(latestModelURL(modelId),signal),modelId,now);
     if(startup!==startupRevision)return;
     $('app').dataset.metadataReadyMs=Math.round(performance.now());
-    timeline.forEach(f=>{intervalByURL.set(f.url,f.hours);f.accumulationAnchor=isDirectIFS(modelId)?Date.parse(f.modelMeta.reference_time):timeline[0].time-timeline[0].hours*HOUR;});
+    timeline.forEach(f=>{
+      intervalByURL.set(f.url,f.hours);
+      if(isDirectIFS(modelId)&&f.modelMeta.variables.includes(CLOUD_OPTICAL_VARIABLE))opticalCloudFiles.add(f.url);
+      f.accumulationAnchor=isDirectIFS(modelId)?Date.parse(f.modelMeta.reference_time):timeline[0].time-timeline[0].hours*HOUR;
+    });
     if(mode==='snow_total'&&!timeline[0].modelMeta.variables.includes('snowfall_water_equivalent'))mode='rain_total';
     await mapReady;
     if(startup!==startupRevision)return;
@@ -386,6 +417,7 @@ async function start(prefetchedLatest,modelId=selectedModel,focusRegion=false) {
     refreshing=false;requestFrame(index,true,{meta:timeline[index].modelMeta,timeline});
   } catch(error) {
     if(startup!==startupRevision)return;
+    if(fallbackFromFineResolution(modelId))return;
     if(current){wanted=current.index;requestedContext={meta:current.modelMeta,timeline:current.timeline,fullTimeline:current.fullTimeline};}
     if(current){selectedModel=modelFor(current.modelMeta);$('model-select').value=selectedModel;}
     refreshing=false;status(`${error.message}. ${current?'Het vorige model blijft zichtbaar. ':''}Probeer opnieuw.`,true);
@@ -476,7 +508,7 @@ function sampleVariables(layerVariables,modelMeta){
   const labels=$('city-labels').checked?(mode==='wind'?(modelMeta.variables.includes('wind_gusts_10m')?['wind_gusts_10m']:[]):(mode==='temperature'||mode.endsWith('_total'))?[]:['temperature_2m']):[];
   return [...new Set([...layerVariables,...labels,...(mode==='significant'&&$('city-labels').checked?['wind_u_component_10m']:[]),...($('isobars').checked&&hasIsobars(modelMeta)?['pressure_msl']:[])])];
 }
-function weatherURL(frame,variable){return `om://${fieldFile(frame,variable)}?variable=${variable}&interpolation=monotone&color_blend=true&clouds=${cloudVisibility()}&cloudDisplay=${cloudDisplay()}`;}
+function weatherURL(frame,variable){return `om://${fieldFile(frame,variable)}?variable=${variable}&interpolation=monotone&color_blend=true&clouds=${cloudVisibility()}&cloudDisplay=${cloudDisplay()}&texture=${Number(cloudTexture(frame))}&cloudOptics=${Number(cloudOptics())}`;}
 function addLayer(frame,variable,prefix,preview=false){
   const id=`${prefix}-${variable}`;
   map.addSource(id,{type:'raster',url:weatherURL(frame,variable),preview,tileSize:256,maxzoom:10});
@@ -686,6 +718,8 @@ async function requestFrame(index,force=false,context={meta,timeline:frames,full
   } finally {rendering=false;}
   if(success&&!refreshing){
     prepareAdjacentFrames();
+  }else if(!refreshing){
+    fallbackFromFineResolution(modelFor(requestedContext?.meta));
   }
 }
 function updateTimeHeading(frame,metadata){
@@ -772,7 +806,14 @@ function syncUI(){
   if(!$('cloud-base-legend').hidden){const s=document.createElement('span');s.style.cssText='display:inline-block;padding:4px;background:#ecf4f7;color:#111';s.textContent='Wolkenvrij';$('cloud-base-legend').append(s);}
   for(const type of ['high','mid','low']){const swatch=document.querySelector(`[data-cloud-swatch="${type}"]`),natural=display==='natural',style=CLOUD_STYLES[type];swatch.style.setProperty('--cloud-color',natural?`rgba(${style.rgb},${style.sample})`:`rgb(${LAYER_COLORS[type]})`);swatch.parentElement.title=natural?CLOUD_STYLES[type].label+' aan/uit':CLOUD_STYLES[type].label+' aan/uit · vierluikkleur';swatch.parentElement.querySelector('small').textContent=natural?({high:'IJle witte sluier',mid:'Lichtgrijs wolkendek',low:'Dicht lichtgrijs'})[type]:({high:'Blauw',mid:'Geel / oranje',low:'Rood'})[type];}
   $('cloud-legend-fog').hidden=display!=='natural';
+  $('texture').checked=cloudTexture(f);
   $('texture').disabled=display!=='natural';
+  const hasOptics=!!f.samples.cloud_cover?.cloudLiquidWater;
+  const opticsActive=opticalCloudActive(f);
+  $('cloud-optics').disabled=!hasOptics||display!=='natural'||cloudVisibility()!==7;
+  $('cloud-optics-key').hidden=!opticsActive||$('cloud-legend').hidden;
+  $('cloud-optics-note').textContent=!hasOptics?'Wolkenwater en wolkenijs zijn voor dit kaartbeeld niet geladen.':$('cloud-optics').disabled?'De kolomvelden gelden voor alle lagen samen. Kies Wit / grijs en zet alle lagen aan.':'Vloeibaar wolkenwater en wolkenijs uit dezelfde IFS-tijdstap sturen de helderheid.';
+  $('app').dataset.cloudOptics=String(opticsActive);
   $('very-low-key').hidden=$('cloud-legend').hidden||display!=='natural';
   $('very-low-key').textContent=hasBase?'Mistkleur: ook zeer lage bewolking · wolkenbasis <150 m.':'Zeer lage bewolking: geen afzonderlijke wolkenbasis in deze bron.';
   $('very-low-key').title=$('very-low-key').textContent;
@@ -793,7 +834,7 @@ function cancelPreparation(preserveIndex){
 function prepareAdjacentFrames(){
   if(!current||rendering||refreshing||document.hidden)return;
   if(current.mode.endsWith('_total')){nextFrameReady=true;$('play').disabled=false;if(playing)scheduleNext();return;}
-  cancelPreparation();const frame=current,texture=$('texture').checked,cloudVisible=cloudVisibility();
+  cancelPreparation();const frame=current,texture=cloudTexture(frame),cloudVisible=cloudVisibility(),useCloudOptics=cloudOptics();
   const connection=navigator.connection;
   const limited=connection?.saveData||['slow-2g','2g','3g'].includes(connection?.effectiveType)||matchMedia('(max-width:700px), (pointer:coarse)').matches;
   adjacentFrames.start(frame.index,frame.timeline.length,async(index,signal)=>{
@@ -804,7 +845,7 @@ function prepareAdjacentFrames(){
     const sampleVars=sampleVariables(vars,next.modelMeta);
     const fields=await Promise.all(sampleVars.map(v=>readField(fieldFile(next,v),v,signal)));
     signal.throwIfAborted();
-    await map.prepareFields(fields.filter(f=>vars.includes(f.variable)).map(f=>({...f,texture,cloudVisible,cloudDisplay:cloudDisplay()})),signal);
+    await map.prepareFields(fields.filter(f=>vars.includes(f.variable)).map(f=>({...f,texture,cloudVisible,cloudDisplay:cloudDisplay(),cloudOptics:useCloudOptics})),signal);
   },{previous:!limited,delayMs:limited?1200:150,ready:()=>{
     if(current!==frame)return;
     nextFrameReady=true;$('app').dataset.nextFrameReady='true';$('play').disabled=false;$('play').title='Afspelen / pauzeren';
@@ -841,7 +882,11 @@ function warmNearbyFrames(frame,limited){
   for(const index of order){
     const next=timeline[index];let vars;
     try{vars=warmVariables(next);}catch{continue;}
-    for(const v of vars)jobs.push(()=>current?.timeline===timeline?fieldPackets.warm(fieldFile(next,v),v,bounds):undefined);
+    for(const v of vars)jobs.push(()=>{
+      if(current?.timeline!==timeline)return;
+      const file=fieldFile(next,v);
+      return fieldPackets.warm(file,packetVariable(file,v),bounds);
+    });
   }
   warmQueue.schedule(jobs,{delayMs:limited?1500:300});
   $('app').dataset.warmQueued=String(jobs.length);
@@ -891,10 +936,13 @@ document.querySelectorAll('[data-cloud-preset]').forEach(button=>button.addEvent
   if(cloudDisplay()==='base')$('cloud-display').value='layers';
   syncCloudButtons();requestFrame(wanted,true);
 }));
-['cloud-display','clouds','snow','texture','fog','cloud-high','cloud-mid','cloud-low'].forEach(id=>$(id).addEventListener('change',()=>{syncCloudButtons();requestFrame(wanted,true);}));
+$('texture').addEventListener('change',()=>{texturePreference=$('texture').checked;requestFrame(wanted,true);});
+['cloud-display','clouds','snow','cloud-optics','fog','cloud-high','cloud-mid','cloud-low'].forEach(id=>$(id).addEventListener('change',()=>{syncCloudButtons();requestFrame(wanted,true);}));
 $('isobars').addEventListener('change',()=>{stopPlayback();queueCityDraw();requestFrame(wanted,true);});
 $('cloud-height-labels').addEventListener('change',queueCityDraw);
 $('map-legend-panel').addEventListener('toggle',queueCityDraw);
+const exportMenu=document.querySelector('.export-tools');
+exportMenu.addEventListener('toggle',queueCityDraw);
 $('city-labels').addEventListener('change',()=>{queueCityDraw();if(current)updateViewportSamples();});
 $('borders').addEventListener('change',()=>map.setLayoutProperty('borders','visibility',$('borders').checked?'visible':'none'));
 $('opacity').addEventListener('input',()=>current?.ids.forEach(id=>map.setPaintProperty(id,'raster-opacity',Number($('opacity').value)/100)));
@@ -935,7 +983,7 @@ async function exportPNG(crop=null){
     const canvas=composePNG(captureMap($('map'),exportPlaces,crop),{
       title:`${MODELS[modelId].label} · ${frame.mode==='temperature'?'Temperatuur '+(frame.level==='2m'?'2 m':frame.level+' hPa'):modeNames[frame.mode]}${$('isobars').checked&&hasIsobars(frame.modelMeta)?' · Isobaren (4 hPa)':''}`,
       time:frame.mode.endsWith('_total')?$('accumulation-note').textContent:label.full,run:label.runLabel,lead:label.leadLabel,source:MODELS[modelId].attribution,opacity:$('opacity').value,
-      legends:exportLegends({mode:frame.mode,variables:variablesForMode(frame.modelMeta,frame),cloudVisible:cloudVisibility(),cloudDisplay:cloudDisplay(),hasBase:!!frame.samples.cloud_cover?.cloudBase}),
+      legends:exportLegends({mode:frame.mode,variables:variablesForMode(frame.modelMeta,frame),cloudVisible:cloudVisibility(),cloudDisplay:cloudDisplay(),hasBase:!!frame.samples.cloud_cover?.cloudBase,cloudOptics:opticalCloudActive(frame)}),
     });
     const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(Error('PNG maken is niet gelukt.')),'image/png'));
     if(!$('png-dialog').open)return;
@@ -963,7 +1011,7 @@ document.addEventListener('keydown',e=>{
   if(e.defaultPrevented)return;
   if(e.key==='Escape'){$('settings').hidden=true;$('settings-toggle').setAttribute('aria-expanded','false');$('search-form').hidden=true;closePoint();}
   if(e.altKey||e.ctrlKey||e.metaKey||e.target.closest('input,select,textarea,dialog,#map,[contenteditable=true]'))return;
-  if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();$('play').click();}
+  if(e.code==='Space'&&!e.target.closest('button,summary')){e.preventDefault();$('play').click();}
 },{capture:true});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(sliderTimer);stopPlayback();cancelPreparation();cancelModePreparation();}else prepareAdjacentFrames();});
 
@@ -984,6 +1032,15 @@ function drawCities(){
     const d=$('places').dataset;d.drawCount=String(Number(d.drawCount||0)+1);d.drawMs=String(Math.round(performance.now()-started));
   }
 }
+function mapControlBounds(){
+  const mapRect=$('map').getBoundingClientRect();
+  return [...document.querySelectorAll('.bottom-area,.layer-toolbar,.map-actions,.export-tools[open] .export-options,.zoom-controls,.top-left,.brand,#map-legend-panel,#settings,#point')]
+    .filter(el=>el.getClientRects().length).map(el=>{
+      const r=el.getBoundingClientRect();
+      return [r.left-mapRect.left,r.top-mapRect.top,r.right-mapRect.left,r.bottom-mapRect.top];
+    });
+}
+const overlaps=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
 function paintCities({canvas=$('places'),exporting=false}={}){
   const ctx=canvas.getContext('2d'),width=map.getCanvas().clientWidth,height=map.getCanvas().clientHeight,dpr=exporting?2:Math.min(2,devicePixelRatio||1);
   if(canvas.width!==Math.round(width*dpr)||canvas.height!==Math.round(height*dpr)){canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);}
@@ -997,32 +1054,43 @@ function paintCities({canvas=$('places'),exporting=false}={}){
     canvas.dataset.isobars=JSON.stringify({...audit,time:current.iso,run:current.modelMeta.reference_time});
   }else delete canvas.dataset.isobars;
   if(current?.mode==='weather'&&cloudDisplay()==='base'&&$('clouds').checked){
-    const exclude=exporting?[]:['.bottom-area','.layer-toolbar','.zoom-controls','.top-left','.brand','#map-legend-panel','#settings'].map(selector=>document.querySelector(selector)).filter(el=>el&&!el.hidden).map(el=>{const r=el.getBoundingClientRect(),m=map.getCanvas().getBoundingClientRect();return [r.left-m.left,r.top-m.top,r.right-m.left,r.bottom-m.top];});
+    const exclude=exporting?[]:mapControlBounds();
     canvas.dataset.cloudHeightLabels=String($('cloud-height-labels').checked?drawCloudHeightLabels(ctx,current.samples.cloud_cover,p=>map.unproject(p),width,height,{exclude}):0);
     return;
   }
   delete canvas.dataset.cloudHeightLabels;
   if(!$('city-labels').checked||!current)return;
   const symbolAudit=params.get('profile')==='1'?[]:null;
-  const zoom=map.getZoom(), boxes=[], font=exporting?Math.max(17,17*width/1920):zoom<5?11:12,valueFont=exporting?font+7:font+2,windMode=current.mode==='wind',significantWind=current.mode==='significant',controls=document.querySelector('.bottom-area').getBoundingClientRect();
+  const zoom=map.getZoom(),boxes=exporting?[]:mapControlBounds(),font=exporting?Math.max(17,17*width/1920):zoom<5?11:12,valueFont=exporting?font+7:font+2,windMode=current.mode==='wind',significantWind=current.mode==='significant';
   for(const city of cities){
     if(city.minZoom>zoom)continue;
     const p=map.project([city.lon,city.lat]);
     if(p.x<25||p.x>width-25||p.y<20||p.y>height-25)continue;
-    if(!exporting&&p.x>controls.left-12&&p.x<controls.right+12&&p.y>controls.top-42&&p.y<controls.bottom+24)continue;
-    const name=city.name, w=Math.max(windMode||significantWind?76:58,name.length*font*.53), rect=[p.x-w/2-9,p.y-(significantWind?60:windMode?44:exporting?42:33),p.x+w/2+9,p.y+18];
-    if(boxes.some(b=>rect[0]<b[2]&&rect[2]>b[0]&&rect[1]<b[3]&&rect[3]>b[1]))continue;
+    const name=city.name;
+    ctx.font=`${city.minZoom<5?650:500} ${font}px system-ui`;
+    const w=Math.max(windMode||significantWind?76:52,ctx.measureText(name).width);
+    const rect=[p.x-w/2-7,p.y-(significantWind?60:windMode?44:exporting?42:32),p.x+w/2+7,p.y+18];
+    if(boxes.some(box=>overlaps(rect,box)))continue;
     boxes.push(rect);
     const temp=sample(current.samples.temperature_2m,city.lat,city.lon),rain=sample(current.samples.precipitation,city.lat,city.lon);
     const cloudField=current.samples.cloud_cover;
     const cloud=cloudIconType(...CLOUD_KEYS.map(key=>cloudField?.[key]?cloudField.grid.getInterpolatedValue(cloudField[key],city.lat,city.lon,'monotone'):NaN));
-    ctx.font=`500 ${font}px Arial`;ctx.textAlign='center';ctx.lineJoin='round';ctx.lineWidth=exporting?4:2.7;ctx.strokeStyle=exporting?'rgba(15,30,45,.95)':'rgba(28,42,42,.7)';ctx.fillStyle='#f4f6f7';
+    ctx.textAlign='center';ctx.lineJoin='round';ctx.lineWidth=exporting?4:2.7;ctx.strokeStyle=exporting?'rgba(15,30,45,.95)':'rgba(18,35,48,.88)';ctx.fillStyle='#f9fbfc';
     ctx.strokeText(name,p.x,p.y+12);ctx.fillText(name,p.x,p.y+12);
     if(!windMode){ctx.fillStyle='#f5f8e9';ctx.fillRect(p.x-1.3,p.y-4,2.6,2.6);}
     const levelVar=current.mode==='temperature'?current.ids.map(id=>id.split('-').slice(1).join('-')).find(v=>v.startsWith('temperature_')):null;
     const totalVariable=current.mode==='rain_total'?'precipitation_total':current.mode==='snow_total'?'snowfall_total':null;
     const displayedValue=totalVariable?sample(current.samples[totalVariable],city.lat,city.lon):current.mode==='wind'?sample(current.samples.wind_u_component_10m,city.lat,city.lon):levelVar?sample(current.samples[levelVar],city.lat,city.lon):current.mode==='temperature'?NaN:temp;
-    if(Number.isFinite(displayedValue)){const t=String(windMode?beaufort(displayedValue):Math.round(displayedValue)),y=p.y-(windMode?23:12);ctx.font=`700 ${valueFont}px Arial`;ctx.strokeText(t,p.x+7,y);ctx.fillStyle=exporting?'#ffffff':'#f3f663';ctx.fillText(t,p.x+7,y);}
+    if(Number.isFinite(displayedValue)){
+      const temperature=!windMode&&!totalVariable;
+      const value=Math.round(windMode?beaufort(displayedValue):displayedValue);
+      const text=temperature?`${value}°`:String(value);
+      const y=p.y-(windMode?23:12);
+      ctx.font=`700 ${valueFont}px system-ui`;
+      ctx.strokeText(text,p.x+8,y);
+      ctx.fillStyle=exporting?'#ffffff':!temperature?'#f9fbfc':value<=0?'#addffb':value>=20?'#ffce86':'#f9e781';
+      ctx.fillText(text,p.x+8,y);
+    }
     const fog=current.ids.some(id=>id.endsWith('-visibility'))?fogBand(sample(current.samples.visibility,city.lat,city.lon)):null;
     const snowfall=sample(current.samples.snowfall_water_equivalent,city.lat,city.lon);
     const significantField=current.samples.significant_weather;
@@ -1063,12 +1131,21 @@ function renderCloudProfile(cloud,point){
     meter.hidden=!Number.isFinite(raw);value.textContent=Number.isFinite(raw)?Math.round(raw)+'%':'—';
     row.append(label,meter,value);panel.append(row);
   }
+  if(cloud.cloudLiquidWater){
+    const amounts=CLOUD_CONDENSATE_KEYS.map(key=>cloud.grid.getInterpolatedValue(cloud[key],point.lat,point.lng,'monotone'));
+    if(amounts.every(Number.isFinite)){
+      const detail=document.createElement('p');
+      const grams=amount=>Math.round(amount*1000).toLocaleString('nl-NL');
+      detail.textContent=`Kolom boven deze plaats · vloeibaar wolkenwater ${grams(amounts[0])} g/m² · wolkenijs ${grams(amounts[1])} g/m².`;
+      panel.append(detail);
+    }
+  }
   const note=document.createElement('p');note.textContent='Bedekking per laag; lagen kunnen overlappen en tellen niet op. Alle lagen blijven hier zichtbaar, ook als ze op de kaart uitstaan.';panel.append(note);
 }
 
 let pointMarker,pointController;
-function showPoint(point){pointController?.abort();$('settings').hidden=true;$('settings-toggle').setAttribute('aria-expanded','false');if(innerHeight<650)setMenuCollapsed(true);selectedPoint=point;if(pointMarker)pointMarker.remove();pointMarker=new mapEngine.Marker({color:'#2ec4e8',scale:.7}).setLngLat([point.lng,point.lat]).addTo(map);$('point').hidden=false;$('search-form').hidden=true;updatePoint();}
-function closePoint(){pointController?.abort();selectedPoint=null;$('point').hidden=true;pointMarker?.remove();pointMarker=null;}
+function showPoint(point){pointController?.abort();$('settings').hidden=true;$('settings-toggle').setAttribute('aria-expanded','false');if(innerHeight<650)setMenuCollapsed(true);selectedPoint=point;if(pointMarker)pointMarker.remove();pointMarker=new mapEngine.Marker({color:'#2ec4e8',scale:.7}).setLngLat([point.lng,point.lat]).addTo(map);$('point').hidden=false;$('search-form').hidden=true;updatePoint();queueCityDraw();}
+function closePoint(){pointController?.abort();selectedPoint=null;$('point').hidden=true;pointMarker?.remove();pointMarker=null;queueCityDraw();}
 $('point-close').addEventListener('click',closePoint);
 function updatePoint(fetchMissing=true){
   if(!selectedPoint||!current)return;

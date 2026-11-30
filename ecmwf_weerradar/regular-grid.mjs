@@ -1,6 +1,6 @@
 // Existing HARMONIE longitude/latitude rasters. Outside their domain is missing,
 // never zero precipitation or a repeated edge pixel.
-import {cloudArrays,decodeCloudArrays} from './cloud-fields.mjs';
+import {CLOUD_CONDENSATE_KEYS,CLOUD_OPTICAL_VARIABLE,cloudArrays,decodeCloudArrays} from './cloud-fields.mjs';
 export function createRegularGrid(g){
  const nx=g.n_lon,ny=g.n_lat,dx=(g.lon_max-g.lon_min)/(nx-1),dy=(g.lat_max-g.lat_min)/(ny-1);
  if(!Number.isInteger(nx)||!Number.isInteger(ny)||nx<2||ny<2||!(dx>0)||!(dy>0))throw Error('Ongeldig HARMONIE-rooster');
@@ -30,6 +30,11 @@ export function encodeRegularPacket(meta,values,directions,layers){
  const json=new TextEncoder().encode(JSON.stringify(meta)),offset=12+Math.ceil(json.length/4)*4;
  const extra=meta.cloudLayers?cloudArrays(layers):[];
  if(meta.hasCloudBase){if(!meta.cloudLayers||layers.cloudBase?.length!==values.length)throw Error('Ongeldige wolkenbasis');extra.push(layers.cloudBase);}
+ if(meta.hasCloudCondensate){
+  const condensate=CLOUD_CONDENSATE_KEYS.map(key=>layers?.[key]);
+  if(!meta.cloudLayers||meta.variable!==CLOUD_OPTICAL_VARIABLE||condensate.some(field=>field?.length!==values.length))throw Error('Ongeldig optisch wolkenpakket');
+  extra.push(...condensate);
+ }
  const buffer=new ArrayBuffer(offset+values.byteLength+(directions?.byteLength||0)+extra.reduce((n,a)=>n+a.byteLength,0)),view=new DataView(buffer);
  view.setUint32(0,MAGIC,true);view.setUint32(4,json.length,true);view.setUint32(8,values.length,true);
  new Uint8Array(buffer,12,json.length).set(json);new Float32Array(buffer,offset,values.length).set(values);
@@ -44,8 +49,21 @@ export function decodeRegularPacket(buffer,expected){
  const metadata=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,12,length)));
  if(metadata.schema!==1||metadata.kind!=='regular'||metadata.source!==expected.source||metadata.variable!==expected.variable||JSON.stringify(metadata.bounds)!==JSON.stringify(expected.bounds))throw Error('HARMONIE-selectie wijkt af');
  const grid=createRegularGrid(metadata.grid);
- if(count!==grid.n_lon*grid.n_lat||buffer.byteLength!==offset+count*4*(1+Number(!!metadata.directions)+(metadata.cloudLayers?3:0)+Number(!!metadata.hasCloudBase))||(metadata.variable==='cloud_layers'&&!metadata.cloudLayers)||(metadata.hasCloudBase&&!metadata.cloudLayers))throw Error('Afgekort HARMONIE-rooster');
- return {metadata,values:new Float32Array(buffer,offset,count),...(metadata.directions?{directions:new Float32Array(buffer,offset+count*4,count)}:{}),...decodeCloudArrays(buffer,offset+count*4*(metadata.directions?2:1),count,metadata.cloudLayers),...(metadata.hasCloudBase?{cloudBase:new Float32Array(buffer,offset+count*4*(4+Number(!!metadata.directions)),count)}:{})};
+ const optical=metadata.variable===CLOUD_OPTICAL_VARIABLE;
+ if(optical!==Boolean(metadata.hasCloudCondensate)||((optical||metadata.variable==='cloud_layers'||metadata.hasCloudBase)&&!metadata.cloudLayers))throw Error('Onvolledig wolkenpakket');
+ const stride=count*4;
+ const layersStart=1+Number(!!metadata.directions);
+ const baseIndex=layersStart+(metadata.cloudLayers?3:0);
+ const condensateIndex=baseIndex+Number(!!metadata.hasCloudBase);
+ if(count!==grid.n_lon*grid.n_lat||buffer.byteLength!==offset+stride*(condensateIndex+(optical?2:0)))throw Error('Afgekort weerraster');
+ const array=index=>new Float32Array(buffer,offset+stride*index,count);
+ return {
+  metadata,values:array(0),
+  ...(metadata.directions?{directions:array(1)}:{}),
+  ...decodeCloudArrays(buffer,offset+stride*layersStart,count,metadata.cloudLayers),
+  ...(metadata.hasCloudBase?{cloudBase:array(baseIndex)}:{}),
+  ...(optical?Object.fromEntries(CLOUD_CONDENSATE_KEYS.map((key,i)=>[key,array(condensateIndex+i)])):{}),
+ };
 }
 export function createRegularTileSampler(grid,values,coords,size=256){
  if(grid.kind!=='regular')return null;

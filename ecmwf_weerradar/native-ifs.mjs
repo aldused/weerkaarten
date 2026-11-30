@@ -1,5 +1,8 @@
 import {decodeRegularPacket} from './regular-grid.mjs';
+import {CLOUD_CONDENSATE_KEYS} from './cloud-fields.mjs';
 const ROOT='https://weerlab-ifs-interactive.dawn-term-a69f.workers.dev/ifs-interactive';
+export const DEFAULT_IFS_MODEL='ecmwf_ifs01';
+export const FALLBACK_IFS_MODEL='ecmwf_ifs';
 export const isDirectIFS=id=>id==='ecmwf_ifs'||id==='ecmwf_ifs01';
 export const ifsResolution=id=>id==='ecmwf_ifs01'?'0p1':'0p25';
 export const nativeIFSLatest=id=>`${ROOT}/${ifsResolution(id)}/current.json`;
@@ -45,6 +48,6 @@ export function cropNativePacket(data,bounds){
  const nx=x1-x0+1,ny=y1-y0+1,grid={n_lon:nx,n_lat:ny,lon_min:g.lon_min+x0*dx,lon_max:g.lon_min+x1*dx,lat_min:g.lat_min+y0*dy,lat_max:g.lat_min+y1*dy};
  const crop=a=>{const out=new Float32Array(nx*ny);for(let y=0;y<ny;y++)out.set(a.subarray((y0+y)*g.n_lon+x0,(y0+y)*g.n_lon+x1+1),y*nx);return out;};
  const output={...data,metadata:{...data.metadata,grid,bounds:[grid.lon_min,grid.lat_min,grid.lon_max,grid.lat_max]},values:crop(data.values)};
- for(const k of ['directions','cloudLow','cloudMid','cloudHigh','cloudBase'])if(data[k])output[k]=crop(data[k]);
+ for(const k of ['directions','cloudLow','cloudMid','cloudHigh','cloudBase',...CLOUD_CONDENSATE_KEYS])if(data[k])output[k]=crop(data[k]);
  return output;
 }

@@ -25,7 +25,11 @@ export class MapDetails{
       }
       if(revision!==this.revision)return;
       const groups={};
-      const styles={land:{stroke:false,fillColor:'#719342',fillOpacity:.44},countries:{color:'#1b3034',weight:1,opacity:.75,fill:false},regions:{color:'#2e4d58',weight:.6,opacity:.65,fill:false}};
+      const styles={
+        land:{stroke:false,fillColor:'#688153',fillOpacity:.30},
+        countries:{color:'#172c37',weight:1.2,opacity:.80,fill:false},
+        regions:{color:'#2d4753',weight:.65,opacity:.48,fill:false},
+      };
       for(const kind of ['land','regions','countries']){
         const layer=this.L.geoJSON([],{pane:kind==='land'?'land':'borders',interactive:false,style:styles[kind]});groups[kind]=layer;
         // Inserting thousands of SVG/canvas paths in one task blocks input.

@@ -8,7 +8,7 @@ import {writeFogColor} from './fog-style.mjs';
 import {isPrecipitation,writePrecipitationColor,PRECIPITATION_THRESHOLD} from './precipitation-colors.mjs';
 import { scales, EUROPE } from './core.mjs';
 import { createGaussianTileSampler } from './gaussian-sampler.mjs';
-import { blendCloudLayers, cloudResolved, writeAveragedCloud } from './cloud-style.mjs';
+import { blendCloudLayers, cloudReflectance, cloudResolved, writeAveragedCloud, writeOpticalCloud } from './cloud-style.mjs';
 function colorsFor(scale){
   // Lookup table keeps tile painting independent of the number of palette stops.
   const n=4096,min=scale.breakpoints[0],max=scale.breakpoints.at(-1),rgba=new Uint8ClampedArray(n*4);
@@ -34,6 +34,12 @@ export function renderTile(field,coords,size=256){
   // Per tile, not per pixel: three colour channels and the structure scale.
   const cloudRGB=cloud?new Float64Array(3):null,resolved=cloud?new Float64Array(3):null;
   const cloudVisible=field.cloudVisible??7,texture=field.texture;
+  // The condensate describes the complete column; isolated layers keep
+  // their own coverage styles without attributing the water to one level.
+  const optical=cloud&&cloudVisible===7&&field.cloudOptics!==false&&(!field.cloudDisplay||field.cloudDisplay==='natural')&&
+    field.grid.kind==='regular'&&[field.cloudLiquidWater,field.cloudIceWater].every(a=>a?.length===field.data.values.length);
+  const liquidSampler=optical?createRegularTileSampler(field.grid,field.cloudLiquidWater,coords,size):null;
+  const iceSampler=optical?createRegularTileSampler(field.grid,field.cloudIceWater,coords,size):null;
   const longitudes=sampler?.longitudes||Array.from({length:size},(_,x)=>(coords.x+(x+.5)/size)/world*360-180);
   for(let y=0;y<size;y++){
     const lat=sampler?.latitudes[y]??Math.atan(Math.sinh(Math.PI*(1-2*(coords.y+(y+.5)/size)/world)))*180/Math.PI;
@@ -42,7 +48,8 @@ export function renderTile(field,coords,size=256){
     // A cloud tile draws only from its three layers; interpolating the total
     // field as well would cost a quarter of the tile for a presence check the
     // layers already give.
-    const row=cloud?null:sampler?.row(y);
+    const row=cloud&&!optical?null:sampler?.row(y);
+    const liquidRow=liquidSampler?.row(y),iceRow=iceSampler?.row(y);
     const cloudRows=cloudSamplers.map(s=>s?.row(y));
     const lowRow=cloudRows[0],midRow=cloudRows[1],highRow=cloudRows[2];
     if(cloud)cloudResolved(texture,kmPerPixel,resolved);
@@ -61,10 +68,12 @@ export function renderTile(field,coords,size=256){
         // and the source's 9999 m cloud-free sentinel.
         const base=field.cloudBase?field.grid.getNearestNeighborValue(field.cloudBase,lat,lon):NaN;
         if(field.cloudDisplay&&field.cloudDisplay!=='natural'){writeCloudDisplay(field.cloudDisplay,low,mid,high,cloudVisible,base,pixels,(y*size+x)*4);continue;}
-        if(!texture){writeAveragedCloud(low,mid,high,cloudVisible,base,pixels,(y*size+x)*4);continue;}
+        const reflectance=optical?cloudReflectance(Math.min(100,row[x]),liquidRow[x],iceRow[x]):NaN;
+        if(!texture&&!Number.isFinite(reflectance)){writeAveragedCloud(low,mid,high,cloudVisible,base,pixels,(y*size+x)*4);continue;}
         const a=blendCloudLayers(low,mid,high,lon,lat,texture,kmPerPixel,cloudVisible,base,cloudRGB,resolved);
         if(!a)continue;
         const p=(y*size+x)*4;
+        if(Number.isFinite(reflectance)){writeOpticalCloud(a,cloudRGB,reflectance,pixels,p);continue;}
         pixels[p]=Math.round(cloudRGB[0]);pixels[p+1]=Math.round(cloudRGB[1]);pixels[p+2]=Math.round(cloudRGB[2]);pixels[p+3]=a*255;continue;
       }
       if(field.variable==='visibility'){writeFogColor(value,pixels,(y*size+x)*4,coords.x*size+x,coords.y*size+y);continue;}

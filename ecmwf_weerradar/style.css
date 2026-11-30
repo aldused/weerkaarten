@@ -166,146 +166,205 @@ dialog{color:#18314c;background:#fff;border:0;border-radius:18px;box-shadow:0 15
 @media(pointer:coarse),(max-width:700px){.temp-levels button{min-height:44px}}
 @media(max-width:700px){.is-collapsed .cloud-legend,.is-collapsed .very-low-key,.is-collapsed .fog-legend,.is-collapsed .temp-levels small{display:none!important}}
 
-/* ── Onderbalk zoals het Modellen 4-luik (25 september 2026) ─────────────────
-   Eén smalle, volle-breedte balk onderaan in het donkere 4-luik-kleed:
-   regel 1 = model · tijdbediening · schuif · geldige tijd, regel 2 = dagen en
-   uren, regel 3 = legenda's. De HTML en alle id's blijven gelijk; de indeling
-   komt uit een flex-wrap met `order` (wrappers zijn display:contents), zodat
-   de bestaande logica in app.mjs ongewijzigd blijft. De balk staat vast
-   onderaan; verplaatsen is daarom uitgezet. */
-:root{--bar-bg:#0b1424;--bar-line:#334155;--bar-btn:#17243a;--bar-btn-line:#475569;--bar-accent:#38bdf8;--bar-text:#e0f2fe;--bar-muted:#94a3b8}
-.bottom-area,.bottom-area.is-positioned{left:0;right:0;top:auto;bottom:0;width:100%;transform:none;background:var(--bar-bg)}
+/* Kaartbediening en legenda houden de kaartruimte vrij. */
+:root{--edge:14px;--bar-bg:#10243a;--bar-line:#365167;--bar-btn:#1b354d;--bar-btn-line:#45637b;--bar-accent:#60d3ee;--bar-text:#f2f8fb;--bar-muted:#b7ccda}
+.brand{min-height:44px;padding:5px 12px;border-radius:9px}
+.brand b{font-size:22px;line-height:23px;letter-spacing:-.9px}
+.brand small{font-size:10px;line-height:12px;margin-top:0}
+.top-left{left:calc(var(--edge) + 132px)}
+.search-toggle{width:44px;height:44px;border-radius:9px;padding:10px}
+#search-form{top:52px}
+.tools{gap:5px;pointer-events:none}
+.tools>*{pointer-events:auto}
+.layer-toolbar,.map-actions,.zoom-toolbar{
+  display:flex;align-items:center;gap:3px;padding:3px;border:1px solid #e3edf2;
+  border-radius:9px;background:var(--surface);box-shadow:0 2px 9px #102c492e;
+}
+.layer-toolbar .square,.map-actions .layer-select,.layer-toolbar .layer-select,.export-tools summary,.zoom-toolbar .square{
+  width:auto;height:32px;min-height:32px;min-width:32px;padding:5px 8px;border:1px solid transparent;
+  border-radius:6px;background:transparent;color:var(--navy);font-size:12px;font-weight:650;
+}
+.layer-toolbar .square{gap:5px}
+.layer-toolbar .square span{display:block}
+.layer-toolbar .square svg,.zoom-toolbar .square svg{width:18px;height:18px}
+.layer-toolbar .layer-select,.map-actions .layer-select{max-width:147px;cursor:pointer}
+.layer-toolbar .square:hover,.layer-select:hover,.export-tools summary:hover,.zoom-toolbar .square:hover{background:#e6f5fa}
+.layer-toolbar .square[aria-pressed=true],.layer-toolbar .layer-select.selected{background:#e1f4fc;border-color:#81bdd1;color:#004763}
+.zoom-toolbar{display:grid;grid-template-columns:1fr;gap:1px}
+.zoom-toolbar .square{box-shadow:none}
+.zoom-toolbar #fullscreen{display:inline-flex}
+.export-tools{position:relative}
+.export-tools summary{display:flex;align-items:center;justify-content:center;cursor:pointer;list-style:none}
+.export-tools summary::-webkit-details-marker,.map-legend-panel summary::-webkit-details-marker{display:none}
+.export-tools[open] summary{background:#e1f4fc;color:#004763}
+.export-options{
+  position:absolute;right:0;top:calc(100% + 6px);z-index:1;min-width:max-content;
+  padding:4px;border:1px solid #e3edf2;border-radius:9px;background:#fff;box-shadow:var(--shadow);
+}
+.export-options button{display:block;width:100%;min-height:36px;border:0;border-radius:5px;padding:4px 10px;background:#fff;color:var(--navy);text-align:left;font-size:12px}
+.export-options button:hover{background:#e6f5fa}
+.export-tools summary:focus-visible,.map-legend-panel summary:focus-visible{outline:2px solid var(--bar-accent);outline-offset:-2px}
+.settings{top:63px;right:calc(var(--edge) + 43px)}
+
+.map-legend-panel{
+  position:absolute;right:var(--edge);bottom:calc(var(--dock-height) + 23px);z-index:4;
+  width:min(225px,calc(100% - 2 * var(--edge)));max-height:calc(100dvh - var(--dock-height) - 104px);
+  overflow:auto;border:1px solid #ffffff46;border-radius:9px;background:var(--bar-bg);
+  color:var(--bar-text);box-shadow:0 2px 8px #102c4930;font-size:11px;
+}
+.map-legend-panel summary{display:block;cursor:pointer;padding:5px 9px;list-style:none}
+.map-legend-panel summary:hover{background:#ffffff0c}
+.map-legend-title{display:flex;justify-content:space-between;align-items:center;min-height:17px;font-size:11px;font-weight:700}
+.map-legend-title::after{content:"";width:6px;height:6px;margin-right:2px;margin-bottom:2px;border-right:1.5px solid currentColor;border-top:1.5px solid currentColor;transform:rotate(-45deg)}
+.map-legend-panel[open] .map-legend-title::after{transform:rotate(135deg)}
+.map-legend-panel .legend-stack{display:flex;gap:10px;padding-top:3px}
+.map-legend-panel .legend{display:block;flex:1 1 0;font-size:10px}
+.map-legend-panel .legend>span:first-child{gap:2px}
+.map-legend-panel .legend small,.map-legend-panel .legend-numbers{color:var(--bar-muted);font-size:9px}
+.map-legend-panel .legend-colors{display:block;height:4px;margin-top:3px}
+.map-legend-panel .legend-numbers{height:11px;margin-top:2px}
+.map-legend-panel .snow-legend{margin-top:0}
+.map-legend-content{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--bar-line);padding:7px 9px 9px}
+.map-legend-panel .cloud-legend{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;margin:0;color:var(--bar-text);font-size:10.5px;line-height:1.4}
+.map-legend-panel .cloud-key{min-height:30px;gap:5px;padding:2px}
+.map-legend-panel .cloud-key i{width:21px;height:16px}
+.map-legend-panel .cloud-key small,.map-legend-panel .very-low-key,.map-legend-panel .fog-legend small{color:var(--bar-muted);font-size:10px}
+.map-legend-panel .cloud-legend button:hover{background:#ffffff18;box-shadow:none}
+.map-legend-panel .fog-legend,.map-legend-panel .significant-key,.map-legend-panel #wind-key{margin:0;color:var(--bar-text);font-size:11px}
+.map-legend-panel #thunder-key{color:#ffb2dc!important}
+.accumulation-note{margin:0;color:var(--bar-muted);font-size:11px;line-height:1.4}
+.significant-key{display:flex;flex-wrap:wrap;gap:6px 9px;align-items:center}
+.significant-key>span{display:flex;align-items:center;gap:4px}
+.significant-key i{width:13px;height:9px;border:1px solid #ffffff60;border-radius:2px}
+.significant-key small{flex-basis:100%;order:2;color:var(--bar-muted);font-size:10px}
+
+/* De geldige datum blijft naast de afspeelbediening zichtbaar. */
+.bottom-area,.bottom-area.is-positioned{
+  left:50%;right:auto;top:auto;bottom:0;width:min(1040px,100%);transform:translateX(-50%);
+}
 .bottom-area .dock-position-controls{display:none}
-.bottom-area .timeline{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;max-height:none;overflow:visible;padding:4px 8px calc(4px + env(safe-area-inset-bottom,0px));border:0;border-top:1px solid var(--bar-line);border-radius:0;background:var(--bar-bg);box-shadow:none;color:var(--bar-text)}
-.bottom-area .timeline::before{content:"";order:20;flex:0 0 100%;height:0}
+.bottom-area .timeline{
+  display:flex;flex-wrap:wrap;align-items:center;gap:3px 5px;
+  max-height:none;overflow:visible;padding:4px 7px calc(4px + env(safe-area-inset-bottom,0px));
+  border:1px solid var(--bar-line);border-bottom:0;border-radius:10px 10px 0 0;
+  background:var(--bar-bg);color:var(--bar-text);box-shadow:0 1px 7px #102c4938;
+}
 .bottom-area .dock-heading,.bottom-area .selection,.bottom-area .forecast-caption,.bottom-area .heading-actions,.bottom-area .scrub-row,.bottom-area .playback{display:contents}
-.bottom-area #layer-title,.bottom-area #interval-label,.bottom-area .model-coverage,.bottom-area .slider-caption,.bottom-area .time-ticks,.bottom-area .selected-date-mobile{display:none}
-/* Regel 1 */
-.bottom-area .model-picker{order:1;flex:0 1 230px;min-width:150px}
-.bottom-area .model-picker select{width:100%;max-width:none;height:32px;min-height:32px;padding:3px 26px 3px 8px;border:1px solid var(--bar-accent);border-radius:5px;background-color:#0c4a6e;color:#fff;font-size:12px;font-weight:700}
-.bottom-area .square{width:32px;height:32px;min-width:32px;padding:6px;border:1px solid var(--bar-btn-line);border-radius:5px;background:var(--bar-btn);color:#fff}
-.bottom-area .square:hover:not(:disabled){background:#0c4a6e;border-color:#7dd3fc}
+.bottom-area #layer-title,.bottom-area #interval-label,.bottom-area .model-coverage,.bottom-area .slider-caption,.bottom-area .time-ticks,.bottom-area .selected-date-mobile,.bottom-area #selected-zone{display:none}
+.bottom-area .model-picker{order:1;flex:0 1 170px;min-width:115px}
+.bottom-area .model-picker select{width:100%;max-width:none;height:32px;min-height:32px;padding:3px 22px 3px 7px;border:1px solid var(--bar-btn-line);border-radius:6px;background:var(--bar-btn);color:#fff;font-size:12px;font-weight:700}
+.bottom-area .square{width:32px;height:32px;min-width:32px;padding:5px;border:1px solid transparent;border-radius:5px;background:var(--bar-btn);color:#fff}
+.bottom-area .square svg{width:19px;height:19px}
+.bottom-area .square:hover:not(:disabled){background:#254a67;border-color:var(--bar-accent)}
 .bottom-area .playback>.square{order:2}
-.bottom-area .scrub-row .square,.bottom-area .scrub-row .play{width:32px;background:var(--bar-btn);color:#fff}
-.bottom-area .scrub-row .now{width:auto;min-width:40px;padding:0 9px;font-size:12px;font-weight:700;border:1px solid var(--bar-btn-line);color:#fff}
-.bottom-area .slider-wrap{order:3;flex:1 1 160px;min-width:90px}
-.bottom-area #time-slider{height:26px}
-.bottom-area #time-slider::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--bar-accent) var(--progress,0%),#334155 0)}
-.bottom-area #time-slider::-moz-range-track{background:linear-gradient(to right,var(--bar-accent) var(--progress,0%),#334155 0)}
-.bottom-area #time-slider::-webkit-slider-thumb{background:var(--bar-accent);border:2px solid var(--bar-bg);box-shadow:0 0 0 2px #38bdf84d}
+.bottom-area .playback .play{background:var(--bar-accent);color:#072036}
+.bottom-area .playback .play:hover:not(:disabled){background:#a1eafb;color:#072036}
+.bottom-area .playback .now{font-size:11px;font-weight:700}
+.bottom-area .slider-wrap{order:3;display:block;flex:1 1 95px;min-width:66px}
+.bottom-area #time-slider{height:30px}
+.bottom-area #time-slider::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--bar-accent) var(--progress,0%),#526e85 0)}
+.bottom-area #time-slider::-moz-range-track{background:linear-gradient(to right,var(--bar-accent) var(--progress,0%),#526e85 0)}
+.bottom-area #time-slider::-webkit-slider-thumb{background:var(--bar-accent);border:2px solid var(--bar-bg);box-shadow:0 0 0 2px #60d3ee61}
 .bottom-area #time-slider::-moz-range-thumb{background:var(--bar-accent);border:2px solid var(--bar-bg)}
-.bottom-area #slider-time{order:5;display:flex;flex-direction:column-reverse;align-items:center;min-width:112px;margin:0;text-align:center;color:#fff;font-size:11px;line-height:1.2;letter-spacing:0;white-space:nowrap}
+.bottom-area #slider-time{
+  order:4;display:flex;flex-direction:column-reverse;align-items:flex-start;flex-shrink:0;
+  min-width:0;margin:0 4px;color:#fff;font-size:10px;line-height:1.2;letter-spacing:0;white-space:nowrap;
+}
 .bottom-area .selected-clock{font-size:17px;font-weight:800}
 .bottom-area .selected-clock::before{display:none}
-.bottom-area .selected-date{display:block;color:#bae6fd;font-size:11px;font-weight:700}
-.bottom-area .heading-actions>.square{order:6}
-/* Regel 2: dagen en uren */
-.bottom-area #menu-details{order:21;flex:0 0 100%;display:flex;align-items:center;gap:8px;min-width:0}
-.bottom-area #menu-details[hidden]{display:none}
+.bottom-area .selected-date{display:block;color:#cce6f2;font-size:10px;font-weight:700}
+.bottom-area .heading-actions>.square{order:5}
+.bottom-area .model-time{
+  order:6;flex:0 1 165px;max-width:165px;margin:0 0 0 4px;
+  gap:0 6px;color:var(--bar-muted);font-size:10px;line-height:1.25;
+}
+.bottom-area #run-badge{color:#b4e9fa;font-size:inherit}
+.bottom-area #run-badge.earlier-run{color:#ffda8b}
+.bottom-area .model-notice{order:7;flex:0 0 100%;margin:0;color:var(--bar-muted);font-size:11px;line-height:1.3}
+.bottom-area #menu-details{order:8;flex:0 0 100%;display:flex;align-items:center;gap:5px;min-width:0;padding-top:3px;border-top:1px solid var(--bar-line)}
 .bottom-area .days{flex:0 1 auto;max-width:48%;gap:4px;padding:0 0 2px}
-.bottom-area .hours-section{flex:1 1 0;min-width:0;padding:0;border-left:1px solid var(--bar-line);padding-left:8px}
-.bottom-area .hours-section[hidden]{display:none}
+.bottom-area .hours-section{flex:1;min-width:0;padding:0 0 0 5px;border-left:1px solid var(--bar-line)}
 .bottom-area .hours-heading{display:none}
 .bottom-area .hours{gap:4px;padding:0 0 2px}
-.bottom-area .days button,.bottom-area .days button:nth-child(n),.bottom-area .hours button{flex:0 0 auto;min-width:0;min-height:32px;padding:4px 10px;display:inline-flex;align-items:baseline;justify-content:center;gap:4px;border:1px solid var(--bar-btn-line);border-radius:5px;background:var(--bar-btn);color:#fff;font-size:12px;line-height:20px;font-weight:700}
-.bottom-area .days small{display:inline;margin:0;font-size:11px;line-height:20px;font-weight:500;color:var(--bar-muted);opacity:1}
-.bottom-area .days button:hover,.bottom-area .hours button:hover{background:#0c4a6e;border-color:#7dd3fc;color:#fff}
-.bottom-area .days button[aria-pressed=true],.bottom-area .hours button[aria-pressed=true]{background:var(--bar-accent);border-color:#7dd3fc;color:#06263a}
-.bottom-area .days button[aria-pressed=true] small{color:#0c4a6e}
-.bottom-area .days,.bottom-area .hours{scrollbar-color:#475569 transparent}
-/* Regel 3: legenda's en toelichting */
-.bottom-area .legend-stack{order:22;flex:0 1 300px;display:flex;gap:12px;min-width:0}
-.bottom-area .legend-stack .legend{flex:1 1 0;color:var(--bar-text);font-size:10.5px}
-.bottom-area .legend small,.bottom-area .legend-numbers{color:var(--bar-muted)}
-.bottom-area .legend-colors{height:5px;margin-top:3px}
-.bottom-area .snow-legend{margin:0}
-.bottom-area .cloud-legend{order:23;flex:0 1 auto;margin:0;gap:0 10px;color:#cbd5e1;font-size:11px;line-height:15px}
-.bottom-area .cloud-legend .cloud-key{min-height:26px;padding:0;gap:6px}
-.bottom-area .cloud-legend .cloud-key small{display:none}
-.bottom-area .cloud-legend i{width:26px;height:18px}
-.bottom-area .cloud-legend button:hover{background:var(--bar-btn);box-shadow:0 0 0 3px var(--bar-btn)}
-.bottom-area .fog-legend{order:23;margin:0;padding:0;color:#cbd5e1;font-size:10.5px;line-height:14px}
-.bottom-area .fog-legend>small{color:var(--bar-muted)}
-.bottom-area .very-low-key,.bottom-area .wind-key,.bottom-area .model-notice{order:23;margin:0;padding:0;color:var(--bar-muted);font-size:10.5px;line-height:14px}
-.bottom-area .very-low-key{order:24;flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bottom-area .temp-levels{order:23;padding:0;gap:4px}
-.bottom-area .temp-levels button{min-height:28px;min-width:0;padding:3px 10px;border:1px solid var(--bar-btn-line);border-radius:5px;background:var(--bar-btn);color:#fff;font-size:11px;font-weight:700}
-.bottom-area .temp-levels button[aria-pressed=true]{background:var(--bar-accent);border-color:#7dd3fc;color:#06263a}
-.bottom-area .temp-levels small{color:var(--bar-muted)}
-.bottom-area .model-time{order:4;flex:0 1 auto;margin:0;gap:0 8px;color:var(--bar-muted);font-size:10.5px;line-height:14px;text-align:right}
-.bottom-area #selected-zone{display:none}
-.bottom-area .fog-legend>small{display:none}
-@media(max-width:1100px){.bottom-area .model-time{order:24;flex:1 1 280px;text-align:right}}
-.bottom-area #run-badge{color:#7dd3fc}.bottom-area #run-badge.earlier-run{color:#fbbf24}
-/* Kaartattributie en schaal boven de balk; de hoogte wordt in app.mjs gemeten. */
+.bottom-area .days button,.bottom-area .days button:nth-child(n),.bottom-area .hours button{
+  flex:0 0 auto;min-width:0;min-height:29px;padding:3px 7px;display:inline-flex;align-items:center;gap:4px;
+  border:1px solid var(--bar-btn-line);border-radius:5px;background:var(--bar-btn);
+  color:var(--bar-text);font-size:11px;line-height:1.2;font-weight:700;
+}
+.bottom-area .days small{display:inline;margin:0;color:var(--bar-muted);opacity:1;font-size:10px;line-height:1.2}
+.bottom-area .days button:hover,.bottom-area .hours button:hover{background:#254a67;border-color:var(--bar-accent)}
+.bottom-area .days button[aria-pressed=true],.bottom-area .hours button[aria-pressed=true]{background:var(--bar-accent);border-color:var(--bar-accent);color:#072036}
+.bottom-area .days button[aria-pressed=true] small{color:#124258}
+.bottom-area .days,.bottom-area .hours{scrollbar-color:#526e85 transparent}
 #map .leaflet-bottom{bottom:var(--dock-height)}
-/* Telefoon: modelkeuze op eigen regel, dan bediening + schuif, tijd rechts. */
+
+@media(min-width:701px) and (max-width:900px){
+ .layer-toolbar .square:not([data-mode=significant]) span{display:none}
+ .layer-toolbar .layer-select{max-width:122px}
+}
+@media(max-width:820px){
+ .bottom-area .model-time{order:9;flex-basis:100%;max-width:none;margin:0}
+ .bottom-area.is-collapsed .model-time{display:none}
+}
+@media(pointer:coarse),(max-width:700px){
+ .layer-toolbar .square,.zoom-toolbar .square,.export-tools summary{min-width:44px;min-height:44px}
+ .layer-toolbar .layer-select,.map-actions .layer-select{min-height:44px}
+ .bottom-area .square,.bottom-area .model-picker select{min-width:44px;min-height:44px}
+ .bottom-area .days button,.bottom-area .days button:nth-child(n),.bottom-area .hours button,.export-options button{min-height:44px}
+ .map-legend-title{min-height:22px}
+ .map-legend-panel .cloud-key{min-height:44px}
+}
 @media(max-width:700px){
- .bottom-area .model-picker{flex:1 1 150px;order:1;min-width:120px}
- .bottom-area .timeline::after{content:"";order:2;flex:0 0 100%;height:0}
- .bottom-area .heading-actions>.square{order:2}
- .bottom-area .heading-actions>.square{order:2}
- .bottom-area .playback>.square{order:3}
- .bottom-area .slider-wrap{order:4}
- .bottom-area .is-collapsed .model-time,.bottom-area.is-collapsed .model-time{display:none}
- .bottom-area .model-picker select{max-width:none}
- .bottom-area .slider-wrap{flex:1 1 90px}
- .bottom-area #slider-time{min-width:96px}
+ :root{--edge:8px}
+ .brand,.top-left{top:var(--edge)}
+ .top-left{left:auto;right:var(--edge)}
+ .tools{left:var(--edge);right:var(--edge);top:calc(var(--edge) + 52px);gap:5px}
+ .layer-toolbar{width:100%;max-width:none;flex-wrap:nowrap}
+ .layer-toolbar .square{flex:none;flex-direction:row;min-width:44px;width:44px;height:44px;padding:4px}
+ .layer-toolbar .square span{display:none}
+ .layer-toolbar .square[data-mode=significant] svg{display:none}
+ .layer-toolbar .square[data-mode=significant]::after{content:"Weertype";font-size:9px}
+ .layer-toolbar .layer-select{flex:1 1 0;min-width:0;max-width:none;padding-inline:3px;font-size:11px;text-overflow:ellipsis}
+ .map-actions{position:absolute;right:52px;top:-56px}
+ .map-actions .layer-select{max-width:88px;padding-inline:5px;font-size:11px;text-overflow:ellipsis}
+ .zoom-toolbar{grid-template-columns:repeat(2,44px)}
+ .zoom-toolbar .square{width:44px;height:44px}
+ .zoom-toolbar #fullscreen{grid-column:2}
+ #search-form{top:52px}
+ .settings,.point{top:116px;max-height:calc(100dvh - var(--dock-height) - 139px)}
+ .settings{left:var(--edge);right:var(--edge)}
+ .status{top:116px}
+ .map-legend-panel{width:190px;max-height:calc(100dvh - var(--dock-height) - 135px)}
+ .map-legend-panel .legend-stack{gap:8px}
+ .map-legend-panel .legend-numbers span:nth-child(2),.map-legend-panel .legend-numbers span:nth-child(4){display:none}
+ .bottom-area .timeline{gap:3px 4px}
+ .bottom-area .timeline::after{content:"";order:4;flex:0 0 100%;height:0}
+ .bottom-area .model-picker{order:1;flex:1 1 100px;min-width:93px}
+ .bottom-area #slider-time{order:2;min-width:0;max-width:105px;margin-inline:0 3px}
+ .bottom-area .selected-date{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .bottom-area .selected-date-mobile{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;color:#cce6f2;font-size:10px;font-weight:700;letter-spacing:0}
  .bottom-area .selected-clock{font-size:16px}
- .bottom-area .days{max-width:44%}
- .bottom-area .legend-stack{flex:1 1 100%}
- .bottom-area .model-time{flex:1 1 100%;text-align:left}
+ .bottom-area .heading-actions>.square{order:3}
+ .bottom-area .playback>.square{order:5}
+ .bottom-area .slider-wrap{order:6}
+ .bottom-area .days{max-width:48%}
+ .bottom-area #run-badge{flex-basis:auto}
 }
-/* Breed genoeg: de legenda hoort op regel 1, zodat de balk twee regels blijft. */
-@media(min-width:1500px){.bottom-area .legend-stack{order:3;flex:0 1 300px}}
-/* Middelbare breedte: legenda's compacter, de lange toelichting alleen als tooltip. */
-@media(max-width:1300px){
- .bottom-area .very-low-key{display:none}
- .bottom-area .cloud-legend{gap:0 8px;font-size:10.5px}
- .bottom-area .cloud-legend i{width:22px;height:16px}
- .bottom-area .cloud-legend .cloud-key{gap:5px}
+@media(max-width:370px){
+ .layer-toolbar{position:relative}
+ .layer-toolbar #settings-toggle{position:absolute;top:53px;right:100px;background:var(--surface);box-shadow:0 2px 9px #102c492e}
+ .bottom-area .model-picker{flex-basis:90px;min-width:90px}
+ .bottom-area #slider-time{max-width:95px}
 }
-/* Lage schermen (liggende telefoon): ingeklapt blijft alleen de bediening en
-   de kleurbalk over; wolken-, mist- en runinformatie staan in het uitgeklapte menu. */
-@media(max-height:500px){
- .bottom-area .model-picker{flex:0 1 150px;min-width:110px}
- .bottom-area #slider-time{min-width:100px}
- .bottom-area.is-collapsed .cloud-legend,.bottom-area.is-collapsed .fog-legend,.bottom-area.is-collapsed .very-low-key,.bottom-area.is-collapsed .model-time,.bottom-area.is-collapsed .temp-levels small,.bottom-area.is-collapsed .wind-key{display:none}
+@media(max-height:500px) and (orientation:landscape){
+ .zoom-toolbar{grid-template-columns:repeat(5,1fr)}
+ .zoom-toolbar #fullscreen{grid-column:auto}
+ .map-legend-panel{left:var(--edge);right:auto}
 }
-
-.layer-toolbar .layer-select{max-width:185px;min-height:44px;border:1px solid #dce6ec;border-radius:8px;background:#fff;color:#17384e;padding:6px 9px;font:600 12px Arial;cursor:pointer}
-.layer-toolbar .layer-select:focus-visible{outline:3px solid #19a9ca;outline-offset:2px}
-.accumulation-note{order:23;color:var(--bar-muted);font-size:11px;line-height:1.4;margin:0;flex-basis:100%;white-space:normal}
-@media(max-width:700px){.layer-toolbar{flex-wrap:wrap;max-width:calc(100vw - 90px)}.layer-toolbar .layer-select{max-width:145px;font-size:11px}.accumulation-note{font-size:10px}}
-
-.layer-toolbar .layer-select.selected{background:#e1f4fc;border-color:#71bedb;color:#064c6b}
-
-.significant-key{order:24;display:flex;flex-wrap:wrap;gap:7px 12px;align-items:center;color:var(--bar-muted);font-size:11px}.significant-key>span{display:flex;align-items:center;gap:4px}.significant-key i{width:14px;height:10px;border:1px solid #ffffff60;border-radius:2px}.significant-key small{flex-basis:100%;order:2;font-size:10px}
-
-@media(max-width:1200px){.layer-toolbar .square[data-mode=significant]{width:72px;padding:5px}.layer-toolbar .square[data-mode=significant] span{display:block;font-size:10px;line-height:12px}.layer-toolbar .square[data-mode=significant] svg{display:none}}
-
-/* Keep the map key independent of the forecast controls. */
-.map-legend-panel{position:relative;flex-shrink:0;z-index:450;width:210px;max-height:calc(100dvh - 440px);overflow:auto;border:1px solid #ffffff30;border-radius:10px;background:var(--bar-bg,#00205b);color:var(--bar-text,#fff);box-shadow:0 3px 16px #0003;font:12px Arial,sans-serif;pointer-events:auto}
-.map-legend-panel summary{cursor:pointer;padding:10px 12px;font-weight:700}
-.map-legend-content{padding:0 12px 12px;display:flex;flex-direction:column;gap:10px}
-.map-legend-panel .legend-stack,.map-legend-panel .legend{width:100%;min-width:0;max-width:none}
-.map-legend-panel .cloud-legend,.map-legend-panel .significant-key{display:flex;flex-direction:column;align-items:flex-start;gap:9px}
-.map-legend-panel [hidden]{display:none!important}
-.map-legend-panel .cloud-key{width:100%;text-align:left}
-.map-legend-panel small{line-height:1.4}
-@media(max-width:700px){.map-legend-panel{width:168px;max-height:max(60px,calc(100dvh - 420px))}.map-legend-panel:not([open]){width:auto}.map-legend-panel summary{padding:8px 10px}}
-
-/* The detached legend uses a dark panel, unlike the old light controls. */
-.map-legend-panel .cloud-legend{color:#e2e8f0}
-.map-legend-panel .cloud-key small,.map-legend-panel .very-low-key{color:#b8c6d8}
-.map-legend-panel .cloud-legend button:hover{background:#ffffff18;box-shadow:0 0 0 4px #ffffff18}
-
-.map-legend-panel .fog-legend,.map-legend-panel .significant-key,.map-legend-panel #wind-key{color:#e2e8f0}
-.map-legend-panel .legend-numbers,.map-legend-panel small,.map-legend-panel .fog-legend small{color:#b8c6d8}
-
-/* Empty control-panel space must not intercept map input. */
-.tools{pointer-events:none}
-.tools>*{pointer-events:auto}
+@media(max-height:500px) and (min-width:701px){
+ .bottom-area .model-time{order:9;flex-basis:100%;max-width:none}
+ .bottom-area.is-collapsed .model-time{display:none}
+}
 
 .settings .cloud-display-control{display:flex;flex-direction:column;align-items:stretch;gap:8px}
 .settings #cloud-display{width:100%;min-width:0;max-width:100%}

@@ -1,6 +1,6 @@
 import {transparentField} from './transparent-field.mjs';
 import L from 'leaflet';
-import {cloudBytes} from './cloud-fields.mjs';
+import {CLOUD_CONDENSATE_KEYS,cloudBytes} from './cloud-fields.mjs';
 import {MapDetails} from './map-details.mjs';
 import { renderTile } from './tile-renderer.mjs';
 import { SharedRenderQueue, abortError } from './render-queue.mjs';
@@ -67,7 +67,8 @@ function renderPixels({field,coords},signal){
     if(slot.fields.has(field.key)){
       const bytes=slot.fields.get(field.key);slot.fields.delete(field.key);slot.fields.set(field.key,bytes);
     }else{
-      slot.worker.postMessage({type:'field',key:field.key,gridData:field.gridData,ranges:field.ranges,packed:field.packed,variable:field.variable,values:field.data.values,cloudLow:field.cloudLow,cloudMid:field.cloudMid,cloudHigh:field.cloudHigh,cloudBase:field.cloudBase});
+      const condensate=Object.fromEntries(CLOUD_CONDENSATE_KEYS.map(key=>[key,field[key]]));
+      slot.worker.postMessage({type:'field',key:field.key,gridData:field.gridData,ranges:field.ranges,packed:field.packed,variable:field.variable,values:field.data.values,cloudLow:field.cloudLow,cloudMid:field.cloudMid,cloudHigh:field.cloudHigh,cloudBase:field.cloudBase,...condensate});
       const bytes=field.data.values.byteLength+cloudBytes(field);
       slot.fields.set(field.key,bytes);slot.bytes+=bytes;
       while(slot.fields.size>FIELD_ENTRIES||(slot.bytes>FIELD_BYTES&&slot.fields.size>2)){
@@ -76,7 +77,7 @@ function renderPixels({field,coords},signal){
       }
     }
     const id=++jobCounter;slot.job={id,resolve,reject,field,coords,signal,started:performance.now()};
-    try{slot.worker.postMessage({type:'tile',id,key:field.key,coords:{x:coords.x,y:coords.y,z:coords.z},texture:field.texture,cloudVisible:field.cloudVisible,cloudDisplay:field.cloudDisplay,size:field.renderSize||256});}
+    try{slot.worker.postMessage({type:'tile',id,key:field.key,coords:{x:coords.x,y:coords.y,z:coords.z},texture:field.texture,cloudVisible:field.cloudVisible,cloudDisplay:field.cloudDisplay,cloudOptics:field.cloudOptics,size:field.renderSize||256});}
     catch(error){slot.job=null;reject(error);}
     // A worker's synchronous render cannot be interrupted. Keep its slot busy
     // until the reply arrives, even when subscribers cancel, so no message
@@ -92,7 +93,7 @@ function paint(field,coords,signal){
   // Whole-field extrema are cached by immutable array identity. An invisible
   // layer needs neither a worker upload nor a job for each visible tile.
   if(transparentField(field))return Promise.resolve(field.renderSize===128?transparentPreviewPixels:transparentPixels);
-  const key=(field.renderSize||256)+'|'+field.key+'|'+field.cloudDisplay+'|'+field.texture+'|'+(field.cloudVisible??7)+'|'+coords.z+'/'+coords.x+'/'+coords.y;
+  const key=(field.renderSize||256)+'|'+field.key+'|'+field.cloudDisplay+'|'+field.texture+'|'+field.cloudOptics+'|'+(field.cloudVisible??7)+'|'+coords.z+'/'+coords.x+'/'+coords.y;
   return paintQueue.request(key,{field,coords},signal);
 }
 const WeatherTiles=L.GridLayer.extend({
@@ -162,7 +163,7 @@ export class Map {
     this.native.createPane('land');this.native.getPane('land').style.zIndex=250;this.native.getPane('land').style.pointerEvents='none';
     this.native.createPane('borders');this.native.getPane('borders').style.zIndex=450;this.native.getPane('borders').style.pointerEvents='none';
     const satellite=options.style.sources.satellite;
-    L.tileLayer(satellite.tiles[0],{maxZoom:18,maxNativeZoom:17,attribution:satellite.attribution,noWrap:true,crossOrigin:'anonymous'}).addTo(this.native);
+    L.tileLayer(satellite.tiles[0],{maxZoom:18,maxNativeZoom:17,attribution:satellite.attribution,noWrap:true,crossOrigin:'anonymous',opacity:.80}).addTo(this.native);
     this.details=new MapDetails(this.native,L);this.bordersVisible=true;
     this.native.on('moveend',()=>{if(this.detailsLoaded)this.detailsPromise=this.details.update();});
     for(const ev of ['movestart','move','resize','moveend'])this.native.on(ev,()=>this.fire(ev,{}));

@@ -6,7 +6,7 @@ export function forecastLabel(time,runTime,model='ECMWF') {
   time=new Date(time).getTime();
   const capital=s=>s.charAt(0).toUpperCase()+s.slice(1);
   const date=capital(fmt(time,{weekday:'long',day:'numeric',month:'long',year:'numeric'}));
-  const mobileDate=capital(fmt(time,{weekday:'short',day:'numeric',month:'long',year:'numeric'}));
+  const mobileDate=capital(fmt(time,{weekday:'short',day:'numeric',month:'short'}));
   const clock=fmt(time,{hour:'2-digit',minute:'2-digit'});
   const repeated=[time-HOUR,time+HOUR].some(t=>localDateKey(t)===localDateKey(time)&&fmt(t,{hour:'2-digit',minute:'2-digit'})===clock);
   const offset=fmt(time,{timeZoneName:'shortOffset'}).split(' ').at(-1).replace('GMT','UTC');
