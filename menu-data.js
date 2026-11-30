@@ -1,6 +1,6 @@
 /* Weerlab productcatalogus. Kaartfilters en routes gecontroleerd tegen index.html; het modellenvierluik heeft één ingang. */
 const MENU_PRODUCTS = [
-  {id:'pluimstudio',name:'Pluimstudio',description:'Stel je eigen ECMWF-zesluik voor een Nederlandse woonplaats samen en bewaar je indeling.',category:'verwachting',type:'pluim',section:'Pluimen',icon:'pluim6',href:'index.html#pluimstudio',src:'pluimstudio-rotterdam.html?v=2',thumbnail:null,facets:{bron:['ens'],vorm:['6']},keywords:'pluimstudio persoonlijke pluim ensemble Rotterdam ECMWF modelrun panelen PDF',restricted:false},
+  {id:'pluimstudio',name:'Pluimstudio',description:'Stel je eigen ECMWF-zesluik voor een Nederlandse woonplaats samen en bewaar je indeling.',category:'verwachting',type:'pluim',section:'Pluimen',icon:'pluim6',href:'index.html#pluimstudio',src:'pluimstudio-rotterdam.html?v=3',thumbnail:null,facets:{bron:['ens'],vorm:['6']},keywords:'pluimstudio persoonlijke pluim ensemble Rotterdam ECMWF modelrun panelen PDF',restricted:false},
   {
     id:'speciale-mos-mix', name:'Speciale MOS/MIX',
     description:'Temperatuurkaarten en grafieken per plaats voor dagmaximum, nachtminimum en grasminimum.',
