@@ -553,7 +553,7 @@
 <link rel="stylesheet" href="klimaat.css?v=20260908-2">
 <script src="klimaat.js?v=20260914-1"></script>
 <link rel="stylesheet" href="records-ui.css?v=20260914-1">
-<script defer src="records-ui.js?v=20261130-seizoenszonuren"></script>
+<script defer src="records-ui.js?v=20261130-maandzonuren"></script>
 <script src="record-stations.js?v=20261103-year-records"></script>
 <script src="record-minimum-time.js?v=20261127"></script>
 <link rel="stylesheet" href="records-archive.css?v=20261007-2">
@@ -2198,15 +2198,16 @@ function samenvoegPeriodeRecords(datasets, sleutel) {
   return out.slice(0, 25);
 }
 
-function actueleSeizoenszonuren(bron, seizoen, jaar, vandaag) {
+function actuelePeriodezonuren(bron, seizoen, geselecteerdeMaand, jaar, vandaag) {
   if (!bron.maanddetail) return null;
-  const eersteMaand = ["winter", "lente", "zomer", "herfst"].indexOf(seizoen) * 3 - 1;
+  const eersteMaand = seizoen ? ["winter", "lente", "zomer", "herfst"].indexOf(seizoen) * 3 - 1 : geselecteerdeMaand - 1;
+  const maanden = seizoen ? 3 : 1;
   const begin = new Date(Date.UTC(jaar, eersteMaand, 1));
-  const einde = new Date(Date.UTC(jaar, eersteMaand + 3, 0));
+  const einde = new Date(Date.UTC(jaar, eersteMaand + maanden, 0));
   const van = knmiIsoDatum(begin);
   const tm = knmiIsoDatum(einde);
   const dagwaarden = new Map();
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < maanden; i++) {
     const maand = new Date(Date.UTC(jaar, eersteMaand + i, 1));
     for (const {dag, sq} of bron.maanddetail[maand.getUTCFullYear()]?.[maand.getUTCMonth() + 1]?.dagen || []) {
       const datum = knmiIsoDatum(new Date(Date.UTC(maand.getUTCFullYear(), maand.getUTCMonth(), dag)));
@@ -2237,34 +2238,35 @@ function samenvoegPeriodeRanking(datasets, sleutel) {
   const richting = sleutel.split("_")[1];
   const p = huidigePeriode;
   const seizoen = p === "seizoen" ? document.getElementById("sel-seizoen").value : null;
-  const toonSeizoensstand = seizoen && sleutel.startsWith("sq_") && document.getElementById("sel-station").value === "alle";
-  const vandaag = toonSeizoensstand ? knmiIsoDatum(new Date()) : null;
+  const toonActueleStand = (seizoen || p === "maand") && sleutel.startsWith("sq_") && document.getElementById("sel-station").value === "alle";
+  const vandaag = toonActueleStand ? knmiIsoDatum(new Date()) : null;
   const huidigJaar = vandaag?.slice(0, 4);
+  const maand = p === "maand" ? document.getElementById("sel-maand").value : null;
   const vals = [];
   const tussenstanden = [];
   for (const d of datasets) {
     if (!d) continue;
     let lijst = [];
     if (p === "maand") {
-      const m = document.getElementById("sel-maand").value;
-      lijst = d?.maandranking?.[m]?.[sleutel] || [];
+      lijst = d?.maandranking?.[maand]?.[sleutel] || [];
     } else if (p === "decade") {
       const m = document.getElementById("sel-dec-maand").value;
       const dec = document.getElementById("sel-dec-dec").value;
       lijst = d?.decaderanking?.[m]?.[dec]?.[sleutel] || [];
     } else if (p === "seizoen") {
       lijst = d.seizoenranking?.[seizoen]?.[sleutel] || [];
-      if (toonSeizoensstand) {
-        const stand = actueleSeizoenszonuren(d, seizoen, Number(huidigJaar), vandaag);
-        if (stand?.[3]?.zonderRang) {
-          tussenstanden.push(stand);
-          lijst = lijst.filter(([, jaar]) => String(jaar) !== huidigJaar);
-        } else if (stand && !lijst.some(([, jaar]) => String(jaar) === huidigJaar)) {
-          vals.push(stand);
-        }
-      }
     } else if (p === "jaar") {
       lijst = d?.jaarranking?.[sleutel] || [];
+    }
+
+    if (toonActueleStand) {
+      const stand = actuelePeriodezonuren(d, seizoen, maand, Number(huidigJaar), vandaag);
+      if (stand?.[3]?.zonderRang) {
+        tussenstanden.push(stand);
+        lijst = lijst.filter(([, jaar]) => String(jaar) !== huidigJaar);
+      } else if (stand && !lijst.some(([, jaar]) => String(jaar) === huidigJaar)) {
+        vals.push(stand);
+      }
     }
     for (const arr of lijst) vals.push([arr[0], arr[1], d.station]);
   }
@@ -2280,7 +2282,7 @@ function samenvoegPeriodeRanking(datasets, sleutel) {
   const vergelijk = richting === "hoog" ? (a,b) => b[0] - a[0] : (a,b) => a[0] - b[0];
   out.sort(vergelijk);
   const ranglijst = out.slice(0, 25);
-  if (toonSeizoensstand) {
+  if (toonActueleStand) {
     const buitenTop = out.slice(25).filter(([, jaar]) => String(jaar) === huidigJaar)
       .map(([waarde, jaar, station]) => [waarde, jaar, station, {zonderRang: true}]);
     ranglijst.push(...buitenTop.concat(tussenstanden).sort(vergelijk));
@@ -2402,6 +2404,9 @@ function vulDagDagen() {
 }
 
 function wisselPeriode(p) {
+  if (p === "maand" && huidigePeriode !== p && huidigeParam === "sq") {
+    document.getElementById("record-calculation").value = "period";
+  }
   if(p === "winterjaar" && !isKoudKlimaatdagRecord()) p = "alltime";
   huidigePeriode = p;
   const mobielePeriode = document.getElementById("sel-periode-mobile");
@@ -2438,6 +2443,9 @@ function wisselPeriode(p) {
 }
 
 function wisselParam(p) {
+  if (p === "sq" && huidigeParam !== p && huidigePeriode === "maand") {
+    document.getElementById("record-calculation").value = "period";
+  }
   const wasKoud = isKoudKlimaatdagRecord();
   // Sla vorige param op (niet jaar_overzicht zelf)
   if (p !== "jaar_overzicht") vorigeParam = p;
@@ -3100,7 +3108,20 @@ function haalPeriodeRanking(sleutel) {
   const p = huidigePeriode;
   if (p === "maand") {
     const m = document.getElementById("sel-maand").value;
-    return data.maandranking?.[m]?.[sleutel] || [];
+    const lijst = data.maandranking?.[m]?.[sleutel] || [];
+    if (!sleutel.startsWith("sq_")) return lijst;
+    const vandaag = knmiIsoDatum(new Date());
+    const jaar = vandaag.slice(0, 4);
+    const stand = actuelePeriodezonuren(data, null, m, Number(jaar), vandaag);
+    if (!stand || (!stand[3] && lijst.some(([, j]) => String(j) === jaar))) return lijst;
+    const rijen = lijst.filter(([, j]) => String(j) !== jaar);
+    if (stand[3]) return [...rijen, stand];
+    const vergelijk = sleutel.endsWith("_hoog") ? (a,b) => b[0] - a[0] : (a,b) => a[0] - b[0];
+    rijen.push(stand);
+    rijen.sort(vergelijk);
+    if (rijen.indexOf(stand) < 25) return rijen.slice(0, 25);
+    stand[3] = {zonderRang: true};
+    return [...rijen.slice(0, 25), stand];
   }
   if (p === "seizoen") {
     const s = document.getElementById("sel-seizoen").value;
@@ -4211,7 +4232,7 @@ function toon() {
   document.getElementById("records-sub").textContent =
     isAbsoluutMinimum ? `Absolute minimumtemperatuur (TN) binnen de gekozen decade`
             : isMulti ? (recs?.some(rec => rec[3]?.zonderRang)
-                ? "Top 25 afgeronde seizoenen · aanvullende standen voor het huidige jaar"
+                ? "Top 25 · aanvullende standen voor het huidige jaar"
                 : "Gecombineerde records")
             : (isRankingTitel
                 ? `Per ${huidigePeriode === "jaar" ? "kalenderjaar" : huidigePeriode} · ${data?.van.slice(0,4)}–${data?.tm.slice(0,4)}`
