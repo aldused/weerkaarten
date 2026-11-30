@@ -300,9 +300,9 @@
     $('#desktop-nav').innerHTML=navLink('start')+'<div class="nav-label">Ontdek het weer</div>'+(site.navItems || ['nu','verwachting','terugkijken']).map(navLink).join('')+'<div class="nav-divider"></div>'+navLink('favorieten');
     $('.sidebar-bottom [data-route]')?.setAttribute('aria-current',state.page==='professioneel'?'page':'false');
     $('#mobile-nav').innerHTML=['start',...(site.navItems || ['nu','verwachting','terugkijken'])].map(id=>`<a href="#${id}" ${state.page===id?'aria-current="page"':''}>${icon(categories[id].icon)}<span>${categories[id].name}</span></a>`).join('')+`<button id="open-menu" aria-haspopup="dialog" aria-controls="menu-dialog" aria-expanded="${dialog.open}">${icon('menu')}<span>Menu</span></button>`;
-    const extraLinks=site.extraLinks || [{href:'index.html#waarschuwingen',name:'Waarschuwingen',icon:'warning'},{href:'index.html#krantenredactie',name:'Krantenredactie',icon:'text'},{href:'index.html#nieuws',name:'Wat is nieuw'},{href:'index_be.html',name:'Weer in België'},{href:'/cdn-cgi/access/logout',name:'Uitloggen'}];
+    const extraLinks=site.extraLinks || [{href:'index.html#pluimstudio',name:'Pluimstudio',icon:'chart',product:'pluimstudio'},{href:'index.html#waarschuwingen',name:'Waarschuwingen',icon:'warning',product:'waarschuwingen'},{href:'index.html#krantenredactie',name:'Krantenredactie',icon:'text'},{href:'index.html#nieuws',name:'Wat is nieuw'},{href:'index_be.html',name:'Weer in België'},{href:'/cdn-cgi/access/logout',name:'Uitloggen'}];
     const dialogNav=$('#dialog-nav');
-    dialogNav.innerHTML=['start',...(site.navItems || ['nu','verwachting','terugkijken']),'favorieten',...(categories.professioneel?['professioneel']:[])].map(navLink).join('')+extraLinks.map(link=>`<a href="${escape(link.href)}" class="nav-link">${link.icon?icon(link.icon):''}${link.prefix?`<span aria-hidden="true">${escape(link.prefix)}</span>`:''}${escape(link.name)}</a>`).join('');
+    dialogNav.innerHTML=['start',...(site.navItems || ['nu','verwachting','terugkijken']),'favorieten',...(categories.professioneel?['professioneel']:[])].map(navLink).join('')+extraLinks.map(link=>`<a href="${escape(link.href)}" class="nav-link"${link.product?` data-product-link="${escape(link.product)}"`:''}>${link.icon?icon(link.icon):''}${link.prefix?`<span aria-hidden="true">${escape(link.prefix)}</span>`:''}${escape(link.name)}</a>`).join('');
     const winterNav=$('.sidebar .winter-nav');
     if(winterNav){
       for(const link of winterNav.querySelectorAll('a')){
@@ -310,6 +310,21 @@
         else link.removeAttribute('aria-current');
       }
       dialogNav.insertBefore(winterNav.cloneNode(true),dialogNav.querySelector('[href="index.html#nieuws"]'));
+    }
+    const productId=state.product?.id;
+    const isWarning=productId==='waarschuwingen'||productId==='waarschuwingen-archief';
+    document.querySelectorAll('[data-product-link]').forEach(link=>{
+      const active=link.dataset.productLink===productId||(link.dataset.productLink==='waarschuwingen'&&isWarning);
+      if(active)link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    });
+    const warningViews=$('.warning-views');
+    if(warningViews){
+      warningViews.hidden=!isWarning;
+      warningViews.querySelectorAll('[data-warning-view]').forEach(link=>{
+        if(link.dataset.warningView===productId)link.setAttribute('aria-current','page');
+        else link.removeAttribute('aria-current');
+      });
     }
     const mosLink=$('.sidebar .sidebar-mos');
     if(mosLink){
@@ -651,7 +666,7 @@
   function renderProduct(){
     const route=state.productRoute;
     document.body.classList.toggle('vierluik-open', /^(weerkaart|weerkaarten-(vierluik|hires4|hires6|global4))(?:\?|$)/.test(route));
-    const title=state.product?.name || 'Weerlab';
+    const title=state.product?.id==='waarschuwingen-archief' ? 'Waarschuwingen' : state.product?.name || 'Weerlab';
     $('#product-title').textContent=title;
     $('#product-permalink').href=selfPage+'#'+route;
     const category=categories[state.page]||categories.start;
