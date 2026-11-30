@@ -56,7 +56,7 @@ export function groupForecastDays(frames, now=Date.now()) {
       day={key,distance,label:['Vandaag','Morgen','Overmorgen'][distance]||fmt(frame.time,{weekday:'short'}),date:fmt(frame.time,{day:'numeric',month:'short'}),full:fmt(frame.time,{dateStyle:'full'}),hoursVisible:true,entries:[]};
       groups.set(key,day);
     }
-    day.entries.push({index,time:frame.time,iso:frame.iso,clock:forecastLabel(frame.time).clock});
+    day.entries.push({index,time:frame.time,iso:frame.iso,clock:forecastLabel(frame.time).clock,interpolated:!!frame.between});
   });
   for(const day of groups.values()){
     const clocks=new Map();

@@ -26,9 +26,9 @@ export class MapDetails{
       if(revision!==this.revision)return;
       const groups={};
       const styles={
-        land:{stroke:false,fillColor:'#688153',fillOpacity:.30},
-        countries:{color:'#172c37',weight:1.2,opacity:.80,fill:false},
-        regions:{color:'#2d4753',weight:.65,opacity:.48,fill:false},
+        land:{stroke:false,fillColor:'#546739',fillOpacity:.49},
+        countries:{color:'#22292d',weight:1.1,opacity:.90,fill:false},
+        regions:{color:'#3e4b52',weight:.60,opacity:.40,fill:false},
       };
       for(const kind of ['land','regions','countries']){
         const layer=this.L.geoJSON([],{pane:kind==='land'?'land':'borders',interactive:false,style:styles[kind]});groups[kind]=layer;

@@ -1,7 +1,7 @@
 import {scales} from './core.mjs';
 export const PRECIPITATION_THRESHOLD = scales.precipitation.breakpoints[2];
 export const isPrecipitation = variable => variable==='precipitation'||variable==='snowfall_water_equivalent';
-const bandMinimum=.3, transitionStart=.25, transitionEnd=.75;
+const bandMinimum=.3, transitionStart=.39, transitionEnd=.61;
 // Exact piecewise mapping: the former uniform lookup rounded 0.047619 mm/h
 // upwards across the 0.05 visibility threshold. Do not round weather values.
 export function writePrecipitationColor(variable,value,output,offset=0) {

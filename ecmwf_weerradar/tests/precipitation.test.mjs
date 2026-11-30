@@ -47,8 +47,8 @@ test('rain and snow have an exact visibility threshold; no quantization halo or 
   for(const value of [-1,0,.01,.04762,.049,.049999,NaN,Infinity])assert.equal(precipitationColor(variable,value)[3],0);
   assert.equal(precipitationColor(variable,.05)[3],0);
  }
- assert.deepEqual(precipitationColor('precipitation',1),[30,163,240,224]);
- assert.deepEqual(precipitationColor('precipitation',4),[35,92,206,250]);
+ assert.deepEqual(precipitationColor('precipitation',1),[55,176,248,250]);
+ assert.deepEqual(precipitationColor('precipitation',4),[31,121,221,255]);
  assert.deepEqual(precipitationColor('precipitation',30),[241,52,42,255]);
  assert.deepEqual(precipitationColor('precipitation',100),[241,52,42,255]);
 });

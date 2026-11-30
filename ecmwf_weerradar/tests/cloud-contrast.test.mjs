@@ -35,8 +35,8 @@ test('fast averaged cloud compositing retains the exact original RGBA bytes',()=
 test('cloud decks brighten both land and sea while retaining distinct layer tints',()=>{
   for(const background of [[86,119,73],[69,113,139]]){
     const [high,mid,low]=types.map(type=>composite(fullLayer(type),background));
-    assert.ok(luminance(mid)>luminance(background)+65,'middle deck must be clearly visible');
-    assert.ok(luminance(low)>luminance(background)+75,'low deck must brighten, not darken the map');
+    assert.ok(luminance(mid)>luminance(background)+50,'middle deck must be clearly visible');
+    assert.ok(luminance(low)>luminance(background)+60,'low deck must brighten the map');
     assert.ok(luminance(high)<luminance(mid),'high veil remains more transparent');
   }
   assert.ok(luminance(fullLayer('high'))>luminance(fullLayer('mid')));
@@ -57,10 +57,11 @@ test('map detail stays legible through a full high veil, decreases under middle 
   }
 });
 
-test('simultaneous cloud layers remain independently switchable with a distinct pale low deck',()=>{
+test('simultaneous cloud layers remain independently switchable with a neutral grey low deck',()=>{
   const args=[100,100,100,5,52,false,1];
   const all=cloudStyle(...args,7);
-  assert.ok(luminance(all)>200&&luminance(all)<230,'overlap retains the pale grey low-deck tint');
+  assert.ok(luminance(all)>180&&luminance(all)<200,'overlap retains the grey low-deck tone');
+  assert.ok(Math.max(...all.slice(0,3))-Math.min(...all.slice(0,3))<=3);
   assert.ok(all[3]>=.85,'overlapping layers remain substantially opaque');
   for(const [type,bit] of [['high',4],['mid',2],['low',1]]){
     assert.deepEqual(cloudStyle(...args,bit),fullLayer(type),`${type} can be inspected alone`);
@@ -93,7 +94,7 @@ test('tile compositing uses all original percentages unchanged and honours indep
   for(let p=0;p<all.length;p+=4){
     if(!all[p+3])continue;
     checked++;
-    assert.ok(luminance(all.subarray(p,p+3))>200,'the actual rendered overlap should stay light grey');
+    assert.ok(luminance(all.subarray(p,p+3))>180&&luminance(all.subarray(p,p+3))<200,'the overlap should stay neutral grey');
     assert.ok(high[p+3]<=35,'a 90% high veil should remain very transparent');
     assert.ok(low[p+3]>=204,'the low layer should obscure most of the map');
     assert.ok(all[p+3]>low[p+3],'the higher source layers still contribute to the composite');

@@ -1,9 +1,9 @@
 // Sub-grid shapes are illustrative. Model fractions control covered area;
 // height controls colour and the opacity of an occupied cloud fragment.
 export const CLOUD_STYLES=Object.freeze({
-  high:{label:'Hoge bewolking',rgb:[255,255,255],opacity:[.10,.25],sample:.12},
-  mid:{label:'Middelbare bewolking',rgb:[244,247,249],opacity:[.50,.75],sample:.65},
-  low:{label:'Lage bewolking',rgb:[217,222,226],opacity:[.60,.95],sample:.85},
+  high:{label:'Hoge bewolking',rgb:[215,215,217],opacity:[.10,.25],sample:.12},
+  mid:{label:'Middelbare bewolking',rgb:[200,200,201],opacity:[.50,.75],sample:.65},
+  low:{label:'Lage bewolking',rgb:[184,184,186],opacity:[.60,.95],sample:.85},
 });
 // Display threshold, not an official aviation/warning category. Only an
 // actual model cloud-base field may select this style; never cloud fraction.
@@ -22,9 +22,9 @@ export function cloudReflectance(cover,liquid,ice){
   return extinction/(extinction+7.7*fraction);
 }
 export function writeOpticalCloud(alpha,rgb,reflectance,pixels,offset){
-  const brightness=.85*reflectance;
-  for(let i=0;i<3;i++)pixels[offset+i]=rgb[i]+(255-rgb[i])*brightness;
-  const opacity=alpha*(1-.48*(1-reflectance)+.70*(1-alpha)*reflectance);
+  const brightness=.58*reflectance;
+  for(let i=0;i<3;i++)pixels[offset+i]=rgb[i]+(208-rgb[i])*brightness;
+  const opacity=alpha*(1-.34*(1-reflectance)+.60*(1-alpha)*reflectance);
   pixels[offset+3]=255*opacity;
 }
 function hash(x,y){let h=Math.imul(x,374761393)+Math.imul(y,668265263);h=Math.imul(h^(h>>>13),1274126177);return (h^(h>>>16))>>>0;}

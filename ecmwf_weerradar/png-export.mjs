@@ -51,7 +51,7 @@ export function cropMapCanvas(canvas,rect){
 export function captureMap(mapElement,places,rectSelection=null,{scale=2}={}){
   const rect=mapElement.getBoundingClientRect(),canvas=document.createElement('canvas');
   canvas.width=Math.round(rect.width*scale);canvas.height=Math.round(rect.height*scale);
-  const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.fillStyle='#365f77';ctx.fillRect(0,0,canvas.width,canvas.height);
+  const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.fillStyle=getComputedStyle(mapElement).backgroundColor;ctx.fillRect(0,0,rect.width,rect.height);
   const panes=[...mapElement.querySelector('.leaflet-map-pane').children].filter(p=>p.classList.contains('leaflet-pane')).sort((a,b)=>Number(getComputedStyle(a).zIndex)-Number(getComputedStyle(b).zIndex));
   for(const pane of panes)for(const el of pane.querySelectorAll('img.leaflet-tile,canvas')){
     const r=el.getBoundingClientRect();

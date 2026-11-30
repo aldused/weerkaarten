@@ -1,4 +1,5 @@
 import {DEFAULT_IFS_MODEL,FALLBACK_IFS_MODEL,isDirectIFS,nativeIFSLatest,directIFSFrames} from './native-ifs.mjs';
+import {blendIFSFields,hourlyIFSFrames,usesIFSPeriod} from './hourly-ifs.mjs';
 import {isTimeNavigationKey} from './time-navigation.mjs';
 import {readConvectiveFields} from './convective-fields.mjs';
 import {installGestureProfile} from './gesture-profile.mjs';
@@ -76,7 +77,7 @@ for(const [type,style] of Object.entries(CLOUD_STYLES)){
 const cloudDisplay=()=>$('cloud-display').value;
 const cloudOptics=()=>$('cloud-optics').checked;
 let texturePreference;
-const cloudTexture=frame=>texturePreference??!frame.modelMeta.variables.includes(CLOUD_OPTICAL_VARIABLE);
+const cloudTexture=frame=>texturePreference??!isDirectIFS(modelFor(frame.modelMeta));
 const cloudVisibility=()=>($('cloud-low').checked?1:0)|($('cloud-mid').checked?2:0)|($('cloud-high').checked?4:0);
 const opticalCloudActive=frame=>frame.mode==='weather'&&$('clouds').checked&&cloudDisplay()==='natural'&&cloudVisibility()===7&&cloudOptics()&&!!frame.samples.cloud_cover?.cloudLiquidWater;
 function syncCloudButtons(){
@@ -106,6 +107,7 @@ const warmQueue=new WarmQueue({concurrency:4,delayMs:300});
 let nextFrameReady=false;
 const intervalByURL = new Map();
 const opticalCloudFiles=new Set();
+const hourlyRequests=new Map();
 const domain=domainOptions.find(d=>d.value==='ecmwf_ifs');
 const fieldPackets=new FieldPackets();
 const fieldCache=new Map();
@@ -158,16 +160,18 @@ async function readModelPacket(file,variable,bounds,signal){
     return fieldPackets.read(file,variable,bounds,signal);
   }
 }
-function readField(file,variable,signal){
+function readField(file,variable,signal,fixedWindow){
   signal?.throwIfAborted();
   const b=map.getBounds(),view=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()],needed=fieldWindow(view,map.getZoom()).bounds;
   // One surrounding tile is downloaded on a miss; a cache hit only needs to
   // cover the visible window. Small pans then keep the same native fields.
-  const window=fieldWindow(view,map.getZoom(),1280,1);
+  const window=fixedWindow??fieldWindow(view,map.getZoom(),1280,1);
   const [west,south,east,north]=window.bounds;
   // Reuse an exact native crop only when it covers this complete tile window.
   for(const [cachedKey,entry] of fieldCache){
-    if(!entry.task.controller.signal.aborted&&entry.file===file&&entry.variable===variable&&entry.south<=needed[1]&&entry.north>=needed[3]&&entry.west<=needed[0]&&entry.east>=needed[2]){
+    const covers=fixedWindow?entry.south===south&&entry.north===north&&entry.west===west&&entry.east===east:
+      entry.south<=needed[1]&&entry.north>=needed[3]&&entry.west<=needed[0]&&entry.east>=needed[2];
+    if(!entry.task.controller.signal.aborted&&entry.file===file&&entry.variable===variable&&covers){
       fieldCache.delete(cachedKey);fieldCache.set(cachedKey,entry);return consumeTask(entry.task,signal);
     }
   }
@@ -176,13 +180,22 @@ function readField(file,variable,signal){
   $('app').dataset.fieldReads=++fieldReads;
   const task=createSharedTask(async readSignal=>{
     const request=accumulationRequests.get(file);
-    const data=['significant_weather','thunderstorm'].includes(variable)?await (async()=>{
+    const hourly=hourlyRequests.get(file);
+    let data;
+    if(hourly){
+      const {before,after}=hourly.between;
+      const fields=await Promise.all([before,after].map(source=>readField(fieldFile(source,variable),variable,readSignal,window)));
+      readSignal.throwIfAborted();
+      data=blendIFSFields(...fields,hourly,variable).data;
+    }else if(['significant_weather','thunderstorm'].includes(variable))data=await (async()=>{
       const frame=significantRequests.get(file),variables=variable==='thunderstorm'?thunderVariables(frame.modelMeta):significantVariables(frame.modelMeta);
       // Read pressure-level data only at times actually published by ECMWF.
       if(thunderVariables(frame.modelMeta).length&&fieldFile(frame,'temperature_500hPa'))variables.push('temperature_500hPa');
       const {fields,unavailable}=await readConvectiveFields(variables,v=>readField(fieldFile(frame,v),v,readSignal),readSignal);
       readSignal.throwIfAborted();const started=performance.now();const build=variable==='thunderstorm'?buildThunderFieldAsync:buildSignificantFieldAsync;const result=await build(fields,window.bounds,MODEL_CONFIG[modelFor(frame.modelMeta)].nativeResolutionKm,readSignal);result.metadata.unavailable=unavailable;$('app').dataset.significantComputeMs=Math.round(performance.now()-started);return result;
-    })():isAccumulation(variable)&&file.includes('/ifs-interactive/')?await fieldPackets.read(file,variable,window.bounds,readSignal):isAccumulation(variable)?await accumulationFields.get(accumulationPlan(request.frame,request.anchor,variable),variable,window.bounds,readSignal,(done,total)=>{if(isAccumulation(variable))status(`Totaal berekenen: ${done} van ${total} tijdstappen…`);}):await readModelPacket(file,variable,window.bounds,readSignal);
+    })();
+    else if(isAccumulation(variable)&&!file.includes('/ifs-interactive/'))data=await accumulationFields.get(accumulationPlan(request.frame,request.anchor,variable),variable,window.bounds,readSignal,(done,total)=>status(`Totaal berekenen: ${done} van ${total} tijdstappen…`));
+    else data=await readModelPacket(file,variable,window.bounds,readSignal);
     if(!['significant_weather','thunderstorm'].includes(variable)&&!isAccumulation(variable)&&(data.metadata.kind!=='regular'||file.includes('/ncep_gfs')))normalizeFieldData(data,variable,intervalByURL.get(file));
     const field={data,grid:data.metadata.kind==='regular'?createRegularGrid(data.metadata.grid):data.metadata.kind==='projected'?createProjectedGrid(data.metadata):createPackedGrid(data.metadata),packed:data.metadata,variable,key,ranges,gridData:domain.grid};
     for(const key of [...CLOUD_KEYS,...CLOUD_CONDENSATE_KEYS])if(data[key])field[key]=data[key];
@@ -209,6 +222,11 @@ function tempVariable(modelId){const v=UPPER_AIR_LEVELS[tempLevel];return v!=='t
 // File that holds `variable` for this frame: same model, run and valid time.
 function fieldFile(frame,variable){
  if(['significant_weather','thunderstorm'].includes(variable)){const file=frame.url+'/'+variable;significantRequests.set(file,frame);return file;}
+ if(frame.between){
+  if(usesIFSPeriod(variable))return fieldFile(frame.between.after,variable);
+  hourlyRequests.set(frame.url,frame);
+  return frame.url;
+ }
  if(isAccumulation(variable)&&isDirectIFS(modelFor(frame.modelMeta)))return frame.url;
  if(isAccumulation(variable)){
   const anchor=frame.accumulationAnchor??frame.time-frame.hours*HOUR,file=frame.url+'/sum/'+anchor+'/'+variable;
@@ -380,7 +398,10 @@ async function start(prefetchedLatest,modelId=selectedModel,focusRegion=false) {
     const now=Date.now();
     let timeline;
     if(isDirectIFS(modelId)){
-      timeline=directIFSFrames(await (prefetchedLatest??json(nativeIFSLatest(modelId),signal)),modelId,now);
+      const latest=await (prefetchedLatest??json(nativeIFSLatest(modelId),signal));
+      const native=directIFSFrames(latest,modelId,Date.parse(latest.reference_time));
+      for(const frame of native)if(frame.modelMeta.variables.includes(CLOUD_OPTICAL_VARIABLE))opticalCloudFiles.add(frame.url);
+      timeline=hourlyIFSFrames(native,now);
     }else if(modelId==='ecmwf_ifs'){
       const candidateMetas=await discoverRuns(now,prefetchedLatest);
       if(startup!==startupRevision)return;
@@ -393,7 +414,6 @@ async function start(prefetchedLatest,modelId=selectedModel,focusRegion=false) {
     $('app').dataset.metadataReadyMs=Math.round(performance.now());
     timeline.forEach(f=>{
       intervalByURL.set(f.url,f.hours);
-      if(isDirectIFS(modelId)&&f.modelMeta.variables.includes(CLOUD_OPTICAL_VARIABLE))opticalCloudFiles.add(f.url);
       f.accumulationAnchor=isDirectIFS(modelId)?Date.parse(f.modelMeta.reference_time):timeline[0].time-timeline[0].hours*HOUR;
     });
     if(mode==='snow_total'&&!timeline[0].modelMeta.variables.includes('snowfall_water_equivalent'))mode='rain_total';
@@ -449,7 +469,8 @@ function showHours(day){
   $('hours').setAttribute('aria-label',`Tijdstip op ${day.full}`);
   for(const entry of day.entries){
     const button=document.createElement('button');button.type='button';button.textContent=entry.label;button.dataset.index=entry.index;button.dataset.utc=entry.iso;
-    button.setAttribute('aria-label',forecastLabel(entry.time).full);
+    const time=forecastLabel(entry.time).full+(entry.interpolated?' · berekend tussenuur':'');
+    button.setAttribute('aria-label',time);button.title=time;
     button.setAttribute('aria-pressed','false');button.addEventListener('click',()=>{stopPlayback();requestFrame(entry.index);});$('hours').append(button);
   }
 }
@@ -726,13 +747,13 @@ function updateTimeHeading(frame,metadata){
   const label=forecastLabel(frame.time,metadata.reference_time,MODELS[modelFor(metadata)].label);
   $('selected-date').textContent=label.date;
   $('selected-date-mobile').textContent=label.mobileDate;
-  $('selected-clock').textContent=`${label.displayClock} uur`;
-  $('slider-time').setAttribute('aria-label',label.full);
+  $('selected-clock').textContent=`${frame.between?'≈ ':''}${label.displayClock} uur`;
+  $('slider-time').setAttribute('aria-label',label.full+(frame.between?' · berekend tussenuur':''));
   $('slider-time').dataset.utc=new Date(frame.time).toISOString();
   $('run-badge').textContent=label.runLabel+(frame.olderRun?' · Aanvullende eerdere run':'');
   $('run-badge').classList.toggle('earlier-run',!!frame.olderRun);
   $('run-badge').title=`Bron bijgewerkt: ${forecastLabel(metadata.last_modified_time).full}`;
-  $('forecast-lead').textContent=label.leadLabel;
+  $('forecast-lead').textContent=`${label.leadLabel}${frame.between?' · berekend tussenuur':''}`;
   $('selected-zone').textContent=label.zone;
   document.title=`${label.text} · Weerkaart Europa · Weerlab`;
   return label;
@@ -743,11 +764,12 @@ function syncUI(){
   const modelId=modelFor(metadata);selectedModel=modelId;$('model-select').value=modelId;
   $('app').dataset.model=modelId;$('app').dataset.run=metadata.reference_time;
   $('app').dataset.olderRun=String(!!current.olderRun);
+  $('app').dataset.interpolated=String(!!current.between);
   $('app').dataset.forecastStart=timeline[0].iso;$('app').dataset.forecastEnd=timeline.at(-1).iso;
   const f=current,label=updateTimeHeading(f,metadata);
   const pageURL=new URL(location.href);pageURL.searchParams.set('time',new Date(f.time).toISOString());pageURL.searchParams.set('model',modelId);history.replaceState(null,'',pageURL);
   $('time-slider').value=(f.time-timeline[0].time)/HOUR;
-  $('time-slider').setAttribute('aria-valuetext',label.text);
+  $('time-slider').setAttribute('aria-valuetext',label.text+(f.between?' · berekend tussenuur':''));
   $('time-slider').style.setProperty('--progress',`${$('time-slider').value/$('time-slider').max*100}%`);
   if(timelineDayKey!==localDateKey(Date.now()))buildTimeline(timeline);
   syncTimeChoices(f);
@@ -878,15 +900,19 @@ function warmNearbyFrames(frame,limited){
   const bounds=fieldWindow([b.getWest(),b.getSouth(),b.getEast(),b.getNorth()],map.getZoom(),1280,1).bounds;
   const extra=limited?[]:dayGroups.map(day=>chooseDayEntry(day,frame.time)).filter(e=>e&&timeline[e.index]?.time===e.time).map(e=>e.index);
   const order=warmOrder(frame.index,timeline.length,limited?{ahead:8,behind:2}:{ahead:36,behind:12,extra});
-  const jobs=[];
+  const jobs=[],queued=new Set();
   for(const index of order){
     const next=timeline[index];let vars;
     try{vars=warmVariables(next);}catch{continue;}
-    for(const v of vars)jobs.push(()=>{
-      if(current?.timeline!==timeline)return;
-      const file=fieldFile(next,v);
-      return fieldPackets.warm(file,packetVariable(file,v),bounds);
-    });
+    for(const v of vars){
+      const sources=next.between?(usesIFSPeriod(v)?[next.between.after]:[next.between.before,next.between.after]):[next];
+      for(const source of sources){
+        const file=fieldFile(source,v),packet=packetVariable(file,v),key=file+'|'+packet;
+        if(queued.has(key))continue;
+        queued.add(key);
+        jobs.push(()=>current?.timeline===timeline?fieldPackets.warm(file,packet,bounds):undefined);
+      }
+    }
   }
   warmQueue.schedule(jobs,{delayMs:limited?1500:300});
   $('app').dataset.warmQueued=String(jobs.length);
@@ -982,7 +1008,7 @@ async function exportPNG(crop=null){
     const modelId=modelFor(frame.modelMeta),label=forecastLabel(frame.time,frame.modelMeta.reference_time,MODELS[modelId].label);
     const canvas=composePNG(captureMap($('map'),exportPlaces,crop),{
       title:`${MODELS[modelId].label} · ${frame.mode==='temperature'?'Temperatuur '+(frame.level==='2m'?'2 m':frame.level+' hPa'):modeNames[frame.mode]}${$('isobars').checked&&hasIsobars(frame.modelMeta)?' · Isobaren (4 hPa)':''}`,
-      time:frame.mode.endsWith('_total')?$('accumulation-note').textContent:label.full,run:label.runLabel,lead:label.leadLabel,source:MODELS[modelId].attribution,opacity:$('opacity').value,
+      time:frame.mode.endsWith('_total')?$('accumulation-note').textContent:label.full,run:label.runLabel,lead:label.leadLabel+(frame.between?' · berekend tussenuur':''),source:MODELS[modelId].attribution,opacity:$('opacity').value,
       legends:exportLegends({mode:frame.mode,variables:variablesForMode(frame.modelMeta,frame),cloudVisible:cloudVisibility(),cloudDisplay:cloudDisplay(),hasBase:!!frame.samples.cloud_cover?.cloudBase,cloudOptics:opticalCloudActive(frame)}),
     });
     const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(Error('PNG maken is niet gelukt.')),'image/png'));
@@ -1088,7 +1114,7 @@ function paintCities({canvas=$('places'),exporting=false}={}){
       const y=p.y-(windMode?23:12);
       ctx.font=`700 ${valueFont}px system-ui`;
       ctx.strokeText(text,p.x+8,y);
-      ctx.fillStyle=exporting?'#ffffff':!temperature?'#f9fbfc':value<=0?'#addffb':value>=20?'#ffce86':'#f9e781';
+      ctx.fillStyle=exporting||!temperature?'#f9fbfc':value<=0?'#83cdf5':value>=20?'#ffce86':value>=10?'#f7e36a':'#ace685';
       ctx.fillText(text,p.x+8,y);
     }
     const fog=current.ids.some(id=>id.endsWith('-visibility'))?fogBand(sample(current.samples.visibility,city.lat,city.lon)):null;
@@ -1154,7 +1180,7 @@ function updatePoint(fetchMissing=true){
   const entries=[['temperature_2m','Temperatuur','°C',1],['precipitation',`Neerslag · ${current.hours}u-gemiddelde`,'mm/u',2],['cloud_cover',isRegional(modelFor(current.modelMeta))?'Bewolking · maximum lagen':'Bewolking totaal','%',0],['wind_u_component_10m','Wind','Bft',0]];
   if(current.mode.endsWith('_total'))entries.unshift([current.mode==='snow_total'?'snowfall_total':'precipitation_total',modeNames[current.mode],current.mode==='snow_total'?'mm smeltwater':'mm',2]);
   if(current.modelMeta.variables.includes('snowfall_water_equivalent'))entries.push(['snowfall_water_equivalent','Sneeuw · smeltwater','mm/u',2]);
-  if(current.modelMeta.variables.includes('wind_gusts_10m'))entries.push(['wind_gusts_10m','Windstoten','km/u',0]);
+  if(current.modelMeta.variables.includes('wind_gusts_10m'))entries.push(['wind_gusts_10m',current.between?`Windstoten · maximum ${current.hours} u`:'Windstoten','km/u',0]);
   if(current.modelMeta.variables.includes('visibility'))entries.push(['visibility','Berekend zicht','m',1]);
   // Pressure-level temperature only for the chosen level, from the same run.
   if(current.mode==='temperature'){const v=tempVariable(modelFor(current.modelMeta));if(v!=='temperature_2m'&&fieldFile(current,v))entries.splice(1,0,[v,`Temperatuur ${v.slice(12,15)} hPa`,'°C',1]);}
@@ -1185,7 +1211,7 @@ function updatePoint(fetchMissing=true){
     }
   }
   renderCloudProfile(current.samples.cloud_cover,p);
-  const period=precipitationPeriod(current.modelMeta.reference_time,new Date(current.time).toISOString(),current.hours);
+  const period=precipitationPeriod(current.modelMeta.reference_time,new Date(current.between?.after.time??current.time).toISOString(),current.hours);
   const rain=sample(current.samples.precipitation,p.lat,p.lng),total=rain*period.hours;
   $('point-note').textContent=`Tijdvak: ${forecastLabel(period.start).text} – ${forecastLabel(period.end).full}. ${Number.isFinite(total)?`Totaal ${total>0&&total<.01?'<0,01':total.toLocaleString('nl-NL',{maximumFractionDigits:2})} mm (regen + sneeuw). `:''}${forecastLabel(current.time,period.run,MODELS[modelFor(current.modelMeta)].label).runLabel}. ${MODELS[modelFor(current.modelMeta)].resolution}`;
   if(current.mode.endsWith('_total'))$('point-note').textContent=$('accumulation-note').textContent+' '+MODELS[modelFor(current.modelMeta)].resolution;

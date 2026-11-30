@@ -74,7 +74,10 @@ test('actual tile renderer uses all three model fields and preserves source valu
   const values=new Float32Array(4).fill(100),zero=new Float32Array(4),field={variable:'cloud_cover',data:{values},grid,texture:false};
   const high=renderTile({...field,cloudLow:zero,cloudMid:zero,cloudHigh:values},coords);
   const low=renderTile({...field,cloudLow:values,cloudMid:zero,cloudHigh:zero},coords);
-  let valid=0;for(let p=0;p<high.length;p+=4)if(high[p+3]){valid++;assert.ok(high[p+3]<=64);assert.ok(high[p]>240);assert.ok(low[p+3]>=153);assert.ok(low[p]>=200&&low[p]<=225);}
+  let valid=0;for(let p=0;p<high.length;p+=4)if(high[p+3]){
+    valid++;assert.ok(high[p+3]<=64);assert.deepEqual([...high.subarray(p,p+3)],CLOUD_STYLES.high.rgb);
+    assert.ok(low[p+3]>=153);assert.deepEqual([...low.subarray(p,p+3)],CLOUD_STYLES.low.rgb);
+  }
   assert.ok(valid>10000);assert.ok(values.every(v=>v===100));assert.ok(zero.every(v=>v===0));
   assert.throws(()=>renderTile(field,coords),/wolkenlagen ontbreken/);
 });
