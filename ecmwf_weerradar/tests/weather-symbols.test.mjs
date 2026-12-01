@@ -5,7 +5,7 @@ import {PRECIPITATION_THRESHOLD,precipitationColor} from '../precipitation-color
 import {normalizeFieldData} from '../core.mjs';
 
 test('rain takes precedence over every cloud presentation, including filtered sunshine',()=>{
- for(const cloud of ['clear','filtered','overcast',null])for(const precipitation of [.05,.075,.1,.11,.8,4,30]){
+ for(const cloud of ['clear','filtered','overcast',null])for(const precipitation of [.1,.11,.15,.8,4,30]){
   assert.equal(weatherSymbol({cloud,precipitation}),'rain');
   if(precipitation>PRECIPITATION_THRESHOLD)assert(precipitationColor('precipitation',precipitation)[3]>0);
  }
@@ -20,9 +20,9 @@ test('symbols and overlay share the exact unrounded precipitation threshold',()=
 });
 test('one-, three- and six-hour amounts are classified after the existing conversion',()=>{
  for(const hours of [1,3,6]){
-  const f={values:new Float32Array([.08*hours]),scaleFactor:10};normalizeFieldData(f,'precipitation',hours);
+  const f={values:new Float32Array([.12*hours]),scaleFactor:10};normalizeFieldData(f,'precipitation',hours);
   assert.equal(weatherSymbol({precipitation:f.values[0],cloud:'filtered'}),'rain');
-  assert(Math.abs(f.values[0]-.08)<1e-7);
+  assert(Math.abs(f.values[0]-.12)<1e-7);
  }
 });
 test('snow is already part of total precipitation, not added to it again',()=>{
@@ -39,7 +39,7 @@ test('missing/invalid rainfall never generates sunshine; dry fog is preserved',(
 });
 test('classification has no previous frame or model state',()=>{
  for(const model of ['ecmwf_ifs','harmonie','harmonie46','knmi_harmonie_arome_europe','dmi_harmonie_arome_europe','icond2']){
-  const sequence=[{cloud:'filtered',precipitation:.8},{cloud:'clear',precipitation:0},{cloud:'filtered',precipitation:.08},{cloud:'filtered',precipitation:NaN}];
+  const sequence=[{cloud:'filtered',precipitation:.8},{cloud:'clear',precipitation:0},{cloud:'filtered',precipitation:.12},{cloud:'filtered',precipitation:NaN}];
   assert.deepEqual(sequence.map(weatherSymbol),['rain','clear','rain',null],model);
  }
 });

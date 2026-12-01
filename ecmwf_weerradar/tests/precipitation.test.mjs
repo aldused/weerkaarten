@@ -44,8 +44,8 @@ test('UTC duration survives local midnight and both DST transitions',()=>{
 });
 test('rain and snow have an exact visibility threshold; no quantization halo or NaN color',()=>{
  for(const variable of ['precipitation','snowfall_water_equivalent']){
-  for(const value of [-1,0,.01,.04762,.049,.049999,NaN,Infinity])assert.equal(precipitationColor(variable,value)[3],0);
-  assert.equal(precipitationColor(variable,.05)[3],240,'the lowest class starts exactly at 0.05 mm/h');
+  for(const value of [-1,0,.01,.04762,.05,.075,.099999,NaN,Infinity])assert.equal(precipitationColor(variable,value)[3],0);
+  assert.equal(precipitationColor(variable,.1)[3],240,'the lowest class starts exactly at 0.1 mm/h');
  }
  assert.deepEqual(precipitationColor('precipitation',1),[55,176,248,240]);
  assert.deepEqual(precipitationColor('precipitation',4),[31,121,221,240]);
@@ -53,7 +53,7 @@ test('rain and snow have an exact visibility threshold; no quantization halo or 
  assert.deepEqual(precipitationColor('precipitation',100),[241,52,42,240]);
 });
 test('rain and snow use flat classes: one colour per band, a hard edge at every class boundary',()=>{
- const classes={precipitation:[.05,.15,.3,.6,1,2,4,8,16,30],snowfall_water_equivalent:[.05,.1,.2,.5,1,2,4,8]};
+ const classes={precipitation:[.1,.15,.3,.6,1,2,4,8,16,30],snowfall_water_equivalent:[.1,.2,.5,1,2,4,8]};
  for(const variable of ['precipitation','snowfall_water_equivalent']){
   const bounds=classes[variable];
   for(let i=0;i<bounds.length-1;i++){
@@ -66,7 +66,7 @@ test('rain and snow use flat classes: one colour per band, a hard edge at every 
   }
   // Actual renderer, with a small continuous field through the visibility
   // boundary: transparent on one side, the full lowest class on the other.
-  const pixels=renderTile({variable,data:{values:[]},grid:{getInterpolatedValue:(_v,_lat,lon)=>.05+(lon-8.4)*.002}},{z:6,x:33,y:21});
+  const pixels=renderTile({variable,data:{values:[]},grid:{getInterpolatedValue:(_v,_lat,lon)=>.1+(lon-8.4)*.002}},{z:6,x:33,y:21});
   const alphas=new Set();let steps=0;
   for(let x=0;x<256;x++){alphas.add(pixels[x*4+3]);if(x&&pixels[x*4+3]!==pixels[(x-1)*4+3])steps++;}
   assert.deepEqual([...alphas].sort((a,b)=>a-b),[0,240],'no half-transparent halo');

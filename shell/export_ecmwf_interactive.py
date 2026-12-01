@@ -4,7 +4,7 @@ Independent from OM services. Packets contain normalised physical units and
 native cumulative tp/sf; immutable gzip files are reused across map viewports.
 """
 from __future__ import annotations
-import argparse,concurrent.futures,datetime as dt,fcntl,gzip,importlib.util,json,struct,subprocess,sys
+import argparse,concurrent.futures,datetime as dt,fcntl,gzip,importlib.util,json,os,struct,subprocess,sys
 from pathlib import Path
 import numpy as np
 import eccodes as ec
@@ -59,7 +59,13 @@ def source(run,h,p,res,folder):
  actual,level,group=EXTRA.get(p,(p,None,'sfc'));index=raw/f'{h:03d}-{group if res=="0p1" else "all"}.index'
  if not index.exists():native.curl(stem(run,h,res,group)+'.index',index)
  rows=[json.loads(line) for line in index.read_text().splitlines()];names=['10fg','10fg3','10fg6'] if p=='10fg' else [actual]
- choices=[r for r in rows if r['param'] in names and (level is None or str(r.get('levelist'))==str(level))]
+ pick=lambda rows:[r for r in rows if r['param'] in names and (level is None or str(r.get('levelist'))==str(level))]
+ choices=pick(rows)
+ if len(choices)!=1:
+  # ECMWF publishes an index before every field of that step has landed. A
+  # cached early copy would otherwise block this run forever; fetch it again.
+  fresh=index.with_suffix(f'.index.{os.getpid()}.tmp');native.curl(stem(run,h,res,group)+'.index',fresh)
+  choices=pick([json.loads(line) for line in fresh.read_text().splitlines()]);fresh.replace(index)
  if len(choices)!=1:raise ValueError(f'Geen uniek {res} {p} +{h}')
  r=choices[0];native.fetch((stem(run,h,res,group)+'.grib2',path,r['_offset'],r['_length']));return path,0
 
