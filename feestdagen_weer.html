@@ -134,6 +134,11 @@ const SINTERKLAAS_PARAMS = [
   { id:'T21', label:'21:00 uur', eenheid:'°C', factor:0.1, kleur:'#7869ac', desc:'Temperatuur op 5 december om 21.00 uur' },
   { id:'TN6', label:'Min 6 dec.', eenheid:'°C', factor:0.1, kleur:'#5599ee', desc:'Laagste minimumtemperatuur op 6 december', omgekeerd:true },
 ];
+const SINTERKLAAS_RANGLIJST = SINTERKLAAS_PARAMS.flatMap(p => p.omgekeerd ? [p] : [
+  { ...p, label:`Hoogste om ${p.label}`, desc:p.desc.replace('Temperatuur', 'Hoogste temperatuur') },
+  { ...p, id:`${p.id}_LOW`, veld:p.id, omgekeerd:true,
+    label:`Laagste om ${p.label}`, desc:p.desc.replace('Temperatuur', 'Laagste temperatuur') },
+]);
 const PARAMS = [
   { id:'TX',  label:'🌡 Hoogste max',   eenheid:'°C', factor:0.1, kleur:'#e05555', desc:'Hoogste maximum temperatuur' },
   { id:'TX_LOW', label:'🧊 Laagste max', eenheid:'°C', factor:0.1, kleur:'#77bbdd', desc:'Laagste maximum temperatuur', veld:'TX', omgekeerd:true },
@@ -145,7 +150,7 @@ const PARAMS = [
   { id:'FX',  label:'💨 Windstoot',  eenheid:'km/u',factor:0.1, kleur:'#aa8899', desc:'Zwaarste windstoot', kmh:true },
 ];
 
-PARAMS.splice(3, 0, ...SINTERKLAAS_PARAMS);
+PARAMS.splice(3, 0, ...SINTERKLAAS_RANGLIJST);
 const FEESTDAG_META = {
   'Nieuwjaarsdag':   { emoji:'🎆', kleur:'#7ec8e8' },
   'Goede Vrijdag':   { emoji:'✝️', kleur:'#9d7fbf' },
@@ -348,8 +353,8 @@ function bouwFeestdagTiles() {
       const wasSinterklaas = huidigFeestdag === 'Sinterklaas';
       huidigFeestdag = naam;
       if(wasSinterklaas !== (naam === 'Sinterklaas')) {
-        if(wasSinterklaas && SINTERKLAAS_PARAMS.some(p=>p.id===huidigParam)) huidigParam = 'TX';
-        if(wasSinterklaas && SINTERKLAAS_PARAMS.some(p=>p.id===chartParam)) chartParam = 'TX';
+        if(wasSinterklaas && SINTERKLAAS_RANGLIJST.some(p=>p.id===huidigParam)) huidigParam = 'TX';
+        if(wasSinterklaas && SINTERKLAAS_RANGLIJST.some(p=>p.id===chartParam)) chartParam = 'TX';
         bouwParamTabs();
         bouwChartParamBtns();
       }
@@ -373,7 +378,7 @@ function activeerTile(naam) {
 }
 
 function zichtbareParameters() {
-  return huidigFeestdag === 'Sinterklaas' ? PARAMS : PARAMS.filter(p=>!SINTERKLAAS_PARAMS.includes(p));
+  return huidigFeestdag === 'Sinterklaas' ? PARAMS : PARAMS.filter(p=>!SINTERKLAAS_RANGLIJST.includes(p));
 }
 
 // ── Param tabs ────────────────────────────────────────
@@ -410,7 +415,7 @@ function bouwChartParamBtns() {
     const btn = document.createElement('button');
     btn.className = 'chart-btn' + (p.id===chartParam?' actief':'');
     btn.dataset.param = p.id;
-    btn.textContent = SINTERKLAAS_PARAMS.includes(p) ? p.label : p.label.split(' ')[1] || p.id;
+    btn.textContent = SINTERKLAAS_RANGLIJST.includes(p) ? p.label : p.label.split(' ')[1] || p.id;
     btn.addEventListener('click', () => {
       chartParam = p.id;
       document.querySelectorAll('.chart-btn').forEach(b=>b.classList.remove('actief'));
