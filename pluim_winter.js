@@ -10,15 +10,19 @@ const configs=[
  {title:'Kans matige vorst of kouder',detail:'Minimumtemperatuur < −5 °C',field:'temperature_2m',kind:'dailyMin',test:v=>v< -5},
  {title:'Kans strenge vorst of kouder',detail:'Minimumtemperatuur < −10 °C',field:'temperature_2m',kind:'dailyMin',test:v=>v< -10}
 ];
-function probabilities(data,start,days){
+function probabilities(data,start,days,options=configs,native=false){
  const h=data?.hourly||{},daily=data?.daily||{},times=h.time||[],utc=s=>Date.parse(s.endsWith('Z')?s:s+'Z'),index=new Map(times.map((t,i)=>[utc(t),i]));
- return configs.map(c=>{
+ return options.map(c=>{
   const keys=Object.keys(h).filter(k=>(k===c.field||new RegExp('^'+c.field+'_member\\d+$').test(k))&&Array.isArray(h[k]));
   return {...c,points:Array.from({length:days},(_,day)=>{
    const t=start+day*D,dayKey=new Date(t).toISOString().slice(0,10),di=(daily.time||[]).indexOf(dayKey);let count=0,hits=0;
    for(const key of keys){
-    const values=Array.from({length:24},(_,i)=>h[key][index.get(t+(i+(c.kind==='sum'?1:0))*H)]);
-    if(!values.every(valid))continue;
+    const startIndex=index.get(t), endIndex=index.get(t+D);
+    const sum=c.kind==='sum';
+    const values=native
+      ? (startIndex===undefined||endIndex===undefined ? [] : h[key].slice(startIndex+Number(sum),endIndex+Number(sum)))
+      : Array.from({length:24},(_,i)=>h[key][index.get(t+(i+Number(sum))*H)]);
+    if(!values.length||!values.every(valid))continue;
     let value=c.kind==='sum'?values.reduce((a,b)=>a+b,0):Math.max(...values);
     if(c.kind.startsWith('daily')){const field=c.kind==='dailyMax'?'temperature_2m_max':'temperature_2m_min';const dailyValue=daily[field+key.slice(c.field.length)]?.[di];value=valid(dailyValue)?dailyValue:(c.kind==='dailyMax'?Math.max(...values):Math.min(...values));}
     count++;if(c.test(value))hits++;
@@ -50,5 +54,5 @@ function render(result,place,start,days){
  });
  return s+'<text x="38" y="1040" font-size="12" fill="#617789">Weerlab · ECMWF ensemble · vorstkansen uit dagextremen; bij ontbreken uit volledige uurreeksen</text><text x="38" y="1061" font-size="11" fill="#617789">Sneeuw: etmaalsom. Sneeuwdek: hoogste uurwaarde. Alleen leden met een compleet etmaal tellen mee. Ruwe modelkansen, niet gekalibreerd.</text></svg>';
 }
-const api={probabilities,render};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.WinterPlume=api;
+const api={configs,probabilities,render};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.WinterPlume=api;
 })(typeof window==='undefined'?globalThis:window);

@@ -115,13 +115,13 @@ ARCHIVE_BASES = CORE_BASES + (
     "wind_gusts_10m", "cape", "wind_direction_10m", "temperature_850hPa",
     "temperature_500hPa", "geopotential_height_500hPa", "dew_point_2m",
     "relative_humidity_2m", "snowfall", "lifted_index", "weather_code", "cloud_cover_high",
-) + CLOUD_LAYER_BASES
+) + CLOUD_LAYER_BASES + ("pressure_msl", "snow_depth")
 # Open-Meteo exposeert momenteel wel 51 lifted-index-reeksen, maar vult ze voor
 # IFS ENS volledig met null. Zo'n sleutel is geen capability en mag ook niet
 # iedere minuut een nieuwe verrijkingspoging uitlokken. CAPE blijft wel direct
 # beschikbaar; LI kan later weer aan deze set worden toegevoegd zodra de bron
 # aantoonbaar eindige waarden levert.
-ENRICHMENT_BASES = tuple(base for base in ARCHIVE_BASES if base != "lifted_index")
+ENRICHMENT_BASES = tuple(base for base in ARCHIVE_BASES if base not in {"lifted_index", "pressure_msl", "snow_depth"})
 # Vroege 00/06 UTC-runs (O1280, uurlijkse tijdas) missen deze drukvlakvelden.
 # Open-Meteo IFS025 levert ze op 3-uurlijkse stappen. Ze mogen alleen op die
 # exacte brontijdstippen worden aangevuld: per tijdstip alle 51 leden of geen.
@@ -561,7 +561,7 @@ def rounded_members(hourly: dict, keys_by_base: dict[str, list[str]]) -> dict[st
         if base in CLOUD_LAYER_BASES:
             members[base] = [[None if value is None else round(value, 1)
                               for value in hourly[key]] for key in keys]
-        elif base in ("precipitation", "snowfall"):
+        elif base in ("precipitation", "snowfall", "snow_depth"):
             members[base] = [
                 [round(max(0, value), 3) for value in hourly[key]]
                 for key in keys

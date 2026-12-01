@@ -51,7 +51,7 @@ RUNTIME_ROOT = Path(os.environ.get("ECMWF_NATIVE_RUNTIME", "/tmp"))
 FIELD_SETS = {
     "basic": ("2t", "tp"),
     "core": ("2t", "tp", "10u", "10v", "tcc", "10fg", "mucape"),
-    "complete": ("2t", "tp", "10u", "10v", "tcc", "10fg", "mucape", "2d", "sf", "lcc", "mcc", "hcc", "t850", "t500"),
+    "complete": ("2t", "tp", "10u", "10v", "tcc", "10fg", "mucape", "2d", "sf", "lcc", "mcc", "hcc", "t850", "t500", "msl", "sd", "rsn"),
 }
 
 OUTPUT_FIELDS = {
@@ -62,7 +62,7 @@ OUTPUT_FIELDS = {
     ),
 }
 
-OUTPUT_FIELDS["complete"] = OUTPUT_FIELDS["core"] + ("dew_point_2m", "relative_humidity_2m", "snowfall", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high", "temperature_850hPa", "temperature_500hPa")
+OUTPUT_FIELDS["complete"] = OUTPUT_FIELDS["core"] + ("dew_point_2m", "relative_humidity_2m", "snowfall", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high", "temperature_850hPa", "temperature_500hPa", "pressure_msl", "snow_depth")
 
 # The 00Z/06Z O1280 feed is already native 9 km and includes these complete
 # 51-member fields. Once all station archives contain that same pre-scheduled
@@ -992,6 +992,16 @@ def transform_fields(raw: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
         if key in raw:output[name]=np.clip(raw[key],0,1)*100
     for key,name in [('t850','temperature_850hPa'),('t500','temperature_500hPa')]:
         if key in raw:output[name]=raw[key]-273.15
+    if "msl" in raw:
+        output["pressure_msl"] = raw["msl"] / 100
+    if "sd" in raw and "rsn" in raw:
+        water_mass = np.maximum(raw["sd"], 0) * 1000
+        density = raw["rsn"]
+        if np.any((water_mass > 0) & (density <= 0)):
+            raise RuntimeError("non-positive snow density where ECMWF reports snow")
+        output["snow_depth"] = np.divide(
+            water_mass, density, out=np.zeros_like(water_mass), where=density > 0,
+        )
     if 'sf' in raw:
         output['snowfall']=deaccumulate_tp(raw['sf'],raw.get('sf_packing_error'))*.7
     return output
@@ -1028,7 +1038,7 @@ def build_station_run(
     times_ms = [int(value.timestamp() * 1000) for value in times]
     members: dict[str, list[list[float]]] = {}
     for name, values in fields.items():
-        decimals = 3 if name in {"precipitation", "snowfall"} else 1
+        decimals = 3 if name in {"precipitation", "snowfall", "snow_depth"} else 1
         station_values = values[:, station_index, :]
         if name in {"precipitation", "snowfall"}:
             # Round cumulative totals before differencing: hourly rounding must not add rain.

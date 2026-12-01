@@ -22,7 +22,7 @@
 </form>
 <div id="place-result" class="place-result" aria-label="Gevonden woonplaatsen" hidden></div>
 <div class="controls">
-<label>Pluim<select id="view"><option value="overview">ECMWF overzicht</option><option value="extended">ECMWF uitgebreid</option><option value="custom" disabled>Eigen indeling</option></select></label>
+<label>Pluim<select id="view"><option value="overview">ECMWF overzicht</option><option value="extended">ECMWF uitgebreid</option><option value="winter">Winterpluim</option><option value="custom" disabled>Eigen indeling</option></select></label>
 <label>Modelrun<select id="cycles"><option value="auto">Automatisch</option><option value="00">00 UTC</option><option value="06">06 UTC</option><option value="12">12 UTC</option><option value="18">18 UTC</option></select></label>
 <label>Verwachtingsperiode<select id="days"><option value="15">15 dagen</option><option value="10">10 dagen</option><option value="7">7 dagen</option><option value="5">5 dagen</option></select></label>
 <label>Favorieten<select id="favorites"><option value="">Open pluim…</option></select></label>
@@ -37,6 +37,8 @@
 <script id="archive" type="application/json">null</script>
 <script src="weerlab-native-only.js?v=20261129-pluim"></script>
 <script src="pluim_math.js?v=20260808-expertpluim"></script>
+<script src="pluim_mist.js"></script>
+<script src="pluim_winter.js?v=studio"></script>
 <script>
 // Grafiekgeneratoren uit weerbewaking_pluim.html en pluim_6_plus.html.
 const ens6=(() => {
@@ -197,14 +199,14 @@ const PM = { l: 80, r: 80, t: 92, b: 165 };
 const PLOT_W = PANEL_W - PM.l - PM.r;
 const PLOT_H = PANEL_H - PM.t - PM.b;
 
-function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yMax, yStep, station, datumTxt, runLabel, footLeft, footRight, times, domainStart, domainEnd, rightAxis, refLines, markers, tickColors, operationalControl, shadeBelowFreezing}) {
+function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yMax, yStep, station, datumTxt, runLabel, footLeft, footRight, times, domainStart, domainEnd, rightAxis, refLines, markers, tickColors, operationalControl, shadeBelowFreezing, bars, legend, sourceLabel, unavailableLabel }) {
   if (arguments[0].unavailableText) {
     const cx = ox + PANEL_W/2;
     const cy = oy + PANEL_H/2;
     return `<rect x="${ox}" y="${oy}" width="${PANEL_W}" height="${PANEL_H}" fill="#fafcff" stroke="#aaaaaa" stroke-width="1"/>`
       + `<text x="${cx}" y="${oy+42}" font-size="30" font-weight="700" text-anchor="middle" fill="#1a1a1a">${title}</text>`
-      + `<text x="${cx}" y="${cy-8}" font-size="23" font-weight="700" text-anchor="middle" fill="#5a7090">Tijdelijk niet beschikbaar voor deze ECMWF-run</text>`
-      + `<text x="${cx}" y="${cy+28}" font-size="18" text-anchor="middle" fill="#7a8da5">Geen nulwaarden of gegevens uit een andere cyclus ingevuld.</text>`;
+      + `<text x="${cx}" y="${cy-8}" font-size="23" font-weight="700" text-anchor="middle" fill="#5a7090">${unavailableLabel || "Tijdelijk niet beschikbaar voor deze ECMWF-run"}</text>`
+      ;
   }
   const startMs = domainStart instanceof Date ? domainStart.getTime() : times[0].getTime();
   const endMsRaw = domainEnd instanceof Date ? domainEnd.getTime() : times[times.length-1].getTime();
@@ -281,6 +283,13 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
   if (mean) s += `<path d="${pathOf(mean)}" fill="none" stroke="${C_BLACK}" stroke-width="2" stroke-dasharray="3 5" ${expertStroke}/>`;
   if (p50)  s += `<path d="${pathOf(p50)}" fill="none" stroke="${C_MAGENTA}" stroke-width="2" stroke-dasharray="12 7" ${expertStroke}/>`;
   if (ctrl) s += `<path d="${pathOf(ctrl)}" fill="none" stroke="${operationalControl ? C_RED : C_BLUE}" stroke-width="${operationalControl ? 2.3 : 2.1}" ${expertStroke}/>`;
+  if (bars) {
+    for (const {time, chance, hits, count} of bars) {
+      if (chance === null) continue;
+      const x=xToPx(time), width=(xToPx(time+24*HOUR_MS)-x)*0.6;
+      s += `<rect x="${x-width/2}" y="${yToPx(chance)}" width="${width}" height="${Math.max(1,yToPx(0)-yToPx(chance))}" fill="#516baf"><title>${Math.round(chance)}% (${hits}/${count} leden)</title></rect>`;
+    }
+  }
   const hasHres = hres?.some(Number.isFinite);
   if (hasHres) s += `<path d="${pathOf(hres)}" fill="none" stroke="${C_RED}" stroke-width="2.3" ${expertStroke}/>`;
 
@@ -325,10 +334,10 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
 
   const cx = ox + PANEL_W/2;
   s += `<text x="${cx}" y="${oy+30}" font-size="30" font-weight="700" text-anchor="middle" fill="#1a1a1a">${title}</text>`;
-  s += `<text x="${cx}" y="${oy+58}" font-size="20" text-anchor="middle" fill="#444">${station}, ${datumTxt} (ENS-run ${runLabel})</text>`;
+  s += `<text x="${cx}" y="${oy+58}" font-size="20" text-anchor="middle" fill="#444">${station}${datumTxt ? ", "+datumTxt : ""} (${sourceLabel || "ENS-run"} ${runLabel})</text>`;
 
   const legY = oy + PANEL_H - 75;
-  const legItems = [
+  const legItems = legend || [
     ...(hasHres ? [{color:C_RED, w:2.3, dash:null, txt:"Oper. (HRES)"}] : []),
     operationalControl
       ? {color:C_RED, w:2.3, dash:null, txt:"Oper. controle (voorheen HRES)"}
@@ -542,7 +551,7 @@ function panelMarkup(model, panel, ox = 0, oy = 0) {
     nDays:model.nDays, times:model.times, operationalControl:model.operationalControl, ...panel});
 }
 
-return {buildModel,buildPageSvg,panelMarkup,setStation:place=>Object.assign(currentStation,place),panelViewBox:'0 0 '+PANEL_W+' '+PANEL_H};
+return {buildModel,buildPageSvg,panelMarkup,rangeOf,percentile,meanOf,setStation:place=>Object.assign(currentStation,place),panelViewBox:'0 0 '+PANEL_W+' '+PANEL_H};
 })();
 
 const ens6plus=(() => {
@@ -1276,6 +1285,13 @@ const coreFields = {
   overview: ['temperature_2m','wind_speed_10m','precipitation'],
   extended: ['cloud_cover','wind_direction_10m']
 };
+const winterIds=['snowChance','snowCoverChance','iceDayChance','frostChance','moderateFrostChance','severeFrostChance'];
+const winterConfigs=WinterPlume.configs;
+const extraFields={
+  pressure:['pressure_msl',5],
+  dewPoint:['dew_point_2m',5],
+  humidity:['relative_humidity_2m',20,0,100]
+};
 const panelOptions = {
   overview: [
     ['temperature','Temperatuur','Temperatuur (°C)'],
@@ -1292,9 +1308,17 @@ const panelOptions = {
     ['cape','CAPE (onweer)','Onweer — CAPE (J/kg)'],
     ['t850','Temperatuur 850 hPa','Temperatuur 850 hPa (°C)'],
     ['t500','Temperatuur 500 hPa','Temperatuur 500 hPa (°C)']
+  ],
+  winter:winterConfigs.map(({title},i)=>[winterIds[i],title,title+' (%)']),
+  extra:[
+    ['fog','Mistkans · DWD','Mistkans (%)'],
+    ['visibility','Zicht · DWD','Verwacht zicht (km)'],
+    ['pressure','Luchtdruk','Luchtdruk op zeeniveau (hPa)'],
+    ['dewPoint','Dauwpunt','Dauwpunt (°C)'],
+    ['humidity','Relatieve luchtvochtigheid','Relatieve luchtvochtigheid (%)']
   ]
 };
-const layouts=Object.fromEntries(Object.entries(panelOptions).map(([mode,options])=>[mode,options.map(option=>option[0])]));
+const layouts=Object.fromEntries(Object.entries(panelOptions).filter(([mode])=>mode!=='extra').map(([mode,options])=>[mode,options.map(option=>option[0])]));
 const catalog = new Map(Object.entries(panelOptions).flatMap(([mode,options])=>
   options.map(([id,label,title])=>[id,{mode,label,title}])));
 const engines={overview:ens6,extended:ens6plus};
@@ -1322,7 +1346,7 @@ function xmlText(text) {
 }
 
 function normalize(config) {
-  const view=config?.view==='extended' ? 'extended' : 'overview';
+  const view=Object.hasOwn(layouts,config?.view) ? config.view : 'overview';
   const panels=Array.isArray(config?.panels) && config.panels.length===6 && config.panels.every(id=>catalog.has(id))
     ? [...config.panels] : [...layouts[view]];
   return {
@@ -1372,7 +1396,7 @@ function adaptRun(run,mode,length) {
   const time=run.times_ms.slice(0,length).map(t=>new Date(t).toISOString());
   const hourly={time};
   const missing=[];
-  for (const field of lookups[mode]) {
+  for (const field of lookups[mode] || ['temperature_2m','snowfall','snow_depth']) {
     const rows = memberMatrix(run,field);
     if (!rows) { missing.push(field); continue; }
     rows.forEach((values,i)=>{
@@ -1421,8 +1445,79 @@ function modelFor(mode,run,length) {
   return model;
 }
 
+let fogFeed=null;
+let fogLoadedAt=0;
+
+function nearestFogStation(place) {
+  let nearest=null, distance=Infinity;
+  for (const [name,[lon,lat]] of Object.entries(fogFeed?.stations || {})) {
+    if (!fogFeed.data?.[name]?.wwM) continue;
+    const km=Math.hypot((lat-place.lat)*111,(lon-place.lon)*68);
+    if (km<distance) { nearest=name; distance=km; }
+  }
+  return nearest;
+}
+
+async function refreshFog(signal) {
+  if (fogFeed && Date.now()-fogLoadedAt<15*60*1000) return;
+  const endpoint=archiveRoot+'mosmix_uurlijks_nl.json';
+  try {
+    const data=await fetchJson(endpoint,AbortSignal.any([signal,AbortSignal.timeout(6000)]));
+    if (data?.stations && data.data && !signal.aborted) {
+      fogFeed=data;
+      fogLoadedAt=Date.now();
+    }
+  } catch { /* The DWD panels handle missing or stale data. */ }
+}
+
+function sourcePanel(id,title) {
+  const {run,length}=current;
+  const start=run.times_ms[0], end=run.times_ms[length-1];
+  const panel={title,domainStart:new Date(start),domainEnd:new Date(end),ensemble:[]};
+  if (winterIds.includes(id)) {
+    const {ens}=adaptRun(run,'winter',length);
+    const day=24*hour, firstDay=Math.ceil(start/day)*day;
+    const days=Math.max(0,Math.floor((end-firstDay)/day));
+    const config=winterConfigs[winterIds.indexOf(id)];
+    const [{points}]=WinterPlume.probabilities(ens,firstDay,days,[config],true);
+    if (!points.some(point=>point.count)) return null;
+    return {...panel,times:[],bars:points.map(point=>({...point,time:point.time+day/2})),
+      yMin:0,yMax:100,yStep:20,legend:[],footLeft:config.detail+' · 00–24 UTC · beschikbare modelstappen',
+      footRight:'Bron: ECMWF IFS-ENS'};
+  }
+  if (id==='fog' || id==='visibility') {
+    try {
+      const fogStation=nearestFogStation(settings.place);
+      const rows=FogPlume.points(fogFeed,fogStation,start-hour,end);
+      const values=rows.map(row=>id==='fog' ? row.probability : row.visibility===null ? null : row.visibility/1000);
+      if (!values.some(Number.isFinite)) return null;
+      const runLabel=labelTime(Date.parse(fogFeed.runs?.[fogStation]||fogFeed.run));
+      return {...panel,times:rows.map(row=>new Date(row.time)),mean:values,
+        yMin:0,yMax:id==='fog' ? 100 : Math.max(1,...values),
+        sourceLabel:'DWD-run',runLabel,datumTxt:'',footLeft:'',
+        footRight:'Bron: DWD-MOSMIX · '+xmlText(fogStation),legend:[]};
+    } catch { return null; }
+  }
+  const [field,step,min,max]=extraFields[id];
+  const matrix=memberMatrix(run,field)?.map(row=>row.slice(0,length));
+  if (!matrix) return null;
+  const [lo,hi]=ens6.rangeOf(matrix,[]);
+  const yMin=min ?? Math.floor(lo/step)*step;
+  return {...panel,times:run.times_ms.slice(0,length).map(t=>new Date(t)),
+    ensemble:matrix.slice(1),ctrl:matrix[0],mean:ens6.meanOf(matrix),p50:ens6.percentile(matrix,.5),
+    yMin,yMax:max ?? Math.max(yMin+step,Math.ceil(hi/step)*step),yStep:step};
+}
+
 function rendererFor(id) {
   const {mode,title}=catalog.get(id);
+  if (mode==='winter' || mode==='extra') {
+    const panel=sourcePanel(id,title);
+    const unavailableLabel=id==='fog'||id==='visibility'
+      ? 'Geen actuele DWD-gegevens binnen deze periode'
+      : 'Geen gegevens voor dit paneel in deze ECMWF-run';
+    return {engine:ens6,title,draw:(x,y)=>ens6.panelMarkup(current.base,
+      panel || {title,unavailableText:true,unavailableLabel},x,y)};
+  }
   const model=current.models[mode];
   const engine=engines[mode];
   const panel=model?.panels.find(candidate=>candidate.title===title);
@@ -1452,7 +1547,7 @@ function renderPrint() {
   const chart=byId('chart');
   if (!current) { chart.replaceChildren(); return; }
   const layout=selectedLayout();
-  const mode=layout==='custom' ? settings.view : layout;
+  const mode=(layout==='custom' ? settings.view : layout)==='extended' ? 'extended' : 'overview';
   const model=current.models[mode] || current.base;
   const renderers=settings.panels.map(rendererFor);
   const output={
@@ -1477,7 +1572,7 @@ function mountPanelControls() {
     const select=document.createElement('select');
     for (const [mode,options] of Object.entries(panelOptions)) {
       const group=document.createElement('optgroup');
-      group.label=mode==='overview' ? 'ECMWF overzicht' : 'ECMWF uitgebreid';
+      group.label={overview:'ECMWF overzicht',extended:'ECMWF uitgebreid',winter:'Winterkansen',extra:'Mist, luchtdruk en vocht'}[mode];
       group.append(...options.map(([id,name])=>new Option(name,id)));
       select.append(group);
     }
@@ -1494,12 +1589,13 @@ function mountPanelControls() {
   }
 }
 
+function sourceMode() { return settings.view==='winter' ? 'overview' : settings.view; }
 function render() {
   updateLocationHeading();
   byId('view').value=selectedLayout();
   byId('days').value=String(settings.days);
   byId('cycles').value=settings.cycle;
-  const mode=settings.view;
+  const mode=sourceMode();
   const runs=runsOf(archive,mode);
   const run=chooseRun(runs);
   const status=[sourceStatus];
@@ -1513,7 +1609,7 @@ function render() {
     const length=cutoff<0?run.times_ms.length:cutoff;
     for (const engine of Object.values(engines)) engine.setStation({...settings.place,name:xmlText(settings.place.name)});
     const models={overview:modelFor('overview',run,length),extended:modelFor('extended',run,length)};
-    current={models,base:models[mode]};
+    current={models,base:models[mode],run,length};
     status.push('Run '+current.base.runLabel);
     const shown=(run.times_ms[length-1]-initial)/hour;
     if (shown<requested) status.push('Dekking '+shown+' van '+requested+' uur');
@@ -1753,6 +1849,7 @@ async function refresh(changed=false,selectionChanged=false) {
   sourceRequest=controller;
   const place=settings.place;
   const key=locationKey(place);
+  const fogRequest=refreshFog(controller.signal);
   byId('refresh').disabled=true;
   if (changed) {
     archive=sourceCache.get(key) || null;
@@ -1789,7 +1886,7 @@ async function refresh(changed=false,selectionChanged=false) {
     if (controller.signal.aborted) return;
     gridOptions=availableGrid;
     liveOption=availableLive;
-    const archived=runsOf(data,settings.view).map(run=>({run:run.run,hours:coverage(run)}));
+    const archived=runsOf(data,sourceMode()).map(run=>({run:run.run,hours:coverage(run)}));
     const candidates=[...archived,...gridOptions,...(liveOption?[liveOption]:[])].sort((a,b)=>Date.parse(b.run)-Date.parse(a.run));
     const wanted=selectCoverage(candidates);
     if (wanted?.path) {
@@ -1832,6 +1929,7 @@ async function refresh(changed=false,selectionChanged=false) {
     sourceStatus=archive ? 'Verversen mislukt · laatst geladen gegevens' : error.message;
     sourceError=true;
   } finally {
+    await fogRequest;
     if (sourceRequest===controller) {
       sourceRequest=null;
       byId('refresh').disabled=false;
