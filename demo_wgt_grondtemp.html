@@ -311,6 +311,12 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
       <button type="button" data-l="tn" aria-pressed="false">Minimum 2 m</button>
       <button type="button" data-l="kans" aria-pressed="false">Grondvorstkans</button>
     </div>
+    <label class="chk">Kaartpunten
+      <select id="kaartpunten" style="font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:5px">
+        <option value="steden">Steden</option>
+        <option value="stations" disabled>Weerstations</option>
+      </select>
+    </label>
     <div class="seg" id="drempelSeg" role="group" aria-label="Vorstdrempel" hidden>
       <button type="button" data-d="0" aria-pressed="true">&lt; 0 °C</button>
       <button type="button" data-d="-2" aria-pressed="false">&lt; −2 °C</button>
@@ -573,6 +579,8 @@ async function laad() {
     [...document.querySelectorAll("[data-l]")].forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.l===staat.laag)));
     // start op het eerstvolgende hele uur ≥ nu
     const nu = Date.now(); const first = D.tijden.findIndex(t => t.getTime() >= nu - 30 * 60e3); staat.ti = first < 0 ? NT - 1 : first;
+    $("kaartpunten").options[1].disabled = !j.stations?.length;
+    if (!j.stations?.length) $("kaartpunten").value = "steden";
     bouwTijd(); statusEnMeldingen(); kpis(); runsLijst(); teken(); drieNachten();
     TemperaturePlace.setSource('night',j); werkGrafiek();
   } catch (e) {
@@ -838,7 +846,13 @@ function labelTekst(L, v) { return L === "kans" || L === "vocht" ? TemperatureMa
 function waardenOpKaart() {
   const group=$('gWaarden');
   if (!D || !numLaag()) { group.replaceChildren(); return; }
-  if (!plaatsCel) plaatsCel=KAARTPLAATSEN.map(([n,la,lo])=>[n,la,lo,celBij(la,lo)]);
+  if (!plaatsCel) {
+    const punten = $("kaartpunten").value === "stations"
+      ? D.j.stations.map(({naam, lat, lon}) => [naam, lat, lon])
+      : KAARTPLAATSEN;
+    plaatsCel = punten.filter(([, lat, lon]) => inGebied(lat, lon))
+      .map(([naam, lat, lon]) => [naam, lat, lon, celBij(lat, lon)]);
+  }
   TemperatureMapUI.labels({svg,group,places:plaatsCel,value:waarde,
     format:v=>labelTekst(staat.laag,v),project:xy,inArea:inGebied,bounds:regioBox().split(' ').map(Number)});
 }
@@ -1132,6 +1146,10 @@ document.querySelector(".toolbar").addEventListener("click", e => { const b = e.
   [...document.querySelectorAll("[data-l]")].forEach(x => x.setAttribute("aria-pressed", String(x === b))); if (D) { bouwTijd(); teken(); drieNachten(); kpis(); } });
 $("drempelSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; staat.drempel = +b.dataset.d;
   [...$("drempelSeg").children].forEach(x => x.setAttribute("aria-pressed", String(x === b))); teken(); });
+$("kaartpunten").onchange = () => {
+  plaatsCel = null;
+  waardenOpKaart();
+};
 $("isoChk").onchange = teken; $("stChk").onchange = teken; $("waardenChk").onchange = teken; $("laagChk").onchange = teken;
 $("uitlegBtn").onclick = () => $("uitleg").showModal(); $("uitlegSluit").onclick = () => $("uitleg").close();
 document.addEventListener("keydown", e => {
