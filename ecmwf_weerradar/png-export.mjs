@@ -24,7 +24,7 @@ export function exportLegends({mode,variables,cloudVisible,hasBase,cloudDisplay=
     rows.push({label:variable==='precipitation'?'Neerslag · mm/u':'Sneeuw · mm smeltwater/u',labels:legend.labels,stops:legend.stops.map(s=>[s.percent/100,`rgba(${s.rgba.slice(0,3)},${s.rgba[3]/255})`])});
   }
   if(variables.includes('cloud_cover')&&cloudDisplay==='base'){if(hasBase)BASE_LEVELS.forEach((v,i)=>rows.push({label:`Wolkenbasis ≥${v} m boven grond`,color:`rgb(${BASE_COLORS[i]})`}));else rows.push({label:'Wolkenbasis niet beschikbaar bij dit model',color:'transparent'});}
-  if(variables.includes('cloud_cover')&&cloudDisplay!=='base')for(const [type,bit,label] of [['high',4,'Hoge bewolking · ijle witte sluier'],['mid',2,'Middelbare bewolking · doorschijnend lichtgrijs'],['low',1,'Lage bewolking · compact grijs']])if(cloudVisible&bit){
+  if(variables.includes('cloud_cover')&&cloudDisplay!=='base')for(const [type,bit,label] of [['high',4,'Hoge bewolking · ijle witte sluier'],['mid',2,'Middelbare bewolking · grijs wolkendek'],['low',1,'Lage bewolking · dicht grijs']])if(cloudVisible&bit){
     const s=CLOUD_STYLES[type];rows.push({label:cloudDisplay==='layers'?CLOUD_STYLES[type].label+' · vierluik':label,color:cloudDisplay==='layers'?`rgb(${LAYER_COLORS[type]})`:`rgba(${s.rgb},${s.sample})`});
   }
   if(variables.includes('visibility'))for(const band of [...FOG_BANDS].reverse())rows.push({label:`Mist · ${band.label.toLowerCase()}`,color:band.color});
@@ -67,7 +67,7 @@ export function captureMap(mapElement,places,rectSelection=null,{scale=2}={}){
   ctx.getImageData(0,0,1,1); // Fail explicitly if a source blocks CORS export.
   return cropMapCanvas(canvas,rectSelection?Object.fromEntries(Object.entries(rectSelection).map(([key,value])=>[key,Math.round(value*scale)])):null);
 }
-export function composePNG(mapImage,{title,time,run,lead,source,opacity,legends,headerLabel,mapAttribution='Kaart © Esri, Maxar, Earthstar Geographics · Natural Earth · Plaatsnamen: GeoNames'}){
+export function composePNG(mapImage,{title,time,run,lead,source,opacity,legends,headerLabel,mapAttribution='Kaart: Natural Earth · Plaatsnamen: GeoNames'}){
   const width=Math.max(640,Math.min(1920,mapImage.width/2)),pad=28,inner=width-pad*2,scale=2;
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
   ctx.font='16px system-ui';

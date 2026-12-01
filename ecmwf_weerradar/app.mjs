@@ -77,7 +77,7 @@ for(const [type,style] of Object.entries(CLOUD_STYLES)){
 const cloudDisplay=()=>$('cloud-display').value;
 const cloudOptics=()=>$('cloud-optics').checked;
 let texturePreference;
-const cloudTexture=frame=>texturePreference??!isDirectIFS(modelFor(frame.modelMeta));
+const cloudTexture=frame=>texturePreference??true;
 const cloudVisibility=()=>($('cloud-low').checked?1:0)|($('cloud-mid').checked?2:0)|($('cloud-high').checked?4:0);
 const opticalCloudActive=frame=>frame.mode==='weather'&&$('clouds').checked&&cloudDisplay()==='natural'&&cloudVisibility()===7&&cloudOptics()&&!!frame.samples.cloud_cover?.cloudLiquidWater;
 function syncCloudButtons(){
@@ -252,11 +252,9 @@ const map = new mapEngine.Map({
   renderWorldCopies:false, attributionControl:false, dragRotate:false, pitchWithRotate:false,
   canvasContextAttributes:{antialias:true},
   style:{version:8, sources:{
-    satellite:{type:'raster',tileSize:256,tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],maxzoom:17,attribution:'Kaart © Esri, Maxar, Earthstar Geographics'},
     countries:{type:'geojson',data:'./assets/countries.geojson'},
   }, layers:[
-    {id:'background',type:'background',paint:{'background-color':'#346580'}},
-    {id:'satellite',type:'raster',source:'satellite',paint:{'raster-saturation':-.2,'raster-contrast':-.08,'raster-brightness-min':.12,'raster-brightness-max':.87}},
+    {id:'background',type:'background',paint:{'background-color':'#2f6394'}},
     {id:'borders',type:'line',source:'countries',paint:{'line-color':'#233734','line-opacity':.75,'line-width':['interpolate',['linear'],['zoom'],3,.45,7,1.15,10,1.6]}},
   ]},
 });
@@ -1087,7 +1085,7 @@ function paintCities({canvas=$('places'),exporting=false}={}){
   delete canvas.dataset.cloudHeightLabels;
   if(!$('city-labels').checked||!current)return;
   const symbolAudit=params.get('profile')==='1'?[]:null;
-  const zoom=map.getZoom(),boxes=exporting?[]:mapControlBounds(),font=exporting?Math.max(17,17*width/1920):zoom<5?11:12,valueFont=exporting?font+7:font+2,windMode=current.mode==='wind',significantWind=current.mode==='significant';
+  const zoom=map.getZoom(),boxes=exporting?[]:mapControlBounds(),font=exporting?Math.max(17,17*width/1920):zoom<5?11:12,valueFont=exporting?font+2:font,windMode=current.mode==='wind',significantWind=current.mode==='significant';
   for(const city of cities){
     if(city.minZoom>zoom)continue;
     const p=map.project([city.lon,city.lat]);
@@ -1123,12 +1121,15 @@ function paintCities({canvas=$('places'),exporting=false}={}){
     const thunder=current.samples.thunderstorm;
     const symbol=thunder?.grid.getNearestNeighborValue(thunder.data.values,city.lat,city.lon)===9?'thunderstorm':totalVariable||(exporting&&current.mode==='temperature')?null:current.mode==='significant'?significantType(significantField?.grid.getNearestNeighborValue(significantField.data.values,city.lat,city.lon)):weatherSymbol({precipitation:rain,snowfall,cloud,fog});
     if(symbolAudit)symbolAudit.push({name,lat:city.lat,lon:city.lon,precipitation:rain,snowfall,cloud,symbol});
-    if(['rain','snow','mixed','thunderstorm'].includes(symbol))drawPrecipitationSymbol(ctx,p.x-13,p.y-17,symbol);
+    // Weerbeeld: de neerslagkleuren en het wolkendek tonen het weer al; alleen
+    // zon/maan, mist en onweer krijgen daar een pictogram bij de plaats.
+    const plain=current.mode==='weather';
+    if(symbol==='thunderstorm'||!plain&&['rain','snow','mixed'].includes(symbol))drawPrecipitationSymbol(ctx,p.x-13,p.y-17,symbol);
     else if(symbol==='fog'){
       ctx.fillStyle=fog?.color||'#dad096';ctx.strokeStyle='#4b401d';ctx.lineWidth=1.5;ctx.fillRect(p.x-23,p.y-25,20,18);ctx.strokeRect(p.x-23,p.y-25,20,18);
       for(let line=0;line<3;line++){ctx.beginPath();ctx.moveTo(p.x-20+(line%2)*2,p.y-21+line*5);ctx.lineTo(p.x-6,p.y-21+line*5);ctx.stroke();}
     }
-    else if(symbol==='overcast'){ctx.fillStyle='#e4e8ec';ctx.strokeStyle='#30485b';ctx.lineWidth=1.2;ctx.beginPath();ctx.ellipse(p.x-13,p.y-16,9,5,0,0,Math.PI*2);ctx.fill();ctx.stroke();}
+    else if(symbol==='overcast'&&!plain){ctx.fillStyle='#e4e8ec';ctx.strokeStyle='#30485b';ctx.lineWidth=1.2;ctx.beginPath();ctx.ellipse(p.x-13,p.y-16,9,5,0,0,Math.PI*2);ctx.fill();ctx.stroke();}
     else if(symbol==='clear')skyIcon(ctx,p.x-13,p.y-16,city);
     else if(symbol==='filtered'||symbol==='cirrus'){skyIcon(ctx,p.x-15,p.y-17,city);ctx.fillStyle='#ebeded';ctx.beginPath();ctx.ellipse(p.x-11,p.y-14,6,3,0,0,Math.PI*2);ctx.fill();}
     if(windMode||significantWind){

@@ -1,7 +1,7 @@
 import {scales} from './core.mjs';
 export const PRECIPITATION_THRESHOLD = scales.precipitation.breakpoints[2];
 export const isPrecipitation = variable => variable==='precipitation'||variable==='snowfall_water_equivalent';
-const bandMinimum=.3, transitionStart=.39, transitionEnd=.61;
+const BAND_OPACITY=.94;
 // Exact piecewise mapping: the former uniform lookup rounded 0.047619 mm/h
 // upwards across the 0.05 visibility threshold. Do not round weather values.
 export function writePrecipitationColor(variable,value,output,offset=0) {
@@ -9,12 +9,10 @@ export function writePrecipitationColor(variable,value,output,offset=0) {
   const {breakpoints:points,colors}=scales[variable];
   let i=2;
   while(i<points.length-2&&value>points[i+1])i++;
-  const w=Math.max(0,Math.min(1,(value-points[i])/(points[i+1]-points[i])));
-  // Colour bands delineate rain and snow cores. Leave opacity and the light
-  // precipitation fade continuous at the source quantization threshold.
-  const hue=points[i]>=bandMinimum?Math.max(0,Math.min(1,(w-transitionStart)/(transitionEnd-transitionStart))):w;
-  for(let c=0;c<3;c++)output[offset+c]=colors[i][c]*(1-hue)+colors[i+1][c]*hue;
-  output[offset+3]=(colors[i][3]*(1-w)+colors[i+1][3]*w)*255;
+  // Flat classes: every intensity band has one colour and a hard edge. The
+  // band from points[i] up to points[i+1] takes the upper stop's colour.
+  for(let c=0;c<3;c++)output[offset+c]=colors[i+1][c];
+  output[offset+3]=BAND_OPACITY*255;
 }
 export function precipitationColor(variable,value) {
   const color=new Uint8ClampedArray(4);writePrecipitationColor(variable,value,color);return [...color];
@@ -27,14 +25,12 @@ export function precipitationLegend(variable='precipitation') {
     return (i+(value-values[i])/(values[i+1]-values[i]))*25;
   };
   const points=scales[variable].breakpoints.slice(2);
-  const steps=points.flatMap((value,i)=>{
-    const next=points[i+1];
-    if(value<bandMinimum||next===undefined)return [value];
-    return [value,value+(next-value)*transitionStart,value+(next-value)*transitionEnd];
-  });
-  const stops=steps.map(value=>{
-    const rgba=precipitationColor(variable,value),percent=position(value);
-    return {value,percent,rgba};
+  // Two stops per class boundary give the legend the same hard steps.
+  const stops=points.flatMap((value,i)=>{
+    const percent=position(value),above=precipitationColor(variable,i===points.length-1?value:(value+points[i+1])/2);
+    if(!i)return [{value,percent,rgba:above}];
+    const below=precipitationColor(variable,(points[i-1]+value)/2);
+    return i===points.length-1?[{value,percent,rgba:below}]:[{value,percent,rgba:below},{value,percent,rgba:above}];
   });
   return {values,labels:values.map((v,i)=>v.toLocaleString('nl-NL')+(i===values.length-1?'+':'')),stops,
     gradient:`linear-gradient(to right,${stops.map(({percent,rgba:[r,g,b,a]})=>`rgba(${r},${g},${b},${a/255}) ${percent}%`).join(',')})`};

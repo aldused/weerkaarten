@@ -45,27 +45,32 @@ test('UTC duration survives local midnight and both DST transitions',()=>{
 test('rain and snow have an exact visibility threshold; no quantization halo or NaN color',()=>{
  for(const variable of ['precipitation','snowfall_water_equivalent']){
   for(const value of [-1,0,.01,.04762,.049,.049999,NaN,Infinity])assert.equal(precipitationColor(variable,value)[3],0);
-  assert.equal(precipitationColor(variable,.05)[3],0);
+  assert.equal(precipitationColor(variable,.05)[3],240,'the lowest class starts exactly at 0.05 mm/h');
  }
- assert.deepEqual(precipitationColor('precipitation',1),[55,176,248,250]);
- assert.deepEqual(precipitationColor('precipitation',4),[31,121,221,255]);
- assert.deepEqual(precipitationColor('precipitation',30),[241,52,42,255]);
- assert.deepEqual(precipitationColor('precipitation',100),[241,52,42,255]);
+ assert.deepEqual(precipitationColor('precipitation',1),[55,176,248,240]);
+ assert.deepEqual(precipitationColor('precipitation',4),[31,121,221,240]);
+ assert.deepEqual(precipitationColor('precipitation',30),[241,52,42,240]);
+ assert.deepEqual(precipitationColor('precipitation',100),[241,52,42,240]);
 });
-test('quantized light rain and snow fade continuously, without a solid half-cell contour',()=>{
+test('rain and snow use flat classes: one colour per band, a hard edge at every class boundary',()=>{
+ const classes={precipitation:[.05,.15,.3,.6,1,2,4,8,16,30],snowfall_water_equivalent:[.05,.1,.2,.5,1,2,4,8]};
  for(const variable of ['precipitation','snowfall_water_equivalent']){
-  let previous=0;
-  for(let i=0;i<=200;i++){
-   const value=.04+i*.001,alpha=precipitationColor(variable,value)[3];
-   assert.ok(alpha>=previous,'opacity cannot reverse for light precipitation');
-   assert.ok(alpha-previous<=3,`abrupt contour at ${value}: ${previous} to ${alpha}`);
-   previous=alpha;
+  const bounds=classes[variable];
+  for(let i=0;i<bounds.length-1;i++){
+   const lower=bounds[i],upper=bounds[i+1],inside=precipitationColor(variable,lower+(upper-lower)*.01);
+   for(const f of [.25,.5,.75,1])assert.deepEqual(precipitationColor(variable,lower+(upper-lower)*f),inside,`${variable}: one colour from ${lower} to ${upper}`);
+   // The top class is open-ended: everything above its lower bound keeps its colour.
+   if(i<bounds.length-2)assert.notDeepEqual(precipitationColor(variable,upper*1.001),inside,`${variable}: new class above ${upper}`);
+   else assert.deepEqual(precipitationColor(variable,upper*3),inside);
+   assert.equal(inside[3],240,'every class has the same opacity');
   }
-  assert.ok(precipitationColor(variable,.1)[3]<80,'0.1 mm/h must not become an almost opaque slab');
   // Actual renderer, with a small continuous field through the visibility
-  // boundary: the former color map jumped 191/204 alpha units in one pixel.
-  const pixels=renderTile({variable,data:{values:[]},grid:{getInterpolatedValue:(_v,_lat,lon)=>.05+(lon-5.625)*.002}},{z:6,x:33,y:21});
-  for(let x=1;x<256;x++)assert.ok(Math.abs(pixels[x*4+3]-pixels[(x-1)*4+3])<=1);
+  // boundary: transparent on one side, the full lowest class on the other.
+  const pixels=renderTile({variable,data:{values:[]},grid:{getInterpolatedValue:(_v,_lat,lon)=>.05+(lon-8.4)*.002}},{z:6,x:33,y:21});
+  const alphas=new Set();let steps=0;
+  for(let x=0;x<256;x++){alphas.add(pixels[x*4+3]);if(x&&pixels[x*4+3]!==pixels[(x-1)*4+3])steps++;}
+  assert.deepEqual([...alphas].sort((a,b)=>a-b),[0,240],'no half-transparent halo');
+  assert.equal(steps,1,'exactly one hard edge');
  }
 });
 test('each legend tick has exactly the same value and RGBA as an actual map pixel',()=>{

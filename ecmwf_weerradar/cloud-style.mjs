@@ -1,15 +1,21 @@
 // Sub-grid shapes are illustrative. Model fractions control covered area;
 // height controls colour and the opacity of an occupied cloud fragment.
 export const CLOUD_STYLES=Object.freeze({
-  high:{label:'Hoge bewolking',rgb:[215,215,217],opacity:[.10,.25],sample:.12},
-  mid:{label:'Middelbare bewolking',rgb:[200,200,201],opacity:[.50,.75],sample:.65},
-  low:{label:'Lage bewolking',rgb:[184,184,186],opacity:[.60,.95],sample:.85},
+  high:{label:'Hoge bewolking',rgb:[228,230,233],opacity:[.22,.50],sample:.34},
+  mid:{label:'Middelbare bewolking',rgb:[188,190,193],opacity:[.80,.97],sample:.90},
+  low:{label:'Lage bewolking',rgb:[176,178,182],opacity:[.90,1],sample:.96},
 });
 // Display threshold, not an official aviation/warning category. Only an
 // actual model cloud-base field may select this style; never cloud fraction.
 export const VERY_LOW_CLOUD=Object.freeze({maxBase:150,rgb:[222,220,202],opacity:.85});
 export const isVeryLowCloud=metres=>Number.isFinite(metres)&&metres>=0&&metres<VERY_LOW_CLOUD.maxBase;
 const clamp=(v,lo=0,hi=1)=>Math.min(hi,Math.max(lo,v));
+// Half-width of the cover-rank transition at a cloud edge. Small = crisp cells;
+// this width gives soft, feathered edges.
+const CLOUD_EDGE=.17;
+// How far inside a broken cloud the last evaluated point lies (0 edge … 1 core).
+// Zero in a closed deck, so overcast stays an even grey.
+let cloudCore=0;
 // Visible-light approximation for an IFS grid cell. The input paths are
 // column masses per square metre of grid area. Assume 10 µm liquid droplets
 // and 30 µm ice particles (spherical equivalent); 3/(2ρr) gives the mass
@@ -24,7 +30,7 @@ export function cloudReflectance(cover,liquid,ice){
 export function writeOpticalCloud(alpha,rgb,reflectance,pixels,offset){
   const brightness=.58*reflectance;
   for(let i=0;i<3;i++)pixels[offset+i]=rgb[i]+(208-rgb[i])*brightness;
-  const opacity=alpha*(1-.34*(1-reflectance)+.60*(1-alpha)*reflectance);
+  const opacity=alpha*(1-.16*(1-reflectance)+.60*(1-alpha)*reflectance);
   pixels[offset+3]=255*opacity;
 }
 function hash(x,y){let h=Math.imul(x,374761393)+Math.imul(y,668265263);h=Math.imul(h^(h>>>13),1274126177);return (h^(h>>>16))>>>0;}
@@ -48,17 +54,40 @@ function visibility(scale,pixel){
 }
 // A global empirical CDF turns simplex noise into a uniform coverage rank.
 // No per-tile normalization: patterns stay continuous across tile boundaries.
-const cdf=new Float32Array(256);
-for(let i=0;i<4096;i++)cdf[Math.round(clamp((noise(i*.754877666,i*.569840296)+1)/2)*255)]++;
-for(let i=0,sum=0;i<cdf.length;i++){sum+=cdf[i];cdf[i]=sum/4096;}
-const rank=n=>{const x=clamp((n+1)/2)*255,i=Math.min(254,Math.floor(x));return cdf[i]+(cdf[i+1]-cdf[i])*(x-i);};
+// Three octaves give lobed outlines instead of smooth single-wavelength blobs.
+// Each octave has its own empirical CDF, so an octave too fine for the current
+// zoom can be left out without changing the covered area.
+const OCTAVE=[1,2.13,4.41];
+const shape1=n1=>n1;
+const shape2=(n1,n2)=>(n1+.5*n2)/1.5*1.3;
+const shape3=(n1,n2,n3)=>(n1+.5*n2+.25*n3)/1.75*1.6;
+const octave2=(x,y)=>noise(x*2.13+31.7,y*2.13-17.3),octave3=(x,y)=>noise(x*4.41-9.1,y*4.41+53.9);
+function buildCdf(value){
+  const cdf=new Float32Array(256);
+  for(let i=0;i<4096;i++)cdf[Math.round(clamp((value(i*.754877666,i*.569840296)+1)/2)*255)]++;
+  for(let i=0,sum=0;i<cdf.length;i++){sum+=cdf[i];cdf[i]=sum/4096;}
+  return cdf;
+}
+const CDF=[buildCdf((x,y)=>shape1(noise(x,y))),buildCdf((x,y)=>shape2(noise(x,y),octave2(x,y))),buildCdf((x,y)=>shape3(noise(x,y),octave2(x,y),octave3(x,y)))];
+const rankIn=(cdf,n)=>{const x=clamp((n+1)/2)*255,i=Math.min(254,Math.floor(x));return cdf[i]+(cdf[i+1]-cdf[i])*(x-i);};
+const rank=n=>rankIn(CDF[0],n);
+// Coverage rank of the lobed shape. w2 and w3 say how far the second and third
+// octave are resolved on screen (0 … 1); an unresolved octave is not evaluated,
+// so far zoomed out no sub-pixel speckle remains.
+function shapeRank(x,y,w2,w3){
+  const n1=noise(x,y),r1=rankIn(CDF[0],shape1(n1));
+  if(!w2)return r1;
+  const n2=octave2(x,y),r2=rankIn(CDF[1],shape2(n1,n2));
+  if(!w3)return r1+(r2-r1)*w2;
+  return r1+(r2-r1)*w2+(rankIn(CDF[2],shape3(n1,n2,octave3(x,y)))-r2)*w3;
+}
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
 // The broad shapes survive at country scale. Finer modulation comes in when
 // the map can show it, so neither tiled edges nor pixel-size speckles appear.
 const TEXTURE={
   high:{scale:28,along:92,across:28,skewX:.49,skewY:-.28,offsetX:0,offsetY:0},
-  mid:{scale:41,along:58,across:44,skewX:-.14,skewY:.12,offsetX:67,offsetY:-19},
-  low:{scale:34,along:43,across:34,skewX:.24,skewY:-.14,offsetX:-41,offsetY:23},
+  mid:{scale:52,along:118,across:92,skewX:-.14,skewY:.12,offsetX:67,offsetY:-19},
+  low:{scale:44,along:92,across:74,skewX:.24,skewY:-.14,offsetX:-41,offsetY:23},
 };
 /** How much of a layer covers this point, as opacity. Identical formula to
  * the array-returning cloudLayerStyle; a tile renderer calls this millions of
@@ -66,6 +95,7 @@ const TEXTURE={
 export function cloudLayerOpacity(type,cover,lon,lat,detail=true,kmPerPixel=0,resolved){
   const style=CLOUD_STYLES[type],c=clamp(cover/100);
   if(!Number.isFinite(c)||c===0)return 0;
+  cloudCore=0;
   if(!detail)return c*style.sample;
   const texture=TEXTURE[type];
   if(resolved===undefined)resolved=visibility(texture.scale,kmPerPixel);
@@ -75,11 +105,14 @@ export function cloudLayerOpacity(type,cover,lon,lat,detail=true,kmPerPixel=0,re
   const east=lon*70,north=lat*111;
   const x=(east+texture.skewX*north)/texture.along+texture.offsetX;
   const y=(north+texture.skewY*east)/texture.across+texture.offsetY;
-  const broadRank=rank(noise(x,y));
+  // Shortest wavelength of an octave in km; it needs a few screen pixels.
+  const wave=Math.min(texture.along,texture.across);
+  const broadRank=shapeRank(x,y,visibility(wave/OCTAVE[1],kmPerPixel),visibility(wave/OCTAVE[2],kmPerPixel));
   // Symmetric feathering preserves the requested area. Its width shrinks at
   // the endpoints so very small fractions stay confined and a full deck closes.
-  const feather=Math.min(.09,c,1-c);
+  const feather=Math.min(CLOUD_EDGE,c,1-c);
   const mask=c===1?1:smooth((c-broadRank+feather)/(2*feather));
+  cloudCore=clamp((c-broadRank)/.28)*(1-c*c)*resolved;
   // At coarse zoom / with texture disabled, fractional area is averaged;
   // the intrinsic cloud opacity remains the same for every cover value.
   const area=c*(1-resolved)+mask*resolved;
@@ -123,7 +156,9 @@ export function blendCloudLayers(low,mid,high,lon,lat,detail,kmPerPixel,visible,
     const alpha=veryLow?clamp(cover/100)*VERY_LOW_CLOUD.opacity
       :cloudLayerOpacity(type,cover,lon,lat,detail,kmPerPixel,resolved?resolved[i]:undefined);
     if(!alpha)continue;
-    r=colour[0]*alpha+r*(1-alpha);g=colour[1]*alpha+g*(1-alpha);b=colour[2]*alpha+b*(1-alpha);a=alpha+a*(1-alpha);
+    // Cores of broken cloud are brighter than their edges, like sunlit cumulus tops.
+    const lift=veryLow?0:.5*cloudCore;
+    r=(colour[0]+(250-colour[0])*lift)*alpha+r*(1-alpha);g=(colour[1]+(251-colour[1])*lift)*alpha+g*(1-alpha);b=(colour[2]+(252-colour[2])*lift)*alpha+b*(1-alpha);a=alpha+a*(1-alpha);
   }
   if(!a)return 0;
   rgb[0]=r/a;rgb[1]=g/a;rgb[2]=b/a;
@@ -156,7 +191,8 @@ export function writeAveragedCloud(low,mid,high,visible,cloudBase,pixels,offset)
   const styles=CLOUD_STYLES;
   const h=(visible&4)&&high>0?Math.min(1,high/100)*styles.high.sample:0;
   const m=(visible&2)&&mid>0?Math.min(1,mid/100)*styles.mid.sample:0;
-  const l=(visible&1)&&low>0?Math.min(1,low/100)*styles.low.sample:0;
+  // Very low cloud has its own opacity, exactly as in blendCloudLayers.
+  const l=(visible&1)&&low>0?Math.min(1,low/100)*(isVeryLowCloud(cloudBase)?VERY_LOW_CLOUD.opacity:styles.low.sample):0;
   const above=1-m,below=1-l;
   const a=l+(m+h*above)*below;
   if(!a)return;

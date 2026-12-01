@@ -32,37 +32,33 @@ test('fast averaged cloud compositing retains the exact original RGBA bytes',()=
   }
 });
 
-test('cloud decks brighten both land and sea while retaining distinct layer tints',()=>{
-  for(const background of [[86,119,73],[69,113,139]]){
+const LAND=[79,122,61],SEA=[47,99,148]; // flat base map: #4f7a3d and #2f6394
+test('cloud decks stand out on the flat green land and blue sea; lower decks are greyer',()=>{
+  for(const background of [LAND,SEA]){
     const [high,mid,low]=types.map(type=>composite(fullLayer(type),background));
-    assert.ok(luminance(mid)>luminance(background)+50,'middle deck must be clearly visible');
-    assert.ok(luminance(low)>luminance(background)+60,'low deck must brighten the map');
+    assert.ok(luminance(mid)>luminance(background)+60,'middle deck must be clearly visible');
+    assert.ok(luminance(low)>luminance(background)+60,'low deck must be clearly visible');
+    assert.ok(luminance(high)>luminance(background)+25,'a full high veil visibly lightens the map');
     assert.ok(luminance(high)<luminance(mid),'high veil remains more transparent');
   }
   assert.ok(luminance(fullLayer('high'))>luminance(fullLayer('mid')));
-  assert.ok(luminance(fullLayer('mid'))>luminance(fullLayer('low'))+15);
+  assert.ok(luminance(fullLayer('mid'))>luminance(fullLayer('low')));
 });
-
-test('map detail stays legible through a full high veil, decreases under middle cloud and is largely covered by low cloud',()=>{
-  // Representative adjacent land and sea colours; compare the remaining
-  // map contrast rather than demanding exact rendered screenshot pixels.
-  const surfaces={land:[[86,119,73],[149,165,112]],sea:[[69,113,139],[137,171,187]]};
-  for(const [surface,[a,b]] of Object.entries(surfaces)){
-    const original=distance(a,b);
-    const [high,mid,low]=types.map(type=>distance(composite(fullLayer(type),a),composite(fullLayer(type),b))/original);
-    assert.ok(high>=.85,`${surface}: a full high veil should preserve at least 85% of map contrast`);
-    assert.ok(mid>=.25&&mid<=.50,`${surface}: middle cloud should leave an intermediate amount of map contrast`);
-    assert.ok(low<=.20,`${surface}: a full low deck should cover most map contrast`);
-    assert.ok(high>mid&&mid>low);
-  }
+test('land and sea stay distinguishable through a full high veil; middle and low decks cover the map',()=>{
+  // Remaining contrast between the flat land and sea colours under a full deck.
+  const original=distance(LAND,SEA);
+  const [high,mid,low]=types.map(type=>distance(composite(fullLayer(type),LAND),composite(fullLayer(type),SEA))/original);
+  assert.ok(high>=.60,'a full high veil should preserve most of the land/sea contrast');
+  assert.ok(mid<=.15,'a full middle deck should cover the map');
+  assert.ok(low<=.06,'a full low deck should cover the map almost completely');
+  assert.ok(high>mid&&mid>low);
 });
-
 test('simultaneous cloud layers remain independently switchable with a neutral grey low deck',()=>{
   const args=[100,100,100,5,52,false,1];
   const all=cloudStyle(...args,7);
-  assert.ok(luminance(all)>180&&luminance(all)<200,'overlap retains the grey low-deck tone');
-  assert.ok(Math.max(...all.slice(0,3))-Math.min(...all.slice(0,3))<=3);
-  assert.ok(all[3]>=.85,'overlapping layers remain substantially opaque');
+  assert.ok(luminance(all)>170&&luminance(all)<190,'overlap retains the grey low-deck tone');
+  assert.ok(Math.max(...all.slice(0,3))-Math.min(...all.slice(0,3))<=6,'only a slight cool tint');
+  assert.ok(all[3]>=.97,'overlapping decks are practically opaque');
   for(const [type,bit] of [['high',4],['mid',2],['low',1]]){
     assert.deepEqual(cloudStyle(...args,bit),fullLayer(type),`${type} can be inspected alone`);
     const without=cloudStyle(...args,7^bit);
@@ -71,7 +67,6 @@ test('simultaneous cloud layers remain independently switchable with a neutral g
   }
   assert.deepEqual(cloudStyle(...args,0),[0,0,0,0]);
 });
-
 test('very low cloud remains a uniform pale warm-grey layer even below higher clouds',()=>{
   const onlyLow=cloudStyle(100,0,0,5,52,false,1,7,100);
   assert.deepEqual(onlyLow,[...VERY_LOW_CLOUD.rgb,VERY_LOW_CLOUD.opacity]);
@@ -94,9 +89,9 @@ test('tile compositing uses all original percentages unchanged and honours indep
   for(let p=0;p<all.length;p+=4){
     if(!all[p+3])continue;
     checked++;
-    assert.ok(luminance(all.subarray(p,p+3))>180&&luminance(all.subarray(p,p+3))<200,'the overlap should stay neutral grey');
-    assert.ok(high[p+3]<=35,'a 90% high veil should remain very transparent');
-    assert.ok(low[p+3]>=204,'the low layer should obscure most of the map');
+    assert.ok(luminance(all.subarray(p,p+3))>170&&luminance(all.subarray(p,p+3))<190,'the overlap should stay neutral grey');
+    assert.ok(high[p+3]>=60&&high[p+3]<=90,'a 90% high veil is visible but stays translucent');
+    assert.ok(low[p+3]>=240,'the low layer should cover the map');
     assert.ok(all[p+3]>low[p+3],'the higher source layers still contribute to the composite');
   }
   assert.ok(checked>10000,'test a substantial valid part of the rendered tile');

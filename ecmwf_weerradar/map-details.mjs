@@ -2,6 +2,9 @@
 const pause=()=>new Promise(resolve=>requestAnimationFrame(resolve));
 export class MapDetails{
   constructor(map,L){this.map=map;this.L=L;this.cache=new Map();this.layers=new Map();this.requests=new Map();this.revision=0;this.borders=true;this.manifest=null;}
+  // Provincie- en regiogrenzen pas vanaf landenschaal: verder uitgezoomd vormen ze een ruis van lijntjes.
+  regionsVisible(){return this.borders&&this.map.getZoom()>=5.5;}
+  shows(kind){return kind==='land'||(kind==='regions'?this.regionsVisible():this.borders);}
   async update(){
     const revision=++this.revision;
     this.manifest??=fetch('./assets/map-details/index.json').then(r=>{if(!r.ok)throw new Error('Kaartindex niet bereikbaar');return r.json();}).catch(error=>{this.manifest=null;throw error;});
@@ -26,9 +29,9 @@ export class MapDetails{
       if(revision!==this.revision)return;
       const groups={};
       const styles={
-        land:{stroke:false,fillColor:'#546739',fillOpacity:.49},
-        countries:{color:'#22292d',weight:1.1,opacity:.90,fill:false},
-        regions:{color:'#3e4b52',weight:.60,opacity:.40,fill:false},
+        land:{stroke:false,fillColor:'#4f7a3d',fillOpacity:1},
+        countries:{color:'#10181c',weight:1.2,opacity:.95,fill:false},
+        regions:{color:'#2c3a40',weight:.6,opacity:.45,fill:false},
       };
       for(const kind of ['land','regions','countries']){
         const layer=this.L.geoJSON([],{pane:kind==='land'?'land':'borders',interactive:false,style:styles[kind]});groups[kind]=layer;
@@ -41,13 +44,14 @@ export class MapDetails{
       }
       if(revision!==this.revision)return;
       this.layers.set(key,groups);
-      for(const [kind,layer] of Object.entries(groups))if(kind==='land'||this.borders)layer.addTo(this.map);
+      for(const [kind,layer] of Object.entries(groups))if(this.shows(kind))layer.addTo(this.map);
     }));
     if(revision!==this.revision)return;
+    this.setBorders(this.borders);
     for(const [key,groups] of this.layers)if(!wanted.has(key)){for(const layer of Object.values(groups))layer.remove();this.layers.delete(key);}
     // A small bounded LRU of source tiles, not indefinitely growing Leaflet layers.
     for(const key of wanted)if(this.cache.has(key)){const value=this.cache.get(key);this.cache.delete(key);this.cache.set(key,value);}
     while(this.cache.size>24)this.cache.delete(this.cache.keys().next().value);
   }
-  setBorders(show){this.borders=show;for(const groups of this.layers.values())for(const kind of ['regions','countries']){if(show)groups[kind].addTo(this.map);else groups[kind].remove();}}
+  setBorders(show){this.borders=show;for(const groups of this.layers.values())for(const kind of ['regions','countries']){if(this.shows(kind))groups[kind].addTo(this.map);else groups[kind].remove();}}
 }
