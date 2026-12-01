@@ -50,7 +50,7 @@
     <div class="analysis-grid"><section class="ranking-section"><div class="ranking-header"><div><h3 class="ranking-title" id="ranking-title">Toplijst</h3><p class="ranking-subtitle" id="ranking-subtitle"></p></div><button class="ranking-toggle" id="toggle-top" onclick="toggleTop()">Toon top 25</button></div><div id="ranking-wrap"><table class="ranking-table"><caption class="sr-only">Toplijst voor de geselecteerde feestdag en het geselecteerde weerelement</caption><tbody id="ranking-body"></tbody></table></div></section>
     <section class="chart-section"><div class="chart-header"><h3 class="chart-title" id="chart-title">Trend over de jaren</h3></div><div id="chart-param-btns" hidden></div><p id="chart-empty" class="empty-state" hidden>Geen metingen voor deze selectie.</p><div class="chart-wrap"><canvas id="trend-chart" role="img" aria-label="Trendgrafiek; alle waarden staan bij Alle jaren"></canvas></div><p class="chart-note"><span class="legend-bar"></span> Jaarwaarde <span class="legend-line"></span> Gemiddelde in een venster van 9 kalenderjaren</p></section></div>
   </section>
-  <section id="view-years" class="view-panel" hidden><div class="section-head"><h2 id="years-title">Alle jaren</h2><span>Nieuwste metingen bovenaan</span></div><p class="table-note" id="years-note"></p><div class="table-scroll"><table class="ranking-table data-table" id="all-years-table"><thead><tr><th scope="col">Jaar</th><th scope="col">Datum</th><th scope="col">Max <small>°C</small></th><th scope="col">Min <small>°C</small></th><th scope="col">Gem. <small>°C</small></th><th scope="col">Regen <small>mm</small></th><th scope="col">Zon <small>uur</small></th><th scope="col">Windstoot <small>km/u</small></th></tr></thead><tbody id="all-years-body"></tbody></table></div></section>
+  <section id="view-years" class="view-panel" hidden><div class="section-head"><h2 id="years-title">Alle jaren</h2><button type="button" class="param-tab" id="sinterklaas-csv" hidden>Download CSV</button><span>Nieuwste metingen bovenaan</span></div><p class="table-note" id="years-note"></p><div class="table-scroll"><table class="ranking-table data-table" id="all-years-table"><thead><tr><th scope="col">Jaar</th><th scope="col">Datum</th><th scope="col">Max <small>°C</small></th><th scope="col">Min <small>°C</small></th><th scope="col">Gem. <small>°C</small></th><th scope="col">Regen <small>mm</small></th><th scope="col">Zon <small>uur</small></th><th scope="col">Windstoot <small>km/u</small></th></tr></thead><tbody id="all-years-body"></tbody></table></div></section>
   <section id="view-year" class="view-panel" hidden><div id="jaar-panel"><div class="section-head"><h2 id="jaar-panel-titel">Jaaroverzicht</h2></div><p class="table-note">Alle bijzondere dagen in het gekozen jaar. Voor toekomstige dagen zijn nog geen waarnemingen beschikbaar.</p><div class="table-scroll"><table class="ranking-table data-table"><thead><tr><th scope="col">Feestdag</th><th scope="col">Datum</th><th scope="col">Max <small>°C</small></th><th scope="col">Min <small>°C</small></th><th scope="col">Gem. <small>°C</small></th><th scope="col">Regen <small>mm</small></th><th scope="col">Zon <small>uur</small></th><th scope="col">Windstoot <small>km/u</small></th></tr></thead><tbody id="jaar-panel-body"></tbody></table></div></div></section>
   <section id="view-midnight" class="view-panel" hidden><div class="section-head"><h2>Nieuwjaar om precies 00:00 uur</h2><span>KNMI-uurgegevens</span></div><p class="table-note">Temperatuur om 00:00 uur lokale tijd op 1 januari: het moment dat oudjaar overgaat in nieuwjaar. Deze meting verschilt van de minimum- en maximumtemperatuur van de hele dag. Station en periode volgen je selectie hierboven.</p><p class="table-note" id="jw-data-status"></p><div class="stat-grid" id="jw-stat-grid"></div><section class="chart-section"><div class="chart-header"><h3 class="chart-title" id="jw-chart-title">Temperatuur om 00:00</h3></div><div class="chart-wrap"><canvas id="jw-chart" role="img" aria-label="Temperatuur tijdens de jaarwisseling"></canvas></div></section><div class="ranking-header"><div><h3 class="ranking-title" id="jw-rank-title">Zachtste jaarwisselingen</h3><p class="ranking-subtitle"></p></div><button class="ranking-toggle" id="jw-toggle" onclick="jwToggle()">Toon koudste</button></div><div id="jw-rank-wrap"><table class="ranking-table"><tbody id="jw-rank-body"></tbody></table></div></section>
 </main>
@@ -129,6 +129,11 @@ function msToBft(ms) {
   let b=0; for(let i=0;i<g.length;i++){if(ms>=g[i])b=i+1;else break;} return b;
 }
 
+const SINTERKLAAS_PARAMS = [
+  { id:'T18', label:'18:00 uur', eenheid:'°C', factor:0.1, kleur:'#b87a38', desc:'Temperatuur op 5 december om 18.00 uur' },
+  { id:'T21', label:'21:00 uur', eenheid:'°C', factor:0.1, kleur:'#7869ac', desc:'Temperatuur op 5 december om 21.00 uur' },
+  { id:'TN6', label:'Min 6 dec.', eenheid:'°C', factor:0.1, kleur:'#5599ee', desc:'Laagste minimumtemperatuur op 6 december', omgekeerd:true },
+];
 const PARAMS = [
   { id:'TX',  label:'🌡 Hoogste max',   eenheid:'°C', factor:0.1, kleur:'#e05555', desc:'Hoogste maximum temperatuur' },
   { id:'TX_LOW', label:'🧊 Laagste max', eenheid:'°C', factor:0.1, kleur:'#77bbdd', desc:'Laagste maximum temperatuur', veld:'TX', omgekeerd:true },
@@ -140,6 +145,7 @@ const PARAMS = [
   { id:'FX',  label:'💨 Windstoot',  eenheid:'km/u',factor:0.1, kleur:'#aa8899', desc:'Zwaarste windstoot', kmh:true },
 ];
 
+PARAMS.splice(3, 0, ...SINTERKLAAS_PARAMS);
 const FEESTDAG_META = {
   'Nieuwjaarsdag':   { emoji:'🎆', kleur:'#7ec8e8' },
   'Goede Vrijdag':   { emoji:'✝️', kleur:'#9d7fbf' },
@@ -203,8 +209,7 @@ function init() {
 
   bouwStationSelect();
   bouwFeestdagTiles();
-  bouwParamTabs();
-  bouwChartParamBtns();
+  document.getElementById('sinterklaas-csv').addEventListener('click', downloadSinterklaasCsv);
 
   // Selecteer standaard: De Bilt (260) of eerste station
   const voorkeur = ['260','235','280','310','380'];
@@ -217,6 +222,8 @@ function init() {
   // Eerste feestdag
   huidigFeestdag = Object.keys(FEESTDAG_META).filter(naam => kalenderDatum(naam,huidigJaar) >= vandaag()).sort((a,b)=>kalenderDatum(a,huidigJaar).localeCompare(kalenderDatum(b,huidigJaar)))[0] || 'Nieuwjaarsdag';
   activeerTile(huidigFeestdag);
+  bouwParamTabs();
+  bouwChartParamBtns();
 
   // Tel totaal
   let totaal = 0;
@@ -338,7 +345,14 @@ function bouwFeestdagTiles() {
     div.dataset.fd = naam;
     div.innerHTML = `<span class="tile-emoji">${meta.emoji}</span><span class="tile-naam">${naam}</span><span class="tile-date">${korteDatum(kalenderDatum(naam,new Date().getFullYear()))}</span>`;
     div.addEventListener('click', () => {
+      const wasSinterklaas = huidigFeestdag === 'Sinterklaas';
       huidigFeestdag = naam;
+      if(wasSinterklaas !== (naam === 'Sinterklaas')) {
+        if(wasSinterklaas && SINTERKLAAS_PARAMS.some(p=>p.id===huidigParam)) huidigParam = 'TX';
+        if(wasSinterklaas && SINTERKLAAS_PARAMS.some(p=>p.id===chartParam)) chartParam = 'TX';
+        bouwParamTabs();
+        bouwChartParamBtns();
+      }
       activeerTile(naam);
       ververs();
     });
@@ -358,11 +372,15 @@ function activeerTile(naam) {
   if(t) {t.classList.add('actief');t.setAttribute('aria-pressed','true');}
 }
 
+function zichtbareParameters() {
+  return huidigFeestdag === 'Sinterklaas' ? PARAMS : PARAMS.filter(p=>!SINTERKLAAS_PARAMS.includes(p));
+}
+
 // ── Param tabs ────────────────────────────────────────
 function bouwParamTabs() {
   const cont = document.getElementById('param-tabs');
   cont.innerHTML = '';
-  PARAMS.forEach(p => {
+  zichtbareParameters().forEach(p => {
     const btn = document.createElement('button');
     btn.className = 'param-tab' + (p.id===huidigParam?' actief':'');
     btn.dataset.param = p.id;
@@ -378,7 +396,7 @@ function bouwParamTabs() {
       tekenChart();
       // Sync chart-knoppen
       document.querySelectorAll('.chart-btn').forEach(b=>b.classList.remove('actief'));
-      const cb = [...document.querySelectorAll('.chart-btn')].find(b=>b.textContent.includes(p.label.split(' ')[1]||p.id));
+      const cb = document.querySelector(`.chart-btn[data-param=${p.id}]`);
       if(cb) cb.classList.add('actief');
     });
     cont.appendChild(btn);
@@ -388,10 +406,11 @@ function bouwParamTabs() {
 function bouwChartParamBtns() {
   const cont = document.getElementById('chart-param-btns');
   cont.innerHTML = '';
-  PARAMS.forEach(p => {
+  zichtbareParameters().forEach(p => {
     const btn = document.createElement('button');
     btn.className = 'chart-btn' + (p.id===chartParam?' actief':'');
-    btn.textContent = p.label.split(' ')[1] || p.id;
+    btn.dataset.param = p.id;
+    btn.textContent = SINTERKLAAS_PARAMS.includes(p) ? p.label : p.label.split(' ')[1] || p.id;
     btn.addEventListener('click', () => {
       chartParam = p.id;
       document.querySelectorAll('.chart-btn').forEach(b=>b.classList.remove('actief'));
@@ -571,16 +590,29 @@ function toggleTop() {
 function verversAlleJaren() {
   const rijen = gefilterdData();
   const tbody = document.getElementById('all-years-body');
+  const kop = tbody.parentElement.tHead.rows[0];
+  const sinterklaas = huidigFeestdag === 'Sinterklaas';
+  kop.querySelectorAll('[data-sinterklaas]').forEach(th=>th.remove());
+  if(sinterklaas) {
+    const min = kop.cells[3];
+    min.insertAdjacentHTML('afterend', SINTERKLAAS_PARAMS.map(p=>
+      `<th scope="col" data-sinterklaas>${p.label} <small>°C</small></th>`).join(''));
+  }
+  const csv = document.getElementById('sinterklaas-csv');
+  csv.hidden = !sinterklaas;
+  csv.disabled = !rijen.length;
   tbody.innerHTML = '';
   document.getElementById('years-title').textContent = `${huidigFeestdag} · alle jaren`;
   document.getElementById('years-note').textContent = huidigStation==='__alle__' ? `Per jaar het station met de ${PARAMS.find(p=>p.id===huidigParam).desc.toLowerCase()}. De overige waarden horen bij diezelfde stationmeting.` : 'Alle beschikbare dagmetingen voor het gekozen station en de gekozen periode.';
-  if(!rijen.length)tbody.innerHTML='<tr><td colspan="8" class="empty-state">Geen metingen voor deze selectie.</td></tr>';
+  if(sinterklaas) document.getElementById('years-note').textContent += ' De avondmetingen zijn van 5 december, in Nederlandse tijd. Min 6 dec. is het KNMI-dagminimum.';
+  if(!rijen.length)tbody.innerHTML=`<tr><td colspan="${kop.cells.length}" class="empty-state">Geen metingen voor deze selectie.</td></tr>`;
   [...rijen].sort((a,b)=>b.jaar-a.jaar).forEach(r => {
     const tr = document.createElement('tr');
     tr.innerHTML = `
 <td><strong>${r.jaar}</strong></td><td>${korteDatum(r.datum)}${r._station?`<small class="station-note">${r._station}</small>`:''}</td>
       <td style="text-align:right;padding:6px 12px;color:#e05555;font-variant-numeric:tabular-nums">${fmtTemp(r.TX)}</td>
       <td style="text-align:right;padding:6px 12px;color:#5599ee;font-variant-numeric:tabular-nums">${fmtTemp(r.TN)}</td>
+      ${sinterklaas ? SINTERKLAAS_PARAMS.map(p=>`<td style="text-align:right;padding:6px 12px;font-variant-numeric:tabular-nums">${fmtTemp(r[p.id])}</td>`).join('') : ''}
       <td style="text-align:right;padding:6px 12px;color:#d4a843;font-variant-numeric:tabular-nums">${fmtTemp(r.TG)}</td>
       <td style="text-align:right;padding:6px 12px;color:#4488cc;font-variant-numeric:tabular-nums">${fmtRH(r.RH)}</td>
       <td style="text-align:right;padding:6px 12px;color:#f0c060;font-variant-numeric:tabular-nums">${fmtSQ(r.SQ)}</td>
@@ -588,6 +620,24 @@ function verversAlleJaren() {
     `;
     tbody.appendChild(tr);
   });
+}
+
+function downloadSinterklaasCsv() {
+  const temp = waarde=>waarde == null ? '' : fmtTemp(waarde);
+  const rijen = [['Jaar', 'Datum', 'Station', 'Max °C', 'Min °C', '18:00 uur °C', '21:00 uur °C', 'Min 6 dec. °C', 'Gem. °C', 'Regen mm', 'Zon uur', 'Windstoot km/u']];
+  for(const r of [...gefilterdData()].sort((a,b)=>b.jaar-a.jaar)) {
+    rijen.push([r.jaar, r.datum, r._station || DATA.stations[huidigStation]?.naam,
+      ...[r.TX, r.TN, r.T18, r.T21, r.TN6, r.TG].map(temp),
+      r.RH == null ? '' : fmtRH(r.RH), r.SQ == null ? '' : fmtSQ(r.SQ),
+      r.FX == null ? '' : fmtWindstoot(r.FX)]);
+  }
+  const csv = rijen.map(r=>r.map(v=>`"${String(v ?? '').replaceAll('"','""')}"`).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], {type:'text/csv;charset=utf-8'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'sinterklaas-alle-jaren.csv';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url), 1000);
 }
 
 // ── Trend chart ───────────────────────────────────────

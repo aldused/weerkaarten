@@ -17,6 +17,8 @@ import calendar
 from datetime import date, datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 
+from sinterklaas_uurdata import vul_uurdata
+
 # ── Stations ──────────────────────────────────────────────────────────────────
 # hoofd=True → de 5 L5-klimaatstations (altijd meegenomen)
 STATIONS = {
@@ -325,6 +327,10 @@ def verwerk_stations(station_nrs):
                         "FG":  d.get("FG"),
                         "FX":  d["FX"],
                     })
+                    if feestdag == "Sinterklaas":
+                        tn = dag_data.get(f"{jaar}1206", {}).get("TN")
+                        if tn is not None:
+                            rijen[-1]["TN6"] = tn
             if rijen:
                 feestdag_rijen[feestdag] = rijen
 
@@ -367,7 +373,9 @@ def main():
         else:
             for feestdag, oude_rijen in stationsdata.items():
                 nieuw = {r["datum"]: r for r in oude_rijen}
-                nieuw.update({r["datum"]: r for r in data["data"][key].get(feestdag, [])})
+                for rij in data["data"][key].get(feestdag, []):
+                    datum = rij["datum"]
+                    nieuw[datum] = {**nieuw.get(datum, {}), **rij}
                 data["data"][key][feestdag] = sorted(nieuw.values(), key=lambda r: r["datum"])
         if key not in data["bron_per_station"] and key in previous.get("bron_per_station", {}):
             data["bron_per_station"][key] = previous["bron_per_station"][key]
@@ -376,6 +384,10 @@ def main():
         print("Bestaand archief behouden voor: " + ", ".join(retained))
     if not data["data"]:
         raise RuntimeError("Geen stations beschikbaar; bestaande uitvoer blijft behouden")
+
+    if "--local-cache" not in sys.argv:
+        uurstations = [nr for nr in nrs if not STATIONS[nr].get("csv")]
+        vul_uurdata(data["data"], uurstations, historisch="--sinterklaas-historisch" in sys.argv)
 
     uitvoer_pad_js = uitvoer_pad.replace(".json", ".js")
     json_str = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
