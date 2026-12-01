@@ -284,9 +284,9 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
   if (p50)  s += `<path d="${pathOf(p50)}" fill="none" stroke="${C_MAGENTA}" stroke-width="2" stroke-dasharray="12 7" ${expertStroke}/>`;
   if (ctrl) s += `<path d="${pathOf(ctrl)}" fill="none" stroke="${operationalControl ? C_RED : C_BLUE}" stroke-width="${operationalControl ? 2.3 : 2.1}" ${expertStroke}/>`;
   if (bars) {
-    for (const {time, chance, hits, count} of bars) {
+    for (const {time, chance, hits, count, duration=24*HOUR_MS} of bars) {
       if (chance === null) continue;
-      const x=xToPx(time), width=(xToPx(time+24*HOUR_MS)-x)*0.6;
+      const x=xToPx(time), width=(xToPx(time+duration)-x)*0.6;
       s += `<rect x="${x-width/2}" y="${yToPx(chance)}" width="${width}" height="${Math.max(1,yToPx(0)-yToPx(chance))}" fill="#516baf"><title>${Math.round(chance)}% (${hits}/${count} leden)</title></rect>`;
     }
   }
@@ -1292,6 +1292,14 @@ const extraFields={
   dewPoint:['dew_point_2m',5],
   humidity:['relative_humidity_2m',20,0,100]
 };
+const chanceOptions=[
+  ['dryChance','Droogkans (6 uur)','Droogkans per 6 uur (%)',null],
+  ...[60,75,90].map(speed=>[
+    'gustChance'+speed,'Windstoten ≥ '+speed+' km/u (6 uur)',
+    'Kans op windstoten ≥ '+speed+' km/u (%)',speed
+  ])
+];
+const chanceThresholds=new Map(chanceOptions.map(([id,,,threshold])=>[id,threshold]));
 const panelOptions = {
   overview: [
     ['temperature','Temperatuur','Temperatuur (°C)'],
@@ -1310,6 +1318,7 @@ const panelOptions = {
     ['t500','Temperatuur 500 hPa','Temperatuur 500 hPa (°C)']
   ],
   winter:winterConfigs.map(({title},i)=>[winterIds[i],title,title+' (%)']),
+  chances:chanceOptions,
   extra:[
     ['fog','Mistkans · DWD','Mistkans (%)'],
     ['visibility','Zicht · DWD','Verwacht zicht (km)'],
@@ -1318,7 +1327,7 @@ const panelOptions = {
     ['humidity','Relatieve luchtvochtigheid','Relatieve luchtvochtigheid (%)']
   ]
 };
-const layouts=Object.fromEntries(Object.entries(panelOptions).filter(([mode])=>mode!=='extra').map(([mode,options])=>[mode,options.map(option=>option[0])]));
+const layouts=Object.fromEntries(Object.entries(panelOptions).filter(([mode])=>mode!=='extra' && mode!=='chances').map(([mode,options])=>[mode,options.map(option=>option[0])]));
 const catalog = new Map(Object.entries(panelOptions).flatMap(([mode,options])=>
   options.map(([id,label,title])=>[id,{mode,label,title}])));
 const engines={overview:ens6,extended:ens6plus};
@@ -1470,6 +1479,27 @@ async function refreshFog(signal) {
   } catch { /* The DWD panels handle missing or stale data. */ }
 }
 
+function chanceWindows(times,members,threshold) {
+  const duration=6*hour;
+  const index=new Map(times.map((time,i)=>[time,i]));
+  const windows=[];
+  for (let start=Math.ceil(times[0]/duration)*duration; start+duration<=times.at(-1); start+=duration) {
+    const first=index.get(start), last=index.get(start+duration);
+    if (first===undefined || last===undefined) continue;
+    let hits=0, count=0;
+    for (const member of members) {
+      const values=member.slice(first+1,last+1);
+      if (!values.every(Number.isFinite)) continue;
+      count++;
+      if (threshold===null
+        ? values.reduce((total,value)=>total+value,0)<0.1-1e-9
+        : values.some(value=>value>=threshold)) hits++;
+    }
+    windows.push({time:start+duration/2,duration,hits,count,chance:count ? 100*hits/count : null});
+  }
+  return windows;
+}
+
 function sourcePanel(id,title) {
   const {run,length}=current;
   const start=run.times_ms[0], end=run.times_ms[length-1];
@@ -1484,6 +1514,16 @@ function sourcePanel(id,title) {
     return {...panel,times:[],bars:points.map(point=>({...point,time:point.time+day/2})),
       yMin:0,yMax:100,yStep:20,legend:[],footLeft:config.detail+' · 00–24 UTC · beschikbare modelstappen',
       footRight:'Bron: ECMWF IFS-ENS'};
+  }
+  if (chanceThresholds.has(id)) {
+    const threshold=chanceThresholds.get(id);
+    const members=memberMatrix(run,threshold===null ? 'precipitation' : 'wind_gusts_10m');
+    if (!members) return null;
+    const bars=chanceWindows(run.times_ms.slice(0,length),members,threshold);
+    if (!bars.some(point=>point.count)) return null;
+    const detail=threshold===null ? 'Minder dan 0,1 mm neerslag per venster' : 'Ten minste één windstoot ≥ '+threshold+' km/u per venster';
+    return {...panel,times:[],bars,yMin:0,yMax:100,yStep:20,legend:[],
+      footLeft:detail+' · vensters van 6 uur (UTC)',footRight:'Bron: ECMWF IFS-ENS'};
   }
   if (id==='fog' || id==='visibility') {
     try {
@@ -1510,7 +1550,7 @@ function sourcePanel(id,title) {
 
 function rendererFor(id) {
   const {mode,title}=catalog.get(id);
-  if (mode==='winter' || mode==='extra') {
+  if (mode==='winter' || mode==='extra' || mode==='chances') {
     const panel=sourcePanel(id,title);
     const unavailableLabel=id==='fog'||id==='visibility'
       ? 'Geen actuele DWD-gegevens binnen deze periode'
@@ -1572,7 +1612,7 @@ function mountPanelControls() {
     const select=document.createElement('select');
     for (const [mode,options] of Object.entries(panelOptions)) {
       const group=document.createElement('optgroup');
-      group.label={overview:'ECMWF overzicht',extended:'ECMWF uitgebreid',winter:'Winterkansen',extra:'Mist, luchtdruk en vocht'}[mode];
+      group.label={overview:'ECMWF overzicht',extended:'ECMWF uitgebreid',winter:'Winterkansen',chances:'Droogkans en windstoten',extra:'Mist, luchtdruk en vocht'}[mode];
       group.append(...options.map(([id,name])=>new Option(name,id)));
       select.append(group);
     }
