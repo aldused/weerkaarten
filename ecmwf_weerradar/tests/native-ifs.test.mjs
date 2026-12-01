@@ -27,3 +27,19 @@ test('viewport crops preserve exact native cells and all cloud layers', {skip:!s
   for(const key of ['values','cloudLow','cloudMid','cloudHigh'])assert.equal(cut[key][j],full[key][i]);
  }
 });
+test('a run with tprate serves the instantaneous intensity; an older run keeps the period mean',()=>{
+ const file='https://data.weerlab.nl/ifs-interactive/0p1/2026102800-direct-1/078.bin';
+ const names=()=>['precipitation','snowfall_water_equivalent','temperature_2m','precipitation_total'].map(v=>directIFSRequest(file,v).url.match(/078_(.+)\.bin\.gz$/)[1]);
+ // An earlier test shortens the shared lead list; build a complete one here.
+ const all=Array.from({length:48},(_,i)=>(i+1)*3).concat(Array.from({length:36},(_,i)=>150+i*6));
+ const whole=()=>({...meta('0p1'),leads:all,valid_times:all.map(h=>new Date(run+h*3600000).toISOString())});
+ const old=whole();assert.equal(directIFSFrames(old,'ecmwf_ifs01',run)[0].modelMeta.instantRain,false);
+ assert.deepEqual(names(),['precipitation','snowfall_water_equivalent','temperature_2m','precipitation_total']);
+ const fresh=whole();fresh.variables=[...fresh.variables,'precipitation_rate','snowfall_rate'];
+ assert.equal(directIFSFrames(fresh,'ecmwf_ifs01',run)[0].modelMeta.instantRain,true);
+ assert.deepEqual(names(),['precipitation_rate','snowfall_rate','temperature_2m','precipitation_total']);
+ assert.equal(directIFSRequest(file,'precipitation').expected.variable,'precipitation_rate');
+ // The other resolution of the same run is judged on its own manifest.
+ assert.match(directIFSRequest(file.replace('0p1','0p25'),'precipitation').url,/078_precipitation\.bin\.gz$/);
+ directIFSFrames(old,'ecmwf_ifs01',run);assert.deepEqual(names(),['precipitation','snowfall_water_equivalent','temperature_2m','precipitation_total']);
+});

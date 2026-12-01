@@ -5,13 +5,20 @@ export const DEFAULT_IFS_MODEL='ecmwf_ifs01';
 export const FALLBACK_IFS_MODEL='ecmwf_ifs';
 export const isDirectIFS=id=>id==='ecmwf_ifs'||id==='ecmwf_ifs01';
 export const ifsResolution=id=>id==='ecmwf_ifs01'?'0p1':'0p25';
+// Runs that also publish the instantaneous rain and snow intensity (ECMWF
+// tprate). The map then draws showers at the model time itself instead of a
+// 3- or 6-hour mean; older runs keep the period mean.
+const INSTANT={precipitation:'precipitation_rate',snowfall_water_equivalent:'snowfall_rate'};
+const instantRuns=new Set();
+export const hasInstantRain=meta=>Object.values(INSTANT).every(v=>meta?.variables?.includes(v));
 export const nativeIFSLatest=id=>`${ROOT}/${ifsResolution(id)}/current.json`;
 export function directIFSFrames(raw,modelId,now=Date.now()){
  const res=ifsResolution(modelId),degrees=res==='0p1'?.1:.25,run=Date.parse(raw?.reference_time);
  if(!Number.isFinite(run)||!raw?.version?.startsWith(new Date(run).toISOString().slice(0,13).replace(/\D/g,'')+'-')||raw?.schema!==1||raw.model!==res||raw.resolution_degrees!==degrees||!Number.isFinite(run)||!/^\d{10}-direct-\d+$/.test(raw.version)||!Array.isArray(raw.leads)||raw.leads.length!==raw.valid_times?.length||!raw.variables?.includes('precipitation_total'))throw Error('Onvolledige ECMWF-bron voor deze resolutie');
  const expected=Array.from({length:48},(_,i)=>(i+1)*3).concat(Array.from({length:36},(_,i)=>150+i*6));
  if(raw.leads.length!==expected.length||raw.leads.some((h,i)=>h!==expected[i]||Date.parse(raw.valid_times[i])!==run+h*3600000))throw Error('ECMWF-tijdlijn is niet volledig tot +360 uur');
- const modelMeta={...raw,last_modified_time:raw.updated||raw.reference_time,modelId,transport:'direct-ifs',resolution_degrees:degrees};
+ const instantRain=hasInstantRain(raw);instantRuns[instantRain?'add':'delete'](`${res}/${raw.version}`);
+ const modelMeta={...raw,last_modified_time:raw.updated||raw.reference_time,modelId,transport:'direct-ifs',resolution_degrees:degrees,instantRain};
  const frames=raw.leads.map((lead,i)=>({time:run+lead*3600000,iso:raw.valid_times[i],run:raw.reference_time,hours:lead<=144?3:6,url:`${ROOT}/${res}/${raw.version}/${String(lead).padStart(3,'0')}.bin`,modelMeta,accumulationAnchor:run}));
  const first=frames.reduce((best,f,i)=>Math.abs(f.time-now)<Math.abs(frames[best].time-now)?i:best,0);
  return frames.slice(first);
@@ -19,10 +26,11 @@ export function directIFSFrames(raw,modelId,now=Date.now()){
 export function directIFSRequest(file,variable,bounds){
  const url=new URL(file),m=url.pathname.match(/^\/ifs-interactive\/(0p1|0p25)\/(\d{10}-direct-\d+)\/(\d{3})\.bin$/);
  if(!m)return null;
- const packetVariable=variable==='cloud_cover'?'cloud_layers':variable;
+ const wire=instantRuns.has(`${m[1]}/${m[2]}`)&&INSTANT[variable]||variable;
+ const packetVariable=variable==='cloud_cover'?'cloud_layers':wire;
  if(!/^[a-z0-9_]+$/.test(packetVariable))throw Error('Ongeldig ECMWF-veld');
  const expected={source:url.pathname,variable:packetVariable,bounds:[-26,29,46,73]};
- return {url:`${url.origin}${url.pathname.replace(/\.bin$/,`_${variable}.bin.gz`)}`,expected,decode:async bytes=>{
+ return {url:`${url.origin}${url.pathname.replace(/\.bin$/,`_${wire}.bin.gz`)}`,expected,decode:async bytes=>{
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   let data=decodeRegularPacket(await new Response(stream).arrayBuffer(),expected);
   const degrees=m[1]==='0p1'?.1:.25,g=data.metadata.grid;

@@ -14,11 +14,11 @@ import ecmwf_native_update as native
 UTC=dt.timezone.utc;REV='direct-1';BOUNDS=[-26,29,46,73]
 CLOUD_OPTICS_REV='direct-2'
 CLOUD_CONDENSATE=('tclw','tciw')
-PARAMS=['2t','2d','msl','10u','10v','tp','sf','lcc','mcc','hcc','tcc','mucape','10fg','t850','t500']
+PARAMS=['2t','2d','msl','10u','10v','tp','sf','lcc','mcc','hcc','tcc','mucape','10fg','t850','t500','tprate','ptype']
 EXTRA={**native.EXTRA,'t500':('t',500,'pl')}
-UNITS={'2t':'K','2d':'K','msl':'Pa','10u':'m s**-1','10v':'m s**-1','tp':'m','sf':'m of water equivalent','lcc':'(0 - 1)','mcc':'(0 - 1)','hcc':'(0 - 1)','tcc':'(0 - 1)','mucape':'J kg**-1','10fg':'m s**-1','t850':'K','t500':'K'}
+UNITS={'2t':'K','2d':'K','msl':'Pa','10u':'m s**-1','10v':'m s**-1','tp':'m','sf':'m of water equivalent','lcc':'(0 - 1)','mcc':'(0 - 1)','hcc':'(0 - 1)','tcc':'(0 - 1)','mucape':'J kg**-1','10fg':'m s**-1','t850':'K','t500':'K','tprate':'kg m**-2 s**-1','ptype':'(Code table 4.201)'}
 UNITS.update(dict.fromkeys(CLOUD_CONDENSATE,'kg m**-2'))
-VARS=['temperature_2m','dew_point_2m','pressure_msl','cloud_cover','wind_u_component_10m','wind_gusts_10m','precipitation','snowfall_water_equivalent','precipitation_total','snowfall_total','temperature_850hPa','temperature_500hPa','cape']
+VARS=['temperature_2m','dew_point_2m','pressure_msl','cloud_cover','wind_u_component_10m','wind_gusts_10m','precipitation','snowfall_water_equivalent','precipitation_rate','snowfall_rate','precipitation_total','snowfall_total','temperature_850hPa','temperature_500hPa','cape']
 def axes(res):
  step=.1 if res=='0p1' else .25
  return np.round(np.arange(BOUNDS[1],BOUNDS[3]+step/2,step),6),np.round(np.arange(BOUNDS[0],BOUNDS[2]+step/2,step),6)
@@ -60,14 +60,21 @@ def source(run,h,p,res,folder):
  if not index.exists():native.curl(stem(run,h,res,group)+'.index',index)
  rows=[json.loads(line) for line in index.read_text().splitlines()];names=['10fg','10fg3','10fg6'] if p=='10fg' else [actual]
  pick=lambda rows:[r for r in rows if r['param'] in names and (level is None or str(r.get('levelist'))==str(level))]
- choices=pick(rows)
- if len(choices)!=1:
-  # ECMWF publishes an index before every field of that step has landed. A
-  # cached early copy would otherwise block this run forever; fetch it again.
+ def renew():
   fresh=index.with_suffix(f'.index.{os.getpid()}.tmp');native.curl(stem(run,h,res,group)+'.index',fresh)
-  choices=pick([json.loads(line) for line in fresh.read_text().splitlines()]);fresh.replace(index)
+  found=pick([json.loads(line) for line in fresh.read_text().splitlines()]);fresh.replace(index);return found
+ choices=pick(rows)
+ # ECMWF publishes an index before every field of that step has landed, and
+ # the byte offsets move when the rest arrives. A cached early copy would
+ # otherwise block this run forever, so fetch it again when it does not fit.
+ if len(choices)!=1:choices=renew()
  if len(choices)!=1:raise ValueError(f'Geen uniek {res} {p} +{h}')
- r=choices[0];native.fetch((stem(run,h,res,group)+'.grib2',path,r['_offset'],r['_length']));return path,0
+ try:r=choices[0];native.fetch((stem(run,h,res,group)+'.grib2',path,r['_offset'],r['_length']))
+ except RuntimeError:
+  choices=renew()
+  if len(choices)!=1:raise ValueError(f'Geen uniek {res} {p} +{h}')
+  r=choices[0];native.fetch((stem(run,h,res,group)+'.grib2',path,r['_offset'],r['_length']))
+ return path,0
 
 def decode(path,offset,run,h,p,res):
  with path.open('rb') as f:f.seek(offset);g=ec.codes_grib_new_from_file(f)
@@ -109,7 +116,11 @@ def field(run,h,p,res,folder):
   temp=path.with_suffix('.tmp.npz');np.savez_compressed(temp,values=a,info=json.dumps(info));temp.replace(path);return a,info
 
 def difference(now,before,errors,hours):
- delta=(now.astype('float64')-before)*1000;error=sum(errors)*1000+1e-5
+ # eccodes' packingError is half a quantisation step, and each cumulative step
+ # is packed with its own scale. Two consecutive fields can therefore differ by
+ # a full step each (seen: -0.0038 mm snow against 0.0029 mm) without the model
+ # having lost precipitation. A real reset is orders of magnitude larger.
+ delta=(now.astype('float64')-before)*1000;error=2*sum(errors)*1000+1e-5
  if np.min(delta)<-error:raise ValueError('Cumulatie daalt buiten bronprecisie')
  return (np.maximum(delta,0)/hours).astype('float32')
 def packet(dest,name,values,run,h,res,directions=None,layers=None,total=False,revision=REV,condensate=None):
@@ -149,6 +160,13 @@ def export_lead(job):
  hours=3 if h<=144 else 6
  rain_before,rain_error=field(run,h-hours,'tp',res,cache);snow_before,snow_error=field(run,h-hours,'sf',res,cache)
  values={'temperature_2m':a['2t']-273.15,'dew_point_2m':a['2d']-273.15,'pressure_msl':a['msl']/100,'wind_u_component_10m':np.hypot(a['10u'],a['10v'])*3.6,'wind_gusts_10m':a['10fg']*3.6,'cloud_cover':a['tcc']*100,'cape':a['mucape'],'temperature_850hPa':a['t850']-273.15,'temperature_500hPa':a['t500']-273.15,'precipitation':difference(a['tp'],rain_before,[info['tp']['error'],rain_error['error']],hours),'snowfall_water_equivalent':difference(a['sf'],snow_before,[info['sf']['error'],snow_error['error']],hours),'precipitation_total':a['tp']*1000,'snowfall_total':a['sf']*1000}
+ # Instantaneous intensity at the valid time (tprate, kg m-2 s-1 = mm/s), the
+ # field that shows showers as cells instead of a 3- or 6-hour mean. Snow comes
+ # from the model's own precipitation type (WMO 4.201): 5 snow and 6 wet snow
+ # count fully, 7 (rain and snow mixed) for half.
+ rate=np.maximum(a['tprate'],0)*3600;kind=np.rint(a['ptype'])
+ values['precipitation_rate']=rate.astype('float32')
+ values['snowfall_rate']=(rate*np.where((kind==5)|(kind==6),1,np.where(kind==7,.5,0))).astype('float32')
  direction=(np.degrees(np.arctan2(-a['10u'],-a['10v']))+360)%360
  layers=[a[p]*100 for p in ['lcc','mcc','hcc']]
  for variable,v in values.items():packet(dest,variable,v,run,h,res,directions=direction if variable=='wind_u_component_10m' else None,layers=layers if variable=='cloud_cover' else None,total=variable.endswith('_total'),revision=revision)

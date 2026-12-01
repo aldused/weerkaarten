@@ -219,11 +219,17 @@ let selectedModel=useStartupFallback?DEFAULT_IFS_MODEL:linkedModel;
 // model's own upper-air source (MODEL_CONFIG.upperAir), never from another model.
 let tempLevel=Object.hasOwn(UPPER_AIR_LEVELS,params.get('level'))?params.get('level'):'2m';
 function tempVariable(modelId){const v=UPPER_AIR_LEVELS[tempLevel];return v!=='temperature_2m'&&!MODEL_CONFIG[modelId]?.upperAir?'temperature_2m':v;}
+// Tussenuur: a period field (mean, maximum) belongs to the step that ends
+// after it. An instantaneous intensity is taken from the nearest model time.
+function periodSource(frame,variable){
+ const {before,after,fraction}=frame.between;
+ return frame.modelMeta.instantRain&&variable!=='wind_gusts_10m'&&fraction<.5?before:after;
+}
 // File that holds `variable` for this frame: same model, run and valid time.
 function fieldFile(frame,variable){
  if(['significant_weather','thunderstorm'].includes(variable)){const file=frame.url+'/'+variable;significantRequests.set(file,frame);return file;}
  if(frame.between){
-  if(usesIFSPeriod(variable))return fieldFile(frame.between.after,variable);
+  if(usesIFSPeriod(variable))return fieldFile(periodSource(frame,variable),variable);
   hourlyRequests.set(frame.url,frame);
   return frame.url;
  }
@@ -903,7 +909,7 @@ function warmNearbyFrames(frame,limited){
     const next=timeline[index];let vars;
     try{vars=warmVariables(next);}catch{continue;}
     for(const v of vars){
-      const sources=next.between?(usesIFSPeriod(v)?[next.between.after]:[next.between.before,next.between.after]):[next];
+      const sources=next.between?(usesIFSPeriod(v)?[periodSource(next,v)]:[next.between.before,next.between.after]):[next];
       for(const source of sources){
         const file=fieldFile(source,v),packet=packetVariable(file,v),key=file+'|'+packet;
         if(queued.has(key))continue;
@@ -1178,7 +1184,7 @@ function updatePoint(fetchMissing=true){
   if(!selectedPoint||!current)return;
   const p=selectedPoint;$('point-title').textContent=p.name;$('point-time').textContent=forecastLabel(current.time).full;
   const values=$('point-values');values.replaceChildren();
-  const entries=[['temperature_2m','Temperatuur','°C',1],['precipitation',`Neerslag · ${current.hours}u-gemiddelde`,'mm/u',2],['cloud_cover',isRegional(modelFor(current.modelMeta))?'Bewolking · maximum lagen':'Bewolking totaal','%',0],['wind_u_component_10m','Wind','Bft',0]];
+  const entries=[['temperature_2m','Temperatuur','°C',1],['precipitation',current.modelMeta.instantRain?'Neerslag · intensiteit':`Neerslag · ${current.hours}u-gemiddelde`,'mm/u',2],['cloud_cover',isRegional(modelFor(current.modelMeta))?'Bewolking · maximum lagen':'Bewolking totaal','%',0],['wind_u_component_10m','Wind','Bft',0]];
   if(current.mode.endsWith('_total'))entries.unshift([current.mode==='snow_total'?'snowfall_total':'precipitation_total',modeNames[current.mode],current.mode==='snow_total'?'mm smeltwater':'mm',2]);
   if(current.modelMeta.variables.includes('snowfall_water_equivalent'))entries.push(['snowfall_water_equivalent','Sneeuw · smeltwater','mm/u',2]);
   if(current.modelMeta.variables.includes('wind_gusts_10m'))entries.push(['wind_gusts_10m',current.between?`Windstoten · maximum ${current.hours} u`:'Windstoten','km/u',0]);
@@ -1215,6 +1221,10 @@ function updatePoint(fetchMissing=true){
   const period=precipitationPeriod(current.modelMeta.reference_time,new Date(current.between?.after.time??current.time).toISOString(),current.hours);
   const rain=sample(current.samples.precipitation,p.lat,p.lng),total=rain*period.hours;
   $('point-note').textContent=`Tijdvak: ${forecastLabel(period.start).text} – ${forecastLabel(period.end).full}. ${Number.isFinite(total)?`Totaal ${total>0&&total<.01?'<0,01':total.toLocaleString('nl-NL',{maximumFractionDigits:2})} mm (regen + sneeuw). `:''}${forecastLabel(current.time,period.run,MODELS[modelFor(current.modelMeta)].label).runLabel}. ${MODELS[modelFor(current.modelMeta)].resolution}`;
+  if(current.modelMeta.instantRain){
+    const moment=current.between?periodSource(current,'precipitation'):current;
+    $('point-note').textContent=`Neerslagintensiteit op het modeltijdstip ${forecastLabel(moment.time).full}, geen gemiddelde over een tijdvak. ${forecastLabel(current.time,period.run,MODELS[modelFor(current.modelMeta)].label).runLabel}. ${MODELS[modelFor(current.modelMeta)].resolution}`;
+  }
   if(current.mode.endsWith('_total'))$('point-note').textContent=$('accumulation-note').textContent+' '+MODELS[modelFor(current.modelMeta)].resolution;
   Object.assign($('point').dataset,{precipitationRate:String(rain),precipitationAmount:String(total),periodStart:period.start,periodEnd:period.end,run:period.run});
   if(fetchMissing){
