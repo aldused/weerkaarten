@@ -16,7 +16,8 @@ QUEUE = "pluimstudio-grid-queue"
 CELLS = tuple((y, x) for y in range(203, 216) for x in range(13, 30))
 CORE = ("temperature_2m", "wind_speed_10m", "precipitation", "cloud_cover", "wind_direction_10m")
 FIELDS = (*CORE, "wind_gusts_10m", "snowfall", "cape", "temperature_850hPa", "temperature_500hPa",
-          "pressure_msl", "snow_depth", "dew_point_2m", "relative_humidity_2m")
+          "pressure_msl", "snow_depth", "dew_point_2m", "relative_humidity_2m",
+          "temperature_interval_min", "temperature_interval_max")
 R2 = "r2:weerlab-data/"
 
 

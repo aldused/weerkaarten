@@ -51,7 +51,7 @@ RUNTIME_ROOT = Path(os.environ.get("ECMWF_NATIVE_RUNTIME", "/tmp"))
 FIELD_SETS = {
     "basic": ("2t", "tp"),
     "core": ("2t", "tp", "10u", "10v", "tcc", "10fg", "mucape"),
-    "complete": ("2t", "tp", "10u", "10v", "tcc", "10fg", "mucape", "2d", "sf", "lcc", "mcc", "hcc", "t850", "t500", "msl", "sd", "rsn"),
+    "complete": ("2t", "tp", "10u", "10v", "tcc", "10fg", "mucape", "2d", "sf", "lcc", "mcc", "hcc", "t850", "t500", "msl", "sd", "rsn", "mn2t", "mx2t"),
 }
 
 OUTPUT_FIELDS = {
@@ -62,7 +62,7 @@ OUTPUT_FIELDS = {
     ),
 }
 
-OUTPUT_FIELDS["complete"] = OUTPUT_FIELDS["core"] + ("dew_point_2m", "relative_humidity_2m", "snowfall", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high", "temperature_850hPa", "temperature_500hPa", "pressure_msl", "snow_depth")
+OUTPUT_FIELDS["complete"] = OUTPUT_FIELDS["core"] + ("dew_point_2m", "relative_humidity_2m", "snowfall", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high", "temperature_850hPa", "temperature_500hPa", "pressure_msl", "snow_depth", "temperature_interval_min", "temperature_interval_max")
 
 # The 00Z/06Z O1280 feed is already native 9 km and includes these complete
 # 51-member fields. Once all station archives contain that same pre-scheduled
@@ -84,7 +84,10 @@ PRESCHEDULED_FIELDS = (
 # window. Only one of these is present for a member/step; all map to the same
 # Weerlab wind-gust field after decoding.
 GUST_REQUEST_NAMES = ("10fg", "10fg3", "10fg6")
-SHORT_NAME_ALIASES = {"10fg3": "10fg", "10fg6": "10fg"}
+INTERVAL_EXTREMES = {"mn2t": ("temperature_interval_min", "min"),
+                     "mx2t": ("temperature_interval_max", "max")}
+SHORT_NAME_ALIASES = {"10fg3": "10fg", "10fg6": "10fg",
+                      **{f"{param}{hours}": param for param in INTERVAL_EXTREMES for hours in (3, 6)}}
 
 RAW_TO_OUTPUT = {
     "2t": "temperature_2m",
@@ -678,6 +681,9 @@ def retrieve_batch(
     request_params: list[str] = []
     for param in raw_params:
         if param in ("t850","t500"):continue
+        if param in INTERVAL_EXTREMES:
+            request_params.extend(dict.fromkeys(f"{param}{3 if h<=144 else 6}" for h in batch_steps if h))
+            continue
         request_params.extend(tuple(dict.fromkeys("10fg3" if 90<h<=144 else "10fg" for h in batch_steps)) if param == "10fg" else (param,))
     request: dict[str, object] = {
         "date": run.strftime("%Y%m%d"),
@@ -844,6 +850,14 @@ def decode_batch(
                     )
                 if perturbed and key_int(gid, "numberOfForecastsInEnsemble") != 51:
                     raise RuntimeError("ECMWF perturbed message does not describe 51 forecasts")
+                if short_name in INTERVAL_EXTREMES:
+                    if step == 0:
+                        continue
+                    hours = 3 if step <= 144 else 6
+                    if (str(eccodes.codes_get(gid, "units")) != "K"
+                        or str(eccodes.codes_get(gid, "stepType")) != INTERVAL_EXTREMES[short_name][1]
+                        or key_int(gid, "startStep") != step - hours):
+                        raise RuntimeError(f"unexpected temperature interval: {short_name} step {step}")
                 if short_name == "tp":
                     units = str(eccodes.codes_get(gid, "units"))
                     start_step = key_int(gid, "startStep")
@@ -899,6 +913,7 @@ def decode_batch(
         (param, step, member)
         for param in raw_params
         for step in batch_steps
+        if step or param not in INTERVAL_EXTREMES
         for member in expected_members
     }
     missing = expected - found
@@ -908,6 +923,11 @@ def decode_batch(
             f"incomplete GRIB batch: missing={len(missing)}, "
             f"unexpected={len(unexpected)}, sample={sorted(missing, key=str)[:5]}"
         )
+    if 0 in batch_steps:
+        for param in INTERVAL_EXTREMES.keys() & raw.keys():
+            members = list(expected_members)
+            i = step_to_index[0]
+            raw[param][members, :, i] = raw["2t"][members, :, i]
     if grid_points is None:
         raise RuntimeError("no GRIB grid was decoded")
     return grid_points, message_count
@@ -992,6 +1012,9 @@ def transform_fields(raw: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
         if key in raw:output[name]=np.clip(raw[key],0,1)*100
     for key,name in [('t850','temperature_850hPa'),('t500','temperature_500hPa')]:
         if key in raw:output[name]=raw[key]-273.15
+    for param, (name, _) in INTERVAL_EXTREMES.items():
+        if param in raw:
+            output[name] = raw[param] - 273.15
     if "msl" in raw:
         output["pressure_msl"] = raw["msl"] / 100
     if "sd" in raw and "rsn" in raw:
@@ -1735,6 +1758,7 @@ def main(argv: list[str]) -> int:
                 raise RuntimeError("one or more member/station/step combinations are missing")
             fields = transform_fields(raw)
             native_steps = tuple(steps)
+            native_fields = fields
             if args.hourly:
                 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
                 from ecmwf_interpolate import hourly_ensemble
@@ -1835,7 +1859,7 @@ def main(argv: list[str]) -> int:
                     from pluimstudio_grid import queue_grid
                     grid_state = Path(os.environ.get("PLUIM_TOP3_STATE_DIR", str(STATE)))
                     if grid_state != STATE or Path("/Volumes/WEERLAB").is_mount():
-                        queue_grid(grid_state, run, steps, fields, grid_indices)
+                        queue_grid(grid_state, run, native_steps, native_fields, grid_indices)
                 except Exception as error:
                     print(f"PLUIMSTUDIO_GRID_WAIT: {error}", file=sys.stderr, flush=True)
             if run_checkpoint is not None:

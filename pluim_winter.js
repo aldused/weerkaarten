@@ -10,12 +10,15 @@ const configs=[
  {title:'Kans matige vorst of kouder',detail:'Minimumtemperatuur < −5 °C',field:'temperature_2m',kind:'dailyMin',test:v=>v< -5},
  {title:'Kans strenge vorst of kouder',detail:'Minimumtemperatuur < −10 °C',field:'temperature_2m',kind:'dailyMin',test:v=>v< -10}
 ];
-function probabilities(data,start,days,options=configs,native=false){
+function probabilities(data,start,days,options=configs,native=false,extremes={}){
  const h=data?.hourly||{},daily=data?.daily||{},times=h.time||[],utc=s=>Date.parse(s.endsWith('Z')?s:s+'Z'),index=new Map(times.map((t,i)=>[utc(t),i]));
  return options.map(c=>{
   const keys=Object.keys(h).filter(k=>(k===c.field||new RegExp('^'+c.field+'_member\\d+$').test(k))&&Array.isArray(h[k]));
   return {...c,points:Array.from({length:days},(_,day)=>{
-   const t=start+day*D,dayKey=new Date(t).toISOString().slice(0,10),di=(daily.time||[]).indexOf(dayKey);let count=0,hits=0;
+   const t=start+day*D,extreme=extremes[c.kind]?.get(t);
+   if(extreme){const hits=extreme.filter(c.test).length;return {time:t,count:extreme.length,hits,chance:100*hits/extreme.length};}
+   if(extremes[c.kind])return {time:t,count:0,hits:0,chance:null};
+   const dayKey=new Date(t).toISOString().slice(0,10),di=(daily.time||[]).indexOf(dayKey);let count=0,hits=0;
    for(const key of keys){
     const startIndex=index.get(t), endIndex=index.get(t+D);
     const sum=c.kind==='sum';

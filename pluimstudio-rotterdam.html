@@ -38,7 +38,7 @@
 <script src="weerlab-native-only.js?v=20261129-pluim"></script>
 <script src="pluim_math.js?v=20260808-expertpluim"></script>
 <script src="pluim_mist.js"></script>
-<script src="pluim_winter.js?v=studio"></script>
+<script src="pluim_winter.js?v=studio-extremen"></script>
 <script>
 // Grafiekgeneratoren uit weerbewaking_pluim.html en pluim_6_plus.html.
 const ens6=(() => {
@@ -1287,6 +1287,10 @@ const coreFields = {
 };
 const winterIds=['snowChance','snowCoverChance','iceDayChance','frostChance','moderateFrostChance','severeFrostChance'];
 const winterConfigs=WinterPlume.configs;
+const extremeOptions={
+  tempMin:['temperature_interval_min',Math.min],
+  tempMax:['temperature_interval_max',Math.max]
+};
 const extraFields={
   pressure:['pressure_msl',5],
   dewPoint:['dew_point_2m',5],
@@ -1322,6 +1326,8 @@ const panelOptions = {
   extra:[
     ['fog','Mistkans · DWD','Mistkans (%)'],
     ['visibility','Zicht · DWD','Verwacht zicht (km)'],
+    ['tempMin','Minimumtemperatuur (TN)','Minimumtemperatuur per etmaal (°C)'],
+    ['tempMax','Maximumtemperatuur (TX)','Maximumtemperatuur per etmaal (°C)'],
     ['pressure','Luchtdruk','Luchtdruk op zeeniveau (hPa)'],
     ['dewPoint','Dauwpunt','Dauwpunt (°C)'],
     ['humidity','Relatieve luchtvochtigheid','Relatieve luchtvochtigheid (%)']
@@ -1500,19 +1506,56 @@ function chanceWindows(times,members,threshold) {
   return windows;
 }
 
+function dailyExtremes(run,length,id,firstDay,days) {
+  const [field,aggregate]=extremeOptions[id];
+  const matrix=memberMatrix(run,field);
+  const values=matrix || memberMatrix(run,'temperature_2m');
+  const results=new Map();
+  if (!values) return results;
+  const times=run.times_ms.slice(0,length);
+  const index=new Map(times.map((time,i)=>[time,i]));
+  const nativeTimes=matrix && Array.isArray(run.source.native_steps_hours)
+    ? run.source.native_steps_hours.map(lead=>times[0]+lead*hour) : times;
+  for(let day=0;day<days;day++) {
+    const start=firstDay+day*24*hour, end=start+24*hour;
+    if (!nativeTimes.includes(start) || !nativeTimes.includes(end)) continue;
+    const steps=nativeTimes.filter(time=>matrix ? time>start && time<=end : time>=start && time<end);
+    const indexes=steps.map(time=>index.get(time));
+    if (!indexes.length || indexes.some(i=>i===undefined)) continue;
+    results.set(start,values.map(member=>aggregate(...indexes.map(i=>member[i]))));
+  }
+  return results;
+}
+
 function sourcePanel(id,title) {
   const {run,length}=current;
   const start=run.times_ms[0], end=run.times_ms[length-1];
   const panel={title,domainStart:new Date(start),domainEnd:new Date(end),ensemble:[]};
+  const day=24*hour, firstDay=Math.ceil(start/day)*day;
+  const days=Math.max(0,Math.floor((end-firstDay)/day));
+  if (Object.hasOwn(extremeOptions,id)) {
+    const values=dailyExtremes(run,length,id,firstDay,days);
+    if (!values.size) return null;
+    const rows=[...values.values()];
+    const matrix=rows[0].map((_,i)=>rows.map(row=>row[i]));
+    const [lo,hi]=ens6.rangeOf(matrix,[]);
+    const yMin=Math.min(0,Math.floor(lo/5)*5);
+    const native=memberMatrix(run,extremeOptions[id][0]);
+    return {...panel,times:[...values.keys()].map(t=>new Date(t+day/2)),ensemble:matrix.slice(1),
+      ctrl:matrix[0],mean:ens6.meanOf(matrix),p50:ens6.percentile(matrix,.5),
+      yMin,yMax:Math.max(yMin+5,Math.ceil(hi/5)*5),yStep:5,
+      footLeft:'Etmaal 00–24 UTC · '+(native ? 'ECMWF-intervalextremen' : 'benadering uit beschikbare modeltijdstippen')};
+  }
   if (winterIds.includes(id)) {
     const {ens}=adaptRun(run,'winter',length);
-    const day=24*hour, firstDay=Math.ceil(start/day)*day;
-    const days=Math.max(0,Math.floor((end-firstDay)/day));
     const config=winterConfigs[winterIds.indexOf(id)];
-    const [{points}]=WinterPlume.probabilities(ens,firstDay,days,[config],true);
+    const extremeId={dailyMin:'tempMin',dailyMax:'tempMax'}[config.kind];
+    const native=extremeId && memberMatrix(run,extremeOptions[extremeId][0]);
+    const extremes=extremeId ? {[config.kind]:dailyExtremes(run,length,extremeId,firstDay,days)} : {};
+    const [{points}]=WinterPlume.probabilities(ens,firstDay,days,[config],true,extremes);
     if (!points.some(point=>point.count)) return null;
     return {...panel,times:[],bars:points.map(point=>({...point,time:point.time+day/2})),
-      yMin:0,yMax:100,yStep:20,legend:[],footLeft:config.detail+' · 00–24 UTC · beschikbare modelstappen',
+      yMin:0,yMax:100,yStep:20,legend:[],footLeft:config.detail+' · 00–24 UTC · '+(native ? 'ECMWF-intervalextremen' : 'beschikbare modelstappen'),
       footRight:'Bron: ECMWF IFS-ENS'};
   }
   if (chanceThresholds.has(id)) {
@@ -1540,6 +1583,18 @@ function sourcePanel(id,title) {
   }
   const [field,step,min,max]=extraFields[id];
   const matrix=memberMatrix(run,field)?.map(row=>row.slice(0,length));
+  if (!matrix && id==='pressure') {
+    const fallback=pressureByPlace.get(locationKey(settings.place));
+    if (!fallback || end<Date.now() || (settings.cycle!=='auto' && fallback.run!==run.run)) return null;
+    const rows=fallback.rows.filter(row=>row.time>=start && row.time<=end);
+    if (rows.length<2) return null;
+    const values=rows.map(row=>row.value);
+    const yMin=Math.floor(Math.min(...values)/5)*5;
+    return {...panel,times:rows.map(row=>new Date(row.time)),mean:values,yMin,
+      yMax:Math.max(yMin+5,Math.ceil(Math.max(...values)/5)*5),yStep:5,legend:[],
+      datumTxt:'',sourceLabel:'IFS-run',runLabel:labelTime(Date.parse(fallback.run)),
+      footLeft:'Operationele IFS-verwachting',footRight:'Bron: ECMWF IFS · één modelreeks'};
+  }
   if (!matrix) return null;
   const [lo,hi]=ens6.rangeOf(matrix,[]);
   const yMin=min ?? Math.floor(lo/step)*step;
@@ -1612,7 +1667,7 @@ function mountPanelControls() {
     const select=document.createElement('select');
     for (const [mode,options] of Object.entries(panelOptions)) {
       const group=document.createElement('optgroup');
-      group.label={overview:'ECMWF overzicht',extended:'ECMWF uitgebreid',winter:'Winterkansen',chances:'Droogkans en windstoten',extra:'Mist, luchtdruk en vocht'}[mode];
+      group.label={overview:'ECMWF overzicht',extended:'ECMWF uitgebreid',winter:'Winterkansen',chances:'Droogkans en windstoten',extra:'Temperatuur, druk, mist en vocht'}[mode];
       group.append(...options.map(([id,name])=>new Option(name,id)));
       select.append(group);
     }
@@ -1720,6 +1775,25 @@ const pdok='https://api.pdok.nl/bzk/locatieserver/search/v3_1/free';
 let sourceRequest=null;
 let placeSearch=null;
 const sourceCache=new Map();
+const pressureByPlace=new Map();
+
+async function refreshPressure(place,key,signal) {
+  const cached=pressureByPlace.get(key);
+  if (cached && Date.now()-cached.loaded<15*60*1000) return;
+  const query=new URLSearchParams({latitude:place.lat,longitude:place.lon,models:'ecmwf_ifs',hourly:'pressure_msl',timezone:'GMT'});
+  try {
+    const data=await fetchJson('https://om.weerlab.nl/om/forecast?'+query,
+      AbortSignal.any([signal,AbortSignal.timeout(6000)]));
+    if (signal.aborted || !Number.isFinite(Date.parse(data.run_utc))) return;
+    const hourly=data.hourly;
+    const rows=(hourly?.time||[]).map((time,i)=>({time:Date.parse(time),value:hourly.pressure_msl?.[i]}))
+      .filter(row=>Number.isFinite(row.time)&&Number.isFinite(row.value));
+    if (rows.length>1) {
+      pressureByPlace.set(key,{run:data.run_utc,rows,loaded:Date.now()});
+      if (pressureByPlace.size>8) pressureByPlace.delete(pressureByPlace.keys().next().value);
+    }
+  } catch { /* The pressure panel can still use the selected ensemble. */ }
+}
 
 async function fetchJson(url,signal) {
   const res=await fetch(String(url),{cache:'no-cache',signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});
@@ -1889,7 +1963,7 @@ async function refresh(changed=false,selectionChanged=false) {
   sourceRequest=controller;
   const place=settings.place;
   const key=locationKey(place);
-  const fogRequest=refreshFog(controller.signal);
+  const supplemental=Promise.all([refreshFog(controller.signal),refreshPressure(place,key,controller.signal)]);
   byId('refresh').disabled=true;
   if (changed) {
     archive=sourceCache.get(key) || null;
@@ -1969,7 +2043,7 @@ async function refresh(changed=false,selectionChanged=false) {
     sourceStatus=archive ? 'Verversen mislukt · laatst geladen gegevens' : error.message;
     sourceError=true;
   } finally {
-    await fogRequest;
+    await supplemental;
     if (sourceRequest===controller) {
       sourceRequest=null;
       byId('refresh').disabled=false;
