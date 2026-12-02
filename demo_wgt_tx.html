@@ -249,7 +249,7 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
 <script src="temperature-map-ui.js?v=20261122-tx-png"></script>
 <link rel="stylesheet" href="temperature-place.css?v=20261124-plaatsen">
 <script src="temperature-place-core.js?v=20261124-plaatsen"></script>
-<script src="temperature-place.js?v=20261124-plaatsen"></script>
+<script src="temperature-place.js?v=20261202-kaart"></script>
 </head>
 <body>
 <div class="wrap">
@@ -270,6 +270,8 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
   <div class="toolbar" role="toolbar" aria-label="Kaartlaag">
     <div class="seg" id="laagSeg" role="group" aria-label="Kaartlaag">
       <label style="padding:8px">Gebied <select id="regio" aria-label="Gebied" style="font:inherit;color:var(--text);background:var(--paneel,var(--bg));border:1px solid var(--line);border-radius:6px;padding:5px"><option value="nl">Nederland</option><option value="zh">Zuid-Holland</option></select></label>
+      <button type="button" data-route="grondtemp">Minimum 10 cm</button>
+      <button type="button" data-route="tn">Minimum 2 m</button>
       <button type="button" data-l="tx" aria-pressed="true">Dagmaximum</button>
       <button type="button" data-l="kans" aria-pressed="false">Kans ≥ 25 °C</button>
       <button type="button" data-l="sigma" aria-pressed="false">Onzekerheid</button>
@@ -882,7 +884,7 @@ function stationsTabel() {
   }));
 }
 
-$("laagSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; staat.laag = b.dataset.l;
+$("laagSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b?.dataset.l) return; staat.laag = b.dataset.l;
   [...$("laagSeg").children].forEach(x => x.setAttribute("aria-pressed", String(x === b))); if (D) teken(); });
 $("kaartpunten").onchange = () => {
   plaatsCel = null;
@@ -890,6 +892,16 @@ $("kaartpunten").onchange = () => {
 };
 $("isoChk").onchange = teken; $("waardenChk").onchange = teken; $("laagChk").onchange = teken;
 $("uitlegBtn").onclick = () => $("uitleg").showModal(); $("uitlegSluit").onclick = () => $("uitleg").close();
+document.querySelectorAll('[data-route]').forEach(button => {
+  button.onclick = () => {
+    const route = button.dataset.route;
+    if (window.parent !== window && /\/beta_temperaturen(?:\.html)?$/.test(new URL(document.referrer || location.href).pathname)) {
+      window.parent.location.hash = route;
+    } else {
+      location.href = 'beta_temperaturen.html#' + route;
+    }
+  };
+});
 if (window.self !== window.top) $("terugLink").hidden = true;
 
 $('autoKoud').onclick = () => volgTemperatuurUiterste('cold');

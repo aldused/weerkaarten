@@ -28,7 +28,7 @@ window.TemperaturePlace=(function(){
       <p class="place-explanation">Het minimum hoort bij de nacht vóór de aangegeven dag (18–09 uur Nederlandse tijd). Het maximum geldt voor 00–24 UTC. Grasminimum is de luchttemperatuur op 10 cm boven gras. Het vlak toont het min–maxbereik.</p>
       <p class="place-sources" id="placeSources"></p><p class="place-export-status" id="placeExportStatus" role="status" hidden></p><div class="place-errors" id="placeErrors" role="status" hidden></div>
       <details class="place-data"><summary>Alle waarden en exacte periodes</summary><div class="place-table-wrap" tabindex="0" role="region" aria-label="Temperatuurwaarden per dag"><table><thead><tr><th scope="col">Dag</th><th scope="col">Maximum 2 m</th><th scope="col">Minimum 2 m</th><th scope="col">Grasminimum</th><th scope="col">Periodes en dekking</th></tr></thead><tbody id="placeTable"></tbody></table></div></details>`;
-    document.querySelector('header').after(root);
+    document.querySelector('.grid').after(root);
     const input=$('placeQuery');
     input.addEventListener('input',()=>{
       pendingRestore=null;
