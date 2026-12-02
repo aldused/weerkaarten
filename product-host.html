@@ -1214,7 +1214,6 @@ html,body,.pagina-wrap {height:100%;min-height:0;margin:0!important;padding:0!im
       </div>
       <div class="nav-subs">
         <div class="nav-sub" id="nav-actueel-nl" onclick="openWaarn('nl')">Nederland</div>
-        <div class="nav-sub" id="nav-actueel-eu" onclick="openWaarn('eu')">Europa</div>
       </div>
     </div>
     <div class="nav-tak" id="tak-toplijst">
@@ -1569,7 +1568,7 @@ html,body,.pagina-wrap {height:100%;min-height:0;margin:0!important;padding:0!im
             <button class="home-cat-link" type="button" onclick="openPanel('celltracking')">Onweercellen Nederland<span class="n">CellWarn</span></button>
             <button class="home-cat-link" type="button" onclick="openPanel('satelliet')">Satellietbeelden HD</button>
             <div class="home-cat-sub">Metingen</div>
-            <button class="home-cat-link" type="button" onclick="openWaarn('nl')">Waarnemingen<span class="n">NL · EU</span></button>
+            <button class="home-cat-link" type="button" onclick="openWaarn('nl')">Waarnemingen<span class="n">NL</span></button>
             <button class="home-cat-link" type="button" onclick="openToplijst('lijst')">Toplijst &amp; kaarten<span class="n">2</span></button>
             <button class="home-cat-link" type="button" onclick="openPanel('synop')">Synoptisch</button>
             <button class="home-cat-link" type="button" onclick="openPanel('hittekracht')">Hittekracht<span class="n">app KNMI</span></button>
@@ -1757,14 +1756,9 @@ html,body,.pagina-wrap {height:100%;min-height:0;margin:0!important;padding:0!im
       <iframe id="toplijst-frame" data-src="toplijst.html?v=20260713-toplijst-ui" style="width:100%;height:calc(90vh - 42px);border:none;" loading="lazy"></iframe>
     </div>
 
-    <!-- ── WAARNEMINGEN (NL + Europa als subtabs, consolidatie v4) ── -->
+    <!-- ── WAARNEMINGEN (Nederland; Europa staat in Live weer, #live-weer) ── -->
     <div class="panel" id="panel-actueel">
-      <div class="wl-subtabs">
-        <button class="wl-subtab actief" data-key="nl" onclick="openWaarn('nl')">Nederland</button>
-        <button class="wl-subtab"        data-key="eu" onclick="openWaarn('eu')">Europa</button>
-      </div>
-      <iframe id="actueel-frame" class="wl-frame" data-key="nl" data-src="actueel.html?v=20261125-jag" style="width:100%;height:calc(90vh - 44px);border:none;display:block;" loading="lazy"></iframe>
-      <iframe class="wl-frame" data-key="eu" data-lazy="europa.html" style="width:100%;height:calc(90vh - 44px);border:none;display:none;" loading="lazy"></iframe>
+      <iframe id="actueel-frame" class="wl-frame" data-key="nl" data-src="actueel.html?v=20261202-meetverloop" style="width:100%;height:90vh;border:none;display:block;" loading="lazy"></iframe>
     </div>
 
     <!-- ── HITTEKRACHT (KNMI-app per station, #hittekracht) ── -->
@@ -2555,15 +2549,14 @@ function openPluim(key, hashBijwerken = true) {
   return true;
 }
 function openWaarn(key, hashBijwerken = true) {
-  key = (key === "eu") ? "eu" : "nl";
+  // Europa is verhuisd naar Live weer (#live-weer); elke aanroep opent Nederland.
   openPanel("actueel", false, false);
-  wlSubtab("actueel", key);
-  document.getElementById("topbar-titel").textContent = key === "eu" ? "Waarnemingen Europa" : "Waarnemingen Nederland";
-  openTak("actueel", "nav-actueel-" + key);
-  zetKruimel("actueel", key === "eu" ? "Europa" : "Nederland");
-  frameRefresh("actueel", key);
-  if (hashBijwerken) history.replaceState(null, "", key === "eu" ? "#actueel-eu" : "#actueel");
-  trackProductOpen("actueel", key, key === "eu" ? "Waarnemingen Europa" : "Waarnemingen Nederland", key === "eu" ? "#actueel-eu" : "#actueel");
+  document.getElementById("topbar-titel").textContent = "Waarnemingen Nederland";
+  openTak("actueel", "nav-actueel-nl");
+  zetKruimel("actueel", "Nederland");
+  frameRefresh("actueel", "nl");
+  if (hashBijwerken) history.replaceState(null, "", "#actueel");
+  trackProductOpen("actueel", "nl", "Waarnemingen Nederland", "#actueel");
   return true;
 }
 function openDagrec(key, hashBijwerken = true) {
@@ -3605,7 +3598,7 @@ const ZOEK_EXTRA = {
   pluim: "pluimen ensemble ecmwf temperatuur de bilt dauwpunt zes stations neerslag viewer geavanceerd onweer cape verschil rotterdam maastricht",
   radar: "regen buien bliksem onweer hagel neerslag",
   satelliet: "wolken bewolking mtg meteosat true colour",
-  actueel: "waarnemingen stations temperatuur wind metingen tien minuten europa buitenland",
+  actueel: "waarnemingen stations temperatuur wind metingen tien minuten",
   toplijst: "warmste koudste natste records vandaag kaarten",
   synop: "druk isobaren fronten stationsmodel",
   hittekracht: "hittekracht wbgt hitte hitte-index warmte gevoelstemperatuur knmi app schaal 0 10 vandaag morgen station kaart",
@@ -3664,7 +3657,6 @@ const ZOEK_DIEP = [
   { label: "Pluim viewer", crumb: "Pluimen", actie: () => openPluim("viewer") },
   { label: "ECMWF overzicht", crumb: "Pluimen", actie: () => openPluim("ens6") },
   { label: "ECMWF uitgebreid", crumb: "Pluimen", actie: () => openPluim("ens6plus") },
-  { label: "Waarnemingen Europa", crumb: "Waarnemingen", actie: () => openWaarn("eu") },
   { label: "Dagrecords per jaar", crumb: "Dagrecords", actie: () => openDagrec("jaar") }
 ];
 function zoekNorm(s) { return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }

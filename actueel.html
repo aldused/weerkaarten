@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="waarnemingen.css?v=20261124-kaartkleuren">
+<link rel="stylesheet" href="waarnemingen.css?v=20261202-meetverloop">
 <script>
   (function(){
     function apply(t){ document.documentElement.setAttribute("data-theme", t === "dark" ? "dark" : "light"); }
@@ -19,6 +19,7 @@
   })();
 </script>
 <script src="kaartgrootte.js?v=20260912-1" defer></script>
+<script defer src="actueel-meetverloop.js?v=20261202-1"></script>
 </head>
 <body class="observations-page" data-view="map">
 <main class="actueel-shell">
@@ -56,6 +57,7 @@
     <button type="button" id="view-map" class="view-button active" aria-pressed="true" onclick="setObservationView('map')">Kaart</button>
     <button type="button" id="view-table" class="view-button" aria-pressed="false" onclick="setObservationView('table')">Alle metingen</button>
   </div>
+  <a class="quiet-button" href="#meetverloop">Meetverloop</a>
   <span class="toolbar-spacer"></span>
   <button type="button" class="quiet-button" id="map-expand" aria-pressed="false" onclick="toggleMapSize()">Meer kaartruimte</button>
   <details class="export-menu">
@@ -75,6 +77,13 @@
     <div class="kaart-header-band">
       <div><div class="links" id="map-title">Temperatuur</div><div class="sub" id="kaart-meting-sub">Waarnemingen KNMI</div></div>
       <div style="text-align:right;"><div class="rechts" id="kaart-dag">–</div><div class="rechts-sub" id="kaart-param-label">Temperatuur (°C)</div></div>
+    </div>
+    <div class="history-controls map-history" id="map-history" hidden>
+      <button type="button" class="mv-stap" id="mv-speel" aria-pressed="false" title="Afspelen" aria-label="Afspelen">▶</button>
+      <button type="button" class="mv-stap" id="mv-terug" title="10 minuten terug" aria-label="10 minuten terug">‹</button>
+      <input type="range" id="mv-tijd" min="0" aria-label="Kaarttijd">
+      <button type="button" class="mv-stap" id="mv-verder" title="10 minuten verder" aria-label="10 minuten verder">›</button>
+      <output id="mv-kaarttijd" for="mv-tijd">Nu</output>
     </div>
     <div class="kaart-container">
       <svg class="basemap" id="basemap-svg" viewBox="0 0 800 1100" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -129,6 +138,82 @@
   </aside>
 </div>
 
+<section id="meetverloop" class="mv" aria-labelledby="mv-heading">
+  <header class="mv-top">
+    <h1 id="mv-heading">Meetverloop</h1>
+    <p id="mv-status" role="status">KNMI-meetreeksen laden…</p>
+  </header>
+
+  <div class="mv-balk">
+    <span class="mv-noot">Stations vergelijken · klik op een naam voor het meteogram</span>
+    <select id="mv-voegtoe" aria-label="Station toevoegen"></select>
+  </div>
+  <div class="mv-kaartjes" id="mv-kaartjes"></div>
+
+  <div class="mv-periode">
+    <div class="mv-seg" id="mv-periode" role="group" aria-label="Periode"></div>
+    <div class="mv-seg" id="mv-zone" role="group" aria-label="Tijdzone">
+      <button type="button" data-v="Europe/Amsterdam">NL-tijd</button><button type="button" data-v="UTC">UTC</button>
+    </div>
+    <span class="mv-noot" id="mv-periode-noot"></span>
+  </div>
+
+  <section class="mv-paneel" aria-labelledby="mv-h-heat">
+    <div class="mv-balk">
+      <h2 id="mv-h-heat">Heatmap · stations × tijd</h2>
+      <div class="mv-seg" id="mv-heat-veld" role="group" aria-label="Meetwaarde heatmap">
+        <button type="button" data-v="ta">Temperatuur</button><button type="button" data-v="gevoel">Gevoel</button><button type="button" data-v="td">Dauwpunt</button>
+      </div>
+      <div class="mv-seg" id="mv-heat-orde" role="group" aria-label="Volgorde">
+        <button type="button" data-v="warm">Warmste boven</button><button type="button" data-v="noord">Noord → zuid</button>
+      </div>
+      <div class="mv-seg" id="mv-heat-set" role="group" aria-label="Stations">
+        <button type="button" data-v="sel">Gekozen stations</button><button type="button" data-v="alle">Alle stations</button>
+      </div>
+    </div>
+    <div class="mv-heatwrap" id="mv-heat" tabindex="0"></div>
+    <div class="mv-legenda" id="mv-heat-legenda"></div>
+  </section>
+
+  <section class="mv-paneel" aria-labelledby="mv-h-meteo">
+    <div class="mv-balk">
+      <h2 id="mv-h-meteo">Meteogram</h2>
+      <div class="mv-seg" id="mv-meteo-tabs" role="group" aria-label="Station meteogram"></div>
+      <select id="mv-meteo-ander" aria-label="Ander station"></select>
+      <span class="mv-noot" id="mv-meteo-noot"></span>
+    </div>
+    <div id="mv-meteogram"></div>
+    <p class="mv-noot mv-voet">Rechts van de lijnen: laatste waarde · stippellijn = middernacht · ≡ mist, ═ nevel, ◆ ijzel · beweeg over de grafiek voor alle waarden van dat tijdstip</p>
+  </section>
+
+  <section aria-labelledby="mv-h-verg">
+    <div class="mv-balk">
+      <h2 id="mv-h-verg">Vergelijking</h2>
+      <div class="mv-chips" id="mv-chips"></div>
+    </div>
+    <div class="mv-vgrid" id="mv-vergelijk"></div>
+  </section>
+
+  <section class="mv-paneel" aria-labelledby="mv-h-wind">
+    <div class="mv-balk">
+      <h2 id="mv-h-wind">Windspoor</h2>
+      <span class="mv-noot" id="mv-wind-noot"></span>
+    </div>
+    <div class="mv-windrij" id="mv-wind"></div>
+    <div class="mv-legenda" id="mv-wind-legenda"></div>
+  </section>
+
+  <details class="mv-bron">
+    <summary>Toelichting bij het meetverloop</summary>
+    <ul>
+      <li>Bron: KNMI Data Platform, 10-minutenwaarnemingen van de automatische weerstations (CC BY 4.0). Ruwe, niet-gevalideerde metingen.</li>
+      <li>Gevoelstemperatuur: windchill (JAG/TI) bij ≤ 10 °C en wind ≥ 4,8 km/h, anders gelijk aan de luchttemperatuur.</li>
+      <li>Neerslag per 10 minuten is afgeleid uit de gemeten intensiteit (mm/u ÷ 6); sommen alleen bij ≥ 80% van de metingen.</li>
+      <li>Luchtdruk: herleid naar zeeniveau (QNH); bij stations zonder QNH de druk op stationsniveau.</li>
+      <li>Het archief loopt tot 7 dagen terug; langere perioden vullen zich naarmate het archief groeit.</li>
+    </ul>
+  </details>
+</section>
 <div class="pagina-footer">© Ed Aldus WM · Data: KNMI</div>
 </main>
 
@@ -175,6 +260,7 @@ const PARAMS = {
 
 const GEDEELDE_KAARTPARAMS = new Set(["ta", "jag", "tg", "ff", "fx"]);
 let stationData = {}, huidigParam = "ta";
+let historischeKaart = null;
 let meetTijdLokaal = null;
 
 // Pak de laatste historie-timestamp over alle stations heen (UTC → Europe/Amsterdam HH:MM)
@@ -494,7 +580,7 @@ function tekenHeatmap(){
 
   const w = landMask.w, h = landMask.h;
   const punten = [];
-  Object.values(stationData).forEach(st => {
+  Object.values(historischeKaart ?? stationData).forEach(st => {
     if(!st || st.lon==null || st.lat==null) return;
     const val = _stationVal(st, huidigParam);
     if(val == null) return;
@@ -740,15 +826,41 @@ function tekenContouren(svg){
   }
 }
 
+// Houd dicht bij elkaar liggende kust- en havenstations afzonderlijk leesbaar.
+// De meetpunt-dot blijft op de echte positie staan; alleen waarde/pijl schuiven.
+const STATION_LABEL_OFFSETS = {
+  "IJmuiden": [-26,-5],
+  "Wijk aan Zee": [26,11],
+  "Texelhors": [27,-7],
+  "Den Helder": [-27,10],
+  "Rotterdam Geulhaven": [-34,-8],
+  "Rotterdam Airport": [34,13]
+};
+
 // Heatmap-stationsstijl: kleine dot + groot getal met witte halo
 function tekenHeatmapStation(svg, st){
   const cx = lonToX(st.lon), cy = latToY(st.lat);
+  const [dx,dy] = STATION_LABEL_OFFSETS[st.naam] || [0,0];
+  const lx = cx + dx, ly = cy + dy;
   const val = _stationVal(st, huidigParam);
   const g = ns("g");
+  const title = ns("title");
+  title.textContent = `${st.naam}: ${formatVal(st, huidigParam)}`;
+  g.appendChild(title);
+  koppelMeetstation(g, st);
   const dot = ns("circle");
   dot.setAttribute("cx", cx.toFixed(1)); dot.setAttribute("cy", cy.toFixed(1));
   dot.setAttribute("r","2"); dot.setAttribute("fill","#1a1a1a");
   g.appendChild(dot);
+
+  if(dx || dy){
+    const leader = ns("line");
+    leader.setAttribute("x1", cx.toFixed(1)); leader.setAttribute("y1", cy.toFixed(1));
+    leader.setAttribute("x2", lx.toFixed(1)); leader.setAttribute("y2", (ly-2).toFixed(1));
+    leader.setAttribute("stroke","#475569"); leader.setAttribute("stroke-width","1");
+    leader.setAttribute("opacity","0.72");
+    g.appendChild(leader);
+  }
 
   let tekst;
   if(huidigParam==="ff") tekst = msToBft(val) + "";
@@ -757,7 +869,7 @@ function tekenHeatmapStation(svg, st){
   else tekst = val.toFixed(1);
 
   const t = ns("text");
-  t.setAttribute("x", cx.toFixed(1)); t.setAttribute("y", (cy-7).toFixed(1));
+  t.setAttribute("x", lx.toFixed(1)); t.setAttribute("y", (ly-7).toFixed(1));
   t.setAttribute("text-anchor","middle");
   t.setAttribute("font-family","Arial,sans-serif");
   t.setAttribute("font-weight","700");
@@ -774,7 +886,7 @@ function tekenHeatmapStation(svg, st){
     const pijl = windpijl(st.dd);
     if(pijl){
       const pt = ns("text");
-      pt.setAttribute("x", (cx+12).toFixed(1)); pt.setAttribute("y", (cy+5).toFixed(1));
+      pt.setAttribute("x", (lx+12).toFixed(1)); pt.setAttribute("y", (ly+5).toFixed(1));
       pt.setAttribute("text-anchor","middle");
       pt.setAttribute("font-family","Arial,sans-serif");
       pt.setAttribute("font-weight","900");
@@ -824,6 +936,21 @@ function formatKaart(st, param) {
   return raw.toFixed(PARAMS[param].decimalen) + (PARAMS[param].eenheid === "°" ? "°" : "");
 }
 
+function koppelMeetstation(g, st) {
+  g.classList.add("history-map-station");
+  g.setAttribute("role", "button");
+  g.setAttribute("tabindex", "0");
+  g.setAttribute("aria-label", `Meetverloop ${st.naam}, ${formatKaart(st, huidigParam)}`);
+  const select = () => document.dispatchEvent(new CustomEvent("weerlab-meetstation", {detail: st.naam}));
+  g.addEventListener("click", select);
+  g.addEventListener("keydown", event => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      select();
+    }
+  });
+}
+
 function tekenKaart() {
   const svg = document.getElementById("nl-kaart");
   svg.innerHTML = "";
@@ -835,7 +962,7 @@ function tekenKaart() {
 
   const isHeatmap = HEATMAP_PARAMS.has(huidigParam);
 
-  Object.values(stationData).forEach(st => {
+  Object.values(historischeKaart ?? stationData).forEach(st => {
     if (!st || st.lon == null || st.lat == null) return;
     const val = getVal(st, huidigParam);
     if (val == null) return;
@@ -852,6 +979,7 @@ function tekenKaart() {
     const [bg, fg] = interpKleur(val, p.schaal, p.kleuren);
 
     const g = ns("g");
+    koppelMeetstation(g, st);
     const circle = ns("circle");
     circle.setAttribute("cx", cx); circle.setAttribute("cy", cy);
     circle.setAttribute("r", 22); circle.setAttribute("fill", bg); circle.setAttribute("fill-opacity", "0.72");
@@ -974,8 +1102,10 @@ function tekenLegenda() {
     ff: "Kleuren tonen de windsnelheid in m/s · getallen zijn stationsmetingen in Bft.",
     jag: "JAG/TI gebruikt temperatuur en gemiddelde wind. Boven 10 °C is er geen waarde. Bij minder dan 1,3 m/s geldt de luchttemperatuur als benadering.",
   };
-  document.getElementById("map-note").textContent = kaartNotities[huidigParam] ||
-    "Kleuren tonen het ruimtelijke verloop · getallen zijn stationsmetingen.";
+  document.getElementById("map-note").textContent = historischeKaart
+    ? "Stand op het gekozen tijdstip · ontbrekende waarden blijven leeg."
+    : kaartNotities[huidigParam] ||
+      "Kleuren tonen het ruimtelijke verloop · getallen zijn stationsmetingen.";
   if (GEDEELDE_KAARTPARAMS.has(huidigParam)) {
     legenda.innerHTML = kaartLegendaItems(p);
     return;
@@ -1062,6 +1192,7 @@ function laadActueel() {
         maakLandMask();
       }
       tekenAlles();
+      document.dispatchEvent(new CustomEvent("weerlab-waarnemingen", {detail: stationData}));
     })
     .catch(e => {
       console.error("Laden mislukt:", e);

@@ -27,6 +27,7 @@
     wind:'<path d="M3 8h12a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h5a3 3 0 1 1-3 3"/>',
     lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',
     menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+    pulse:'<path d="M2 12h4l3-8 5 16 3-8h5"/>',
   };
   const icon = (name, cls='') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths[name] || paths.map}</svg>`;
   const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -248,6 +249,10 @@
         history.replaceState(null,'','#'+raw);
       }
     }
+    // De oude pagina met Europese waarnemingen is opgegaan in Live weer.
+    if(byId.has('live-weer') && /^(europa|actueel-eu|actueel\/eu)$/.test(raw.split('?')[0])){
+      raw='live-weer';history.replaceState(null,'','#live-weer');
+    }
     // De oude modelvergelijkers hebben één opvolger op de voormalige Weerkaart-plek.
     if(/^weerkaarten-(vierluik|hires4|hires6|global4)$/.test(raw.split('?')[0])){
       raw='weerkaart';history.replaceState(null,'','#weerkaart');
@@ -300,16 +305,18 @@
     $('#desktop-nav').innerHTML=navLink('start')+'<div class="nav-label">Ontdek het weer</div>'+(site.navItems || ['nu','verwachting','terugkijken']).map(navLink).join('')+'<div class="nav-divider"></div>'+navLink('favorieten');
     $('.sidebar-bottom [data-route]')?.setAttribute('aria-current',state.page==='professioneel'?'page':'false');
     $('#mobile-nav').innerHTML=['start',...(site.navItems || ['nu','verwachting','terugkijken'])].map(id=>`<a href="#${id}" ${state.page===id?'aria-current="page"':''}>${icon(categories[id].icon)}<span>${categories[id].name}</span></a>`).join('')+`<button id="open-menu" aria-haspopup="dialog" aria-controls="menu-dialog" aria-expanded="${dialog.open}">${icon('menu')}<span>Menu</span></button>`;
-    const extraLinks=site.extraLinks || [{href:'index.html#pluimstudio',name:'Pluimstudio',icon:'chart',product:'pluimstudio'},{href:'index.html#waarschuwingen',name:'Waarschuwingen',icon:'warning',product:'waarschuwingen'},{href:'index.html#krantenredactie',name:'Krantenredactie',icon:'text'},{href:'index.html#nieuws',name:'Wat is nieuw'},{href:'index_be.html',name:'Weer in België'},{href:'/cdn-cgi/access/logout',name:'Uitloggen'}];
+    const extraLinks=site.extraLinks || [{href:'index.html#krantenredactie',name:'Krantenredactie',icon:'text',product:'krantenredactie'},{href:'index.html#nieuws',name:'Wat is nieuw'},{href:'index_be.html',name:'Weer in België'},{href:'/cdn-cgi/access/logout',name:'Uitloggen'}];
     const dialogNav=$('#dialog-nav');
     dialogNav.innerHTML=['start',...(site.navItems || ['nu','verwachting','terugkijken']),'favorieten',...(categories.professioneel?['professioneel']:[])].map(navLink).join('')+extraLinks.map(link=>`<a href="${escape(link.href)}" class="nav-link"${link.product?` data-product-link="${escape(link.product)}"`:''}>${link.icon?icon(link.icon):''}${link.prefix?`<span aria-hidden="true">${escape(link.prefix)}</span>`:''}${escape(link.name)}</a>`).join('');
-    const winterNav=$('.sidebar .winter-nav');
-    if(winterNav){
-      for(const link of winterNav.querySelectorAll('a')){
-        if(link.hash.slice(1)===state.product?.id) link.setAttribute('aria-current','page');
-        else link.removeAttribute('aria-current');
-      }
-      dialogNav.insertBefore(winterNav.cloneNode(true),dialogNav.querySelector('[href="index.html#nieuws"]'));
+    // De groepen "Snel naar" en "Winter" staan één keer in index.html; het
+    // mobiele menu krijgt een kopie, zodat beide menu's dezelfde indeling houden.
+    const dialogAnchor=dialogNav.querySelector('[data-route="professioneel"]')||dialogNav.querySelector('[href="index.html#krantenredactie"]')||dialogNav.querySelector('[href="index.html#nieuws"]');
+    for(const group of document.querySelectorAll('.sidebar>.nav-group')){
+      const copy=group.cloneNode(true);
+      copy.removeAttribute('aria-labelledby');
+      const label=copy.querySelector('.nav-label');
+      if(label){copy.setAttribute('aria-label',label.textContent);label.removeAttribute('id');}
+      dialogNav.insertBefore(copy,dialogAnchor);
     }
     const productId=state.product?.id;
     const isWarning=productId==='waarschuwingen'||productId==='waarschuwingen-archief';
@@ -347,7 +354,7 @@
   function favoriteChips(){return [...savedPages.map(p=>({href:p.url,name:p.title})),...favorites.map(id=>byId.get(id))].slice(0,4).map(p=>`<a class="favorite-chip" href="${escape(p.href)}">${escape(p.name)}${icon('chevron')}</a>`).join('');}
   function home(){
     const browse=site.browse || [
-      {id:'nu',description:'Wat gebeurt er op dit moment?',links:[['radar','Radar & buien'],['satelliet','Satellietbeelden'],['actueel','Waarnemingen']]},
+      {id:'nu',description:'Wat gebeurt er op dit moment?',links:[['radar','Radar & buien'],['live-weer','Live weer'],['satelliet','Satellietbeelden']]},
       {id:'verwachting',description:'Wat kun je de komende dagen verwachten?',links:[['#verwachting?type=kaarten','Weerkaarten'],['#verwachting?type=pluim','Pluimen & kansen'],['#verwachting?type=tekst','Weerbericht']]},
       {id:'terugkijken',description:'Zoek een eerdere dag, tel warme dagen of bekijk records.',links:[['archief','Weer op een datum'],['records','Records & dagen tellen'],['#terugkijken?type=alles','Alle onderwerpen']]},
     ];
@@ -684,7 +691,7 @@
       restoringPageView=false;
       const frame=previousFrame.cloneNode(false);
       frame.hidden=false;frame.dataset.route=route;frame.title=title;
-      frame.src=state.product?.src || 'product-host.html?v=20261127-minimumtijd'+(location.hostname==='127.0.0.1' && new URLSearchParams(location.search).get('localData')==='1'?'&localData=1':'')+'#'+route;
+      frame.src=state.product?.src || 'product-host.html?v=20261202-liveweer'+(location.hostname==='127.0.0.1' && new URLSearchParams(location.search).get('localData')==='1'?'&localData=1':'')+'#'+route;
       if(state.product?.id==='weerkaart-europa'){
         const url=new URL(frame.src,location.href),tab=new URLSearchParams(route.split('?')[1]||'').get('tab');
         if(tab==='overzicht')url.hash='overzicht';frame.src=url.href;
