@@ -8,7 +8,8 @@
 *{box-sizing:border-box}body{margin:0;background:#0d1420;color:#e6ecf5;font-family:system-ui,sans-serif;height:100vh;display:flex;flex-direction:column}nav{display:flex;gap:8px;flex-wrap:wrap;padding:12px;background:#172235;border-bottom:1px solid #2a3a55}button{font:inherit;font-size:13px;padding:10px 14px;border:1px solid #40516e;border-radius:8px;color:#e6ecf5;background:transparent;cursor:pointer}button[aria-pressed=true]{background:#88aaff;color:#0d1420;border-color:#88aaff}button:focus-visible{outline:2px solid white;outline-offset:2px}iframe{width:100%;flex:1;min-height:0;border:0}
 #mosmix-regen{padding:8px 12px;background:#172235;border-bottom:1px solid #2a3a55;font-size:13px}#mosmix-regen summary{cursor:pointer}#mosmix-regen select{font:inherit}#mosmix-regen .regen-tabel{max-height:min(26vh,16rem);overflow:auto}#mosmix-regen table{border-collapse:collapse}#mosmix-regen th,#mosmix-regen td{padding:5px 10px;text-align:left;border-bottom:1px solid #40516e}
 nav{padding:8px 12px;gap:6px}nav button{font-size:12px;padding:8px 12px;min-height:36px}#mosmix-regen{font-size:12px;padding:6px 12px}#mosmix-regen p{max-width:95ch}#mosmix-regen .regen-tabel{max-height:230px}#mosmix-regen th{white-space:nowrap}#mosmix-regen td{font-variant-numeric:tabular-nums}
-nav {flex:none}
+nav {flex:none;align-items:center}nav span{color:#aebbd0;font-size:12px}
+#mosmix-regen[hidden]{display:none}
 nav[hidden] {display:none}
 @media(forced-colors:active) {
   nav button[aria-pressed="true"] {
@@ -19,14 +20,12 @@ nav[hidden] {display:none}
 </style>
 </head>
 <body>
-<nav aria-label="Temperatuur kiezen">
-<button type="button" data-view="grondtemp" aria-pressed="true">Gras · 10 cm</button>
-<button type="button" data-view="tn" aria-pressed="false">Minimum</button>
-<button type="button" data-view="tx" aria-pressed="false">Maximum</button>
-<button type="button" data-view="mos" aria-pressed="false">MOS &amp; controle</button>
+<nav aria-label="Terug naar de kaarten" hidden>
+<button type="button" id="naarKaart">← Terug naar de temperatuurkaarten</button>
+<span>MOS &amp; controle · verificatie van WGT-, TN- en TX-MOS</span>
 </nav>
 <iframe title="Grondtemperatuur op 10 cm" id="temperature"></iframe>
-<details id="mosmix-regen">
+<details id="mosmix-regen" hidden>
 <summary>DWD MOSMIX · temperatuur en neerslag vergelijken</summary>
 <p><label>Station <select disabled></select></label></p>
 <p role="status"></p>
@@ -38,10 +37,13 @@ nav[hidden] {display:none}
 <script defer src="mosmix-beta-regen.js?v=20261121-overzicht"></script>
 
 <script>
-const temperatureMenu = document.querySelector('nav[aria-label="Temperatuur kiezen"]');
-temperatureMenu.hidden = window.parent !== window && new URLSearchParams(location.search).get('embeddedMenu') === '1';
-const views={grondtemp:'demo_wgt_grondtemp.html?v=20261202-kaart',tn:'demo_wgt_grondtemp.html?laag=tn&v=20261202-kaart',tx:'demo_wgt_tx.html?v=20261202-kaart',mos:'demo_wgt_mos.html?v=20261121-overzicht'};
+// Kaartkeuze (minimum 10 cm / 2 m, maximum) zit in de kaartpagina zelf; "MOS & controle" staat in de paginakop.
+const terugBalk = document.querySelector('nav');
+const mosmixVergelijking = document.getElementById('mosmix-regen');
+const views={grondtemp:'demo_wgt_grondtemp.html?v=20261202-mosmix',tn:'demo_wgt_grondtemp.html?laag=tn&v=20261202-mosmix',tx:'demo_wgt_tx.html?v=20261202-mosmix',mos:'demo_wgt_mos.html?v=20261121-overzicht'};
+const titles={grondtemp:'Gras- en luchttemperatuur',tn:'Minimumtemperatuur 2 m',tx:'Maximumtemperatuur',mos:'MOS & controle'};
 const movedViews={"rijnmond":"temperatuur-rijnmond.html","neerslag":"neerslag-rijnmond.html"};
+let laatsteKaart = 'grondtemp';
 function show() {
   const tab = location.hash.slice(1);
   if (Object.hasOwn(movedViews,tab)) {
@@ -49,18 +51,17 @@ function show() {
     return;
   }
   const key = Object.hasOwn(views,tab) ? tab : 'grondtemp';
+  if (key !== 'mos') laatsteKaart = key;
   const previousFrame = document.getElementById('temperature');
   const frame = previousFrame.cloneNode(false);
-  for (const button of temperatureMenu.querySelectorAll('[data-view]')) {
-    const active = button.dataset.view === key;
-    button.setAttribute('aria-pressed',String(active));
-    if (active) frame.title = button.textContent;
-  }
-  temperatureMenu.hidden = key !== "mos" || (window.parent !== window && new URLSearchParams(location.search).get("embeddedMenu") === "1");
+  frame.title = titles[key];
+  terugBalk.hidden = key !== 'mos';
+  mosmixVergelijking.hidden = key !== 'mos';
   frame.src = views[key];
   previousFrame.replaceWith(frame);
 }
-document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>{location.hash=button.dataset.view;}));window.addEventListener('hashchange',show);show();
+document.getElementById('naarKaart').addEventListener('click',()=>{location.hash = laatsteKaart === 'grondtemp' ? '' : laatsteKaart;});
+window.addEventListener('hashchange',show);show();
 </script>
 </body>
 </html>
