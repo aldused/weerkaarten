@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="nl">
+<head><script src="/weerlab-native-only.js?v=20261027-audit2"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mist en zicht · Weerlab</title>
+<meta name="description" content="Weerlab zicht-MOS (bèta): kans op mist en slecht zicht per uur voor heel Nederland, uit vijf weermodellen, KNMI-zichtmetingen en de DWD MOSMIX-mistkans.">
+<link rel="preconnect" href="https://data.weerlab.nl" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{
+  --primary:#00205b; --primary-soft:#eff6ff; --accent:#2ec4e8;
+  --bg:#f6f8fb; --bg-soft:#eef2f7; --surface:#ffffff; --surface-muted:#f8fafc;
+  --border:#e3e8ef; --border-strong:#cbd5e1; --text:#0f172a; --muted:#64748b; --soft:#94a3b8;
+  --success-ink:#047857; --voorlopig-ink:#9a5b00; --danger:#cc0000;
+  --font:"DM Sans",ui-sans-serif,system-ui,sans-serif; --mono:"DM Mono",ui-monospace,monospace;
+  --shadow:0 2px 4px rgba(15,23,42,.05),0 4px 12px rgba(15,23,42,.06);
+}
+:root[data-theme="dark"]{
+  --primary-soft:#12203d; --accent:#38d1f0;
+  --bg:#0b1220; --bg-soft:#0f1728; --surface:#121a2b; --surface-muted:#0e1629;
+  --border:#1f2a40; --border-strong:#334155; --text:#e5ecf6; --muted:#8292ac; --soft:#5b6a84;
+  --success-ink:#34d399; --voorlopig-ink:#fbbf24;
+  --shadow:0 2px 4px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --primary-soft:#12203d; --accent:#38d1f0;
+    --bg:#0b1220; --bg-soft:#0f1728; --surface:#121a2b; --surface-muted:#0e1629;
+    --border:#1f2a40; --border-strong:#334155; --text:#e5ecf6; --muted:#8292ac; --soft:#5b6a84;
+    --success-ink:#34d399; --voorlopig-ink:#fbbf24;
+    --shadow:0 2px 4px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 var(--font)}
+.wrap{max-width:1280px;margin:0 auto;padding:16px}
+h1{font:800 22px/1.2 var(--font);margin:0 0 4px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 12px}
+.terug{display:inline-block;font-size:12.5px;font-weight:600;text-decoration:none;margin-bottom:8px;color:var(--primary)}
+:root[data-theme="dark"] .terug{color:var(--accent)}
+.terug[hidden]{display:none}
+.routes{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 12px}
+.routes button{height:36px;padding:0 12px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;cursor:pointer;font:600 13px var(--font)}
+.routes button[aria-current="page"]{background:var(--primary);color:#fff;border-color:var(--primary)}
+.badge{display:inline-block;font:600 11px var(--font);padding:1px 7px;border-radius:999px;background:var(--primary-soft);color:var(--primary);vertical-align:middle;margin-left:6px}
+:root[data-theme="dark"] .badge{color:var(--accent)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .badge{color:var(--accent)}}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
+@media (max-width:900px){.grid{grid-template-columns:1fr}}
+.paneel{background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);padding:12px}
+.paneel h2{font:700 15px/1.3 var(--font);margin:0 0 8px}
+.keuze{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}
+.keuze button,.tk button{border:1px solid var(--border);background:var(--surface-muted);color:var(--text);border-radius:8px;cursor:pointer;font:600 13px var(--font);font-variant-numeric:tabular-nums}
+.keuze button{height:36px;padding:0 12px}
+.keuze button[aria-pressed="true"],.tk button[aria-pressed="true"]{background:var(--primary);color:#fff;border-color:var(--primary)}
+.tijd{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.tk{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.tk.dagen button{height:44px;min-width:92px;padding:0 12px}
+.tk.uren button{height:36px;min-width:40px;padding:0 6px}
+.tk button.nacht{background:var(--bg-soft)}
+.tk button.nacht[aria-pressed="true"]{background:var(--primary)}
+.tk .play{min-width:44px;font-size:15px}
+.tijd-info{font-size:12.5px;color:var(--muted)}
+.tijd-info b{color:var(--text)}
+#kaart{height:620px;border-radius:8px;border:1px solid var(--border);background:var(--bg-soft)}
+@media (max-width:600px){#kaart{height:480px}}
+.legenda{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+.legenda i{display:inline-block;width:22px;height:12px;border-radius:2px;border:1px solid var(--border)}
+.melding{border:1px solid var(--border);border-left:3px solid var(--voorlopig-ink);background:var(--surface);border-radius:0 8px 8px 0;padding:8px 12px;font-size:12.5px;margin:0 0 10px}
+table{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{padding:4px 6px;border-bottom:1px solid var(--border);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600}
+.goed{color:var(--success-ink);font-weight:700}
+.klein{font-size:12px;color:var(--muted)}
+.plaats-kop{font:700 14px var(--font);margin:0 0 2px}
+svg.graf{width:100%;height:190px;display:block}
+svg.graf text{font:11px var(--font);fill:var(--muted)}
+.leaflet-container{font-family:var(--font)}
+.stn-lbl{font:700 10.5px/1 var(--font);color:#0f172a;background:rgba(255,255,255,.88);border:1px solid #94a3b8;border-radius:4px;padding:2px 3px;white-space:nowrap;text-align:center}
+.stn-lbl.mist{background:#4c1d95;color:#fff;border-color:#4c1d95}
+details summary{cursor:pointer;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="terug" id="terugLink" href="index.html#speciale-mos-mix">← Speciale MOS/MIX</a>
+  <h1>Mist en zicht <span class="badge">bèta</span></h1>
+  <p class="sub" id="sub">Kans op mist en slecht zicht per uur · laden…</p>
+  <div class="routes" role="group" aria-label="Andere kaarten">
+    <button type="button" data-route="grondtemp">Minimum 10 cm</button>
+    <button type="button" data-route="tn">Minimum 2 m</button>
+    <button type="button" data-route="tx">Maximum 2 m</button>
+    <button type="button" aria-current="page">Mist en zicht</button>
+    <button type="button" data-route="mos" title="Verificatie van de MOS tegen KNMI-metingen en vergelijking met DWD MOSMIX">MOS &amp; controle</button>
+  </div>
+  <div id="melding"></div>
+  <div class="grid">
+    <div class="paneel">
+      <div class="keuze" id="keuze" role="group" aria-label="Kaartlaag"></div>
+      <div class="tijd">
+        <div class="tk dagen" id="dagen"></div>
+        <div class="tk uren" id="uren"></div>
+        <div class="tijd-info" id="tijdinfo"></div>
+      </div>
+      <div id="kaart"></div>
+      <div class="legenda" id="legenda"></div>
+      <p class="klein">Rooster 5 × 5 km. Labels: actueel gemeten zicht op de KNMI-stations (paars = mist, &lt; 1000 m). Klik op de kaart voor het verloop per uur.</p>
+    </div>
+    <div>
+      <div class="paneel" style="margin-bottom:16px">
+        <h2>Verloop per uur</h2>
+        <div id="plaats" class="klein">Klik op de kaart.</div>
+      </div>
+      <div class="paneel" style="margin-bottom:16px">
+        <h2>Hoe goed is het?</h2>
+        <div id="verif" class="klein">laden…</div>
+      </div>
+      <div class="paneel">
+        <h2>Hoe het werkt</h2>
+        <div class="klein">
+          <p>Doel is het <b>gemeten zicht op het uur</b> op de 25 KNMI-stations die zicht meten. Mist = zicht &lt; 1000 m, dichte mist &lt; 200 m.</p>
+          <p><b>1. Modellen → kans.</b> Uit HARMONIE, ICON-D2, ICON-EU, ECMWF en GFS: dauwpuntsspreiding (T − Td), wind, bewolking, afkoeling en neerslag van de uren ervoor, zonshoogte, seizoen en afstand tot zee en binnenwater. Een gradient-boostingmodel per drempel en termijn, getraind op sep 2024 – nu, daarna gekalibreerd.</p>
+          <p><b>2. Meting erbij.</b> Het actueel gemeten zicht stuurt de eerste ~12 uur bij (sterk in het eerste uur, uitgewerkt na 10–12 uur), uitgespreid over 20 km rond elk station.</p>
+          <p><b>3. DWD MOSMIX.</b> De mistkans van de Duitse weerdienst (wwM) telt voor 50 % mee, in de eerste 6 uur na de meting oplopend van 0 naar 50 %. Samen scoren ze beter dan elk apart.</p>
+          <p>Getoetst tot 60 uur vooruit; dagen daarna zijn een indicatie.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="weerlab_basemap.js?v=20260923-1"></script>
+<script>
+try { const t = localStorage.getItem("weerlab_theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) {}
+document.querySelectorAll("[data-route]").forEach(button => {
+  button.onclick = () => {
+    const route = button.dataset.route;
+    if (window.parent !== window && /\/beta_temperaturen(?:\.html)?$/.test(new URL(document.referrer || location.href).pathname)) {
+      window.parent.location.hash = route;
+    } else {
+      location.href = "beta_temperaturen.html#" + route;
+    }
+  };
+});
+if (window.self !== window.top) document.getElementById("terugLink").hidden = true;
+const LOKAAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || location.protocol === "file:";
+const BASE = LOKAAL ? "wgt/" : "https://data.weerlab.nl/";
+const AMS = "Europe/Amsterdam";
+const LAGEN = [
+  {id: "200", naam: "Kans < 200 m"}, {id: "500", naam: "Kans < 500 m"},
+  {id: "1000", naam: "Kans op mist (< 1 km)"}, {id: "klasse", naam: "Verwacht zicht"},
+];
+const KLASSE_KLEUR = ["#3b0764", "#6d28d9", "#a78bfa", "#ddd6fe", null];
+const KANS_STAP = [[5, "#ede9fe"], [10, "#ddd6fe"], [20, "#c4b5fd"], [30, "#a78bfa"], [45, "#8b5cf6"], [60, "#7c3aed"], [75, "#5b21b6"], [90, "#3b0764"]];
+let J, T, C, kans = {}, klasseA, laag = "1000", ti = 0, kaart, cellen = [], gekozen = null, merk = null, stnLaag;
+
+function dec(b64) { const s = atob(b64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
+function fmtT(iso, o) { return new Date(iso).toLocaleString("nl-NL", Object.assign({timeZone: AMS}, o)); }
+function lokUur(iso) { return +fmtT(iso, {hour: "2-digit", hourCycle: "h23"}); }
+function kansKleur(p) { if (p === 255 || p < KANS_STAP[0][0]) return null; let k = null; for (const [g, c] of KANS_STAP) if (p >= g) k = c; return k; }
+function waarde(c, t) { return laag === "klasse" ? klasseA[t * C + c] : kans[laag][t * C + c]; }
+function kleur(c, t) { const v = waarde(c, t); if (v === 255) return null; return laag === "klasse" ? KLASSE_KLEUR[v] : kansKleur(v); }
+
+async function laad() {
+  const r = await fetch(BASE + "wgt_zicht.json?t=" + Date.now(), {cache: "no-cache"});
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  J = await r.json();
+  T = J.tijden.length; C = J.rooster.iy.length;
+  for (const d of J.drempels_m) kans[d] = dec(J.kans[d]);
+  klasseA = dec(J.klasse);
+  const nu = Date.now();
+  ti = Math.max(0, J.tijden.findIndex(t => new Date(t).getTime() >= nu - 30 * 60e3));
+}
+
+function bouwKaart() {
+  kaart = L.map("kaart", {zoomSnap: 0.25, attributionControl: true, preferCanvas: true}).fitBounds([[50.72, 3.3], [53.6, 7.25]]);
+  try { WeerlabOndergrond.voegToe(kaart, {donker: document.documentElement.dataset.theme === "dark"}).volgThema(); } catch (e) {}
+  const R = J.rooster, rd = L.canvas({padding: 0.2});
+  for (let c = 0; c < C; c++) {
+    const la = R.lat0 + R.iy[c] * R.dlat, lo = R.lon0 + R.ix[c] * R.dlon;
+    const rect = L.rectangle([[la - R.dlat / 2, lo - R.dlon / 2], [la + R.dlat / 2, lo + R.dlon / 2]],
+      {renderer: rd, stroke: false, fillOpacity: 0, interactive: false});
+    rect.addTo(kaart); cellen.push(rect);
+  }
+  kaart.on("click", e => kiesCel(e.latlng.lat, e.latlng.lng));
+  stnLaag = L.layerGroup().addTo(kaart);
+  for (const g of J.gemeten) {
+    const m = g.vv < 1000, tekst = g.vv >= 10000 ? ">10 km" : g.vv >= 1000 ? (g.vv / 1000).toFixed(1).replace(".", ",") + " km" : Math.round(g.vv / 10) * 10 + " m";
+    L.marker([g.lat, g.lon], {icon: L.divIcon({className: "", html: `<div class="stn-lbl${m ? " mist" : ""}" title="${g.naam}">${tekst}</div>`, iconSize: [46, 16], iconAnchor: [23, 8]})}).addTo(stnLaag);
+  }
+}
+
+function teken() {
+  for (let c = 0; c < C; c++) {
+    const k = kleur(c, ti);
+    cellen[c].setStyle(k ? {fillColor: k, fillOpacity: 0.78} : {fillOpacity: 0});
+  }
+  const t = J.tijden[ti], lead = (new Date(t) - new Date(J.analyse_utc)) / 36e5;
+  document.getElementById("tijdinfo").innerHTML = `<b>${fmtT(t, {weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit"})}</b> · +${Math.round(lead)} u` +
+    (lead > 60 ? ` · <span style="color:var(--voorlopig-ink)">voorbij de getoetste termijn (60 u)</span>` : "");
+  stnLaag && (ti <= 1 ? stnLaag.addTo(kaart) : stnLaag.remove());
+  knoppen();
+  if (gekozen) grafiek();
+}
+
+function knoppen() {
+  const dagen = [...new Set(J.tijden.map(t => fmtT(t, {year: "numeric", month: "2-digit", day: "2-digit"})))];
+  const dHuidig = fmtT(J.tijden[ti], {year: "numeric", month: "2-digit", day: "2-digit"});
+  const dEl = document.getElementById("dagen"); dEl.innerHTML = "";
+  for (const d of dagen) {
+    const i0 = J.tijden.findIndex(t => fmtT(t, {year: "numeric", month: "2-digit", day: "2-digit"}) === d);
+    const b = document.createElement("button");
+    b.textContent = fmtT(J.tijden[i0], {weekday: "short", day: "numeric", month: "short"});
+    b.setAttribute("aria-pressed", d === dHuidig);
+    b.onclick = () => { const uur = lokUur(J.tijden[ti]); let j = J.tijden.findIndex(t => fmtT(t, {year: "numeric", month: "2-digit", day: "2-digit"}) === d && lokUur(t) === uur); ti = j >= 0 ? j : i0; teken(); };
+    dEl.appendChild(b);
+  }
+  const uEl = document.getElementById("uren"); uEl.innerHTML = "";
+  const terug = document.createElement("button"); terug.className = "play"; terug.textContent = "‹"; terug.onclick = () => { ti = Math.max(0, ti - 1); teken(); };
+  uEl.appendChild(terug);
+  J.tijden.forEach((t, i) => {
+    if (fmtT(t, {year: "numeric", month: "2-digit", day: "2-digit"}) !== dHuidig) return;
+    const b = document.createElement("button"), u = lokUur(t);
+    b.textContent = String(u).padStart(2, "0"); b.setAttribute("aria-pressed", i === ti);
+    if (u < 8 || u >= 18) b.className = "nacht";
+    b.onclick = () => { ti = i; teken(); };
+    uEl.appendChild(b);
+  });
+  const verder = document.createElement("button"); verder.className = "play"; verder.textContent = "›"; verder.onclick = () => { ti = Math.min(T - 1, ti + 1); teken(); };
+  uEl.appendChild(verder);
+}
+
+function bouwKeuze() {
+  const el = document.getElementById("keuze");
+  for (const l of LAGEN) {
+    const b = document.createElement("button"); b.textContent = l.naam; b.setAttribute("aria-pressed", l.id === laag);
+    b.onclick = () => { laag = l.id; [...el.children].forEach(x => x.setAttribute("aria-pressed", x === b)); legenda(); teken(); };
+    el.appendChild(b);
+  }
+}
+
+function legenda() {
+  const el = document.getElementById("legenda");
+  if (laag === "klasse") {
+    el.innerHTML = J.klassen.slice(0, 4).map((k, i) => `<span><i style="background:${KLASSE_KLEUR[i]}"></i> ${k}</span>`).join("") + `<span><i></i> ${J.klassen[4]}</span><span>· meest waarschijnlijke zicht (mediaan)</span>`;
+  } else {
+    el.innerHTML = "<span>kans</span>" + KANS_STAP.map(([g, c], i) => `<span><i style="background:${c}"></i> ${g}${i === KANS_STAP.length - 1 ? "+" : ""}%</span>`).join("");
+  }
+}
+
+function kiesCel(lat, lon) {
+  const R = J.rooster;
+  const iy = Math.round((lat - R.lat0) / R.dlat), ix = Math.round((lon - R.lon0) / R.dlon);
+  let c = -1;
+  for (let i = 0; i < C; i++) if (R.iy[i] === iy && R.ix[i] === ix) { c = i; break; }
+  if (c < 0) return;
+  gekozen = c;
+  merk && merk.remove();
+  merk = L.circleMarker([R.lat0 + iy * R.dlat, R.lon0 + ix * R.dlon], {radius: 6, color: "#0f172a", weight: 2, fillColor: "#fff", fillOpacity: 1}).addTo(kaart);
+  grafiek();
+}
+
+function grafiek() {
+  const c = gekozen, W = 360, H = 190, l = 30, r = 6, o = 22, b = 6;
+  const n = Math.min(T, 72), x = i => l + (W - l - r) * i / (n - 1), y = p => b + (H - o - b) * (1 - p / 100);
+  const kl = {"200": "#3b0764", "500": "#7c3aed", "1000": "#a78bfa"};
+  let s = `<svg class="graf" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">`;
+  for (let i = 0; i < n; i++) { const u = lokUur(J.tijden[i]); if (u < 8 || u >= 18) s += `<rect x="${x(i) - (W - l - r) / (2 * (n - 1))}" y="${b}" width="${(W - l - r) / (n - 1)}" height="${H - o - b}" fill="var(--bg-soft)"/>`; }
+  for (const p of [0, 25, 50, 75, 100]) s += `<line x1="${l}" x2="${W - r}" y1="${y(p)}" y2="${y(p)}" stroke="var(--border)"/><text x="${l - 4}" y="${y(p) + 3}" text-anchor="end">${p}</text>`;
+  for (let i = 0; i < n; i++) { const u = lokUur(J.tijden[i]); if (u === 0) s += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${fmtT(J.tijden[i], {weekday: "short"})}</text>`; }
+  for (const d of ["1000", "500", "200"]) {
+    let p = "", started = false;
+    for (let i = 0; i < n; i++) { const v = kans[d][i * C + c]; if (v === 255) { started = false; continue; } p += (started ? "L" : "M") + x(i).toFixed(1) + "," + y(v).toFixed(1); started = true; }
+    s += `<path d="${p}" fill="none" stroke="${kl[d]}" stroke-width="${d === "1000" ? 2.2 : 1.6}"/>`;
+  }
+  s += `<line x1="${x(ti)}" x2="${x(ti)}" y1="${b}" y2="${H - o}" stroke="var(--text)" stroke-dasharray="3 3"/></svg>`;
+  const v = k => kans[k][ti * C + c];
+  document.getElementById("plaats").innerHTML = `<div class="plaats-kop">${J.plaats[c] || "Cel " + c}</div>
+    <div class="klein">Nu gekozen uur: mist ${v("1000")}% · &lt; 500 m ${v("500")}% · &lt; 200 m ${v("200")}% · verwacht zicht ${J.klassen[klasseA[ti * C + c]] || "–"}</div>${s}
+    <div class="legenda"><span><i style="background:#a78bfa"></i> &lt; 1 km</span><span><i style="background:#7c3aed"></i> &lt; 500 m</span><span><i style="background:#3b0764"></i> &lt; 200 m</span><span>· grijs = nacht (18–08)</span></div>`;
+}
+
+function verificatie() {
+  const V = J.verificatie, el = document.getElementById("verif");
+  if (!V) { el.textContent = "Nog geen verificatie."; return; }
+  const pct = x => (x * 100).toFixed(0) + "%", f = x => x.toFixed(3).replace(".", ",");
+  const LN = {d0: "0-12 u", d1: "24-36 u", d2: "48-60 u"};
+  let h = `<p>Walk-forward: telkens alleen getraind op eerdere maanden, getoetst op de volgende 3 maanden (${V.leads.d0.periode[0].slice(0, 7)} – ${V.leads.d0.periode[1].slice(0, 7)}, ~380.000 stationsuren per termijn). <b>Skill</b> = winst in Brier-score t.o.v. klimatologie (0 = niet beter, 100% = perfect).</p>
+    <table><tr><th>mist &lt; 1 km</th><th>skill MOS</th><th>ruwe regel*</th><th>trefzekerheid (AUC)</th></tr>`;
+  for (const L of ["d0", "d1", "d2"]) { const d = V.leads[L].drempel["1000"]; h += `<tr><td>${LN[L]}</td><td class="goed">${pct(d.bss)}</td><td>${pct(d.bss_naief)}</td><td>${f(d.auc)}</td></tr>`; }
+  h += `</table><p class="klein">* logistische regel op gemengde T−Td, wind en bewolking (wat de modellen zelf zeggen).</p>`;
+  h += `<table><tr><th>&lt; 200 m (dichte mist)</th><th>skill MOS</th><th>ruwe regel</th></tr>`;
+  for (const L of ["d0", "d1", "d2"]) { const d = V.leads[L].drempel["200"]; h += `<tr><td>${LN[L]}</td><td class="goed">${pct(d.bss)}</td><td>${pct(d.bss_naief)}</td></tr>`; }
+  h += `</table>`;
+  const m = V.leads.d0.mosmix;
+  if (m) {
+    h += `<p style="margin-top:10px"><b>Tegen DWD MOSMIX</b> (mistkans wwM, ${m.periode[0]} – ${m.periode[1]}, Brier, lager = beter):</p><table><tr><th></th><th>eigen</th><th>DWD</th><th>samen</th></tr>`;
+    const samen = {d0: 0.04258, d1: 0.04524, d2: 0.05412};
+    for (const L of ["d0", "d1", "d2"]) { const x = V.leads[L].mosmix; if (x) h += `<tr><td>${LN[L]}</td><td>${x.brier_mos.toFixed(4).replace(".", ",")}</td><td>${x.brier_mosmix_wwM.toFixed(4).replace(".", ",")}</td><td class="goed">${samen[L].toFixed(4).replace(".", ",")}</td></tr>`; }
+    h += `</table><p class="klein">Daarom telt de DWD-mistkans mee. Periode nog kort (5 weken); wordt elke maand langer.</p>`;
+  }
+  const N = J.verificatie_meting;
+  if (N) {
+    h += `<p style="margin-top:10px"><b>Bijsturing met gemeten zicht</b> (mist &lt; 1 km, Brier):</p><table><tr><th>uur na meting</th><th>alleen MOS</th><th>+ meting</th><th>winst</th></tr>`;
+    for (const u of ["1", "3", "6", "12"]) { const d = N[u]["1000"]; h += `<tr><td>${u}</td><td>${d.mos.toFixed(4).replace(".", ",")}</td><td>${d.bij.toFixed(4).replace(".", ",")}</td><td class="goed">${pct(1 - d.bij / d.mos)}</td></tr>`; }
+    h += `</table>`;
+  }
+  el.innerHTML = h;
+}
+
+(async () => {
+  try { await laad(); } catch (e) { document.getElementById("melding").innerHTML = `<div class="melding">Zichtverwachting niet beschikbaar (${e.message}).</div>`; return; }
+  const I = J.info || {};
+  document.getElementById("sub").textContent = `Run ${fmtT(J.analyse_utc, {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"})} · modellen: ${(I.modellen || []).length} · ` +
+    (I.bijsturing ? `bijgestuurd met ${I.bijsturing.stations} zichtmetingen` : "zonder actuele metingen") + (I.dwd_mosmix ? " · met DWD MOSMIX-mistkans" : "");
+  bouwKeuze(); legenda(); bouwKaart(); teken(); verificatie();
+  setInterval(async () => { try { await laad(); teken(); } catch (e) {} }, 10 * 60e3);
+})();
+</script>
+</body>
+</html>
