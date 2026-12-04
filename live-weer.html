@@ -315,6 +315,8 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", 
 const num = v => typeof v === "number" && Number.isFinite(v) ? v : null;
 const p2 = n => String(n).padStart(2, "0");
 const fmt = (v, d = 1) => v == null ? "—" : v.toLocaleString("nl-NL", {minimumFractionDigits: d, maximumFractionDigits: d});
+// zicht in km; onder 1 km in meters
+const zicht = km => km == null ? "—" : km < 1 ? fmt(km * 1000, 0) + " m" : fmt(km, 1) + " km";
 const teken = (v, d = 1) => v == null ? "—" : (v > 0 ? "+" : "") + fmt(v, d);
 const nm = k => S.stations[k]?.naam ?? k;
 const isEu = k => !!S.stations[k]?.eu;
@@ -513,10 +515,14 @@ const KAART = {
   ff: {label: "Wind", eenh: "km/h", dec: 0, kleur: kWind, dom: [0, 90], pijl: true, get: (k, t) => val(k, "ff", t)},
   fx: {label: "Windstoot", eenh: "km/h", dec: 0, kleur: kStoot, dom: [0, 110], pijl: true, get: (k, t) => val(k, "fx", t)},
   druk: {label: "Luchtdruk", eenh: "hPa", dec: 1, kleur: kDruk, dom: [975, 1045], get: (k, t) => val(k, "druk", t)},
-  vv: {label: "Zicht", eenh: "km", dec: 1, kleur: kZicht, dom: [0, 30], get: (k, t) => val(k, "vv", t)},
+  vv: {label: "Zicht", eenh: "km", dec: 1, kleur: kZicht, dom: [0, 30], get: (k, t) => val(k, "vv", t),
+    fmt: (v, eenh) => v < 1 ? fmt(v * 1000, 0) + " m" : fmt(v, 1) + (eenh ? " km" : "")},
   n: {label: "Bewolking", eenh: "okta", dec: 0, kleur: kBew, dom: [0, 8], get: (k, t) => val(k, "n", t)},
   rr: {label: "Neerslag 1 uur", eenh: "mm", dec: 1, kleur: kNeerslag, dom: [0, 15], get: (k, t) => som(k, t, 1)}
 };
+// kaartwaarde als label (eenheid uit de legenda) en volledig met eenheid
+const kTekst = (def, v) => def.fmt ? def.fmt(v, false) : fmt(v, def.dec);
+const kVol = (def, v) => def.fmt ? def.fmt(v, true) : fmt(v, def.dec) + " " + def.eenh;
 const SUB = [["nu", "Actueel"], ["min", "Min 24 u"], ["max", "Max 24 u"], ["gevoel", "Gevoel"]];
 const kleurVan = k => KLEUREN[S.sel.indexOf(k) % KLEUREN.length] || KLEUREN.at(-1);
 
@@ -767,7 +773,7 @@ function tekenKaart() {
     const v = def.get(k, ts);
     if (v == null) continue;
     const p = kaart.latLngToContainerPoint([st.lat, st.lon]);
-    punten.push({k, st, v, x: p.x, y: p.y, dd: def.pijl ? val(k, "dd", ts) : null, tekst: fmt(v, def.dec)});
+    punten.push({k, st, v, x: p.x, y: p.y, dd: def.pijl ? val(k, "dd", ts) : null, tekst: kTekst(def, v), vol: kVol(def, v)});
   }
   // Gekozen station eerst, daarna de vaste volgorde. Label rechts, anders links, anders alleen de stip;
   // past ook de stip niet, dan vervalt het station tot er verder is ingezoomd.
@@ -791,7 +797,7 @@ function tekenKaart() {
     const [bg] = def.kleur(p.v);
     kaartPunten.push({x: p.x, y: p.y, bg, tekst: p.tekst, kant, dd: p.dd, eu: !!p.st.eu, hoofd: HOOFD.includes(p.k)});
     const kl = "lw-st" + (p.st.eu ? " eu" : "") + (HOOFD.includes(p.k) ? " hoofd" : "") + (p.k === S.meteo ? " gekozen" : "");
-    const html = `<div class="${kl}" title="${esc(p.st.naam)} · ${p.tekst} ${def.eenh}">` +
+    const html = `<div class="${kl}" title="${esc(p.st.naam)} · ${p.vol}">` +
       (p.dd != null ? `<svg viewBox="-24 -24 48 48"><path transform="rotate(${p.dd + 180})" d="M0,-8L0,-21M-3.5,-17L0,-21L3.5,-17"/></svg>` : "") +
       `<i style="background:${bg}"></i>${kant ? `<span class="${kant}">${p.tekst}</span>` : ""}</div>`;
     L.marker([p.st.lat, p.st.lon], {icon: L.divIcon({className: "lw-m", iconSize: [0, 0], html}), keyboard: false,
@@ -803,7 +809,7 @@ function tekenKaart() {
   const stops = [];
   for (let i = 0; i <= 12; i++) stops.push(def.kleur(def.dom[0] + (def.dom[1] - def.dom[0]) * i / 12)[0]);
   $("legenda").innerHTML = `<span>${def.label}${S.kaart === "ta" && S.sub !== "nu" ? " · " + SUB.find(s => s[0] === S.sub)[1].toLowerCase() : ""}</span><span>${def.dom[0]}</span><span class="verloop" style="background:linear-gradient(90deg,${stops})"></span><span>${def.dom[1]} ${def.eenh}</span>` +
-    (ws.length ? `<span>· ${esc(S.ki.naam)}: ${ws.length} stations in beeld${getoond < ws.length ? ` (${getoond} getoond; zoom in voor meer)` : ""} · laagste ${fmt(Math.min(...ws), def.dec)} · hoogste ${fmt(Math.max(...ws), def.dec)} ${def.eenh}</span>` : "<span>· geen metingen op dit tijdstip</span>") +
+    (ws.length ? `<span>· ${esc(S.ki.naam)}: ${ws.length} stations in beeld${getoond < ws.length ? ` (${getoond} getoond; zoom in voor meer)` : ""} · laagste ${kVol(def, Math.min(...ws))} · hoogste ${kVol(def, Math.max(...ws))}</span>` : "<span>· geen metingen op dit tijdstip</span>") +
     `<span>· grote stip = KNMI (10 min), kleine = buitenland (per uur) · dikke rand = hoofdstation · klik op een station voor de waarden${def.pijl ? " · pijl = waar de wind heen waait" : ""}</span>` +
     `<span>· zoomen: Ctrl + scrollen, knijpen, dubbelklik of de knoppen · slepen = schuiven</span>`;
   // ranglijst van wat in beeld is
@@ -1172,7 +1178,7 @@ function tekenMeteogram() {
     return tipRij("#dc2626", "Temperatuur", fmt(g("ta")) + " °C") + tipRij("#0d9488", "Dauwpunt", fmt(g("td")) + " °C") + tipRij("#7c3aed", "Gevoel", fmt(g("gevoel")) + " °C") +
       tipRij("", "Rel. vochtigheid", fmt(g("rh"), 0) + " %") + tipRij("#1d4ed8", "Wind", windNaam(g("dd")) + " " + fmt(g("ff"), 0) + " km/h") + tipRij("#e8590c", "Windstoot", fmt(g("fx"), 0) + " km/h") +
       tipRij("#3b82f6", eu ? "Neerslag 1 uur" : "Neerslag 10 min", fmt(g("rr"), eu ? 1 : 2) + " mm") + tipRij("", "Luchtdruk", fmt(g("druk")) + " hPa") + tipRij("", "Bewolking", g("n") == null ? "—" : g("n") + "/8") +
-      tipRij("", "Zicht", g("vv") == null ? "—" : fmt(g("vv"), 1) + " km") + (ws ? tipRij("", "Weer", ws) : "");
+      tipRij("", "Zicht", zicht(g("vv"))) + (ws ? tipRij("", "Weer", ws) : "");
   };
   const basis = {start, end, mr: 96, tip, rooster: stapVan(k)};
   grafiek($("m-bew"), {...basis, H: 62, mt: 18, vast: [0, 8], series: [{pts: R("n"), stijl: "staaf", kleur: "#94a3b8", breed: 1.02, dek: 0.75}],
