@@ -44,10 +44,10 @@
 // zichtklassen voor het staafdiagram 'Zicht · DWD'
 const VIS_KLASSEN = [
   {hi:200,      color:'#6b21a8', txt:'< 200 m'},
-  {hi:1000,     color:'#c0392b', txt:'200–1000 m'},
-  {hi:5000,     color:'#f0a020', txt:'1–5 km'},
-  {hi:10000,    color:'#e6d36a', txt:'5–10 km'},
-  {hi:Infinity, color:'#9fb4c8', txt:'≥ 10 km'}
+  {hi:500,      color:'#c0392b', txt:'200–500 m'},
+  {hi:1000,     color:'#f0a020', txt:'500–1000 m'},
+  {hi:2000,     color:'#e6d36a', txt:'1–2 km'},
+  {hi:Infinity, color:'#9fb4c8', txt:'≥ 2 km (streep)'}
 ];
 const ens6=(() => {
 'use strict';
@@ -304,9 +304,11 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
       if (!Number.isFinite(value)) continue;
       const klasse = VIS_KLASSEN.find(k => value < k.hi) || VIS_KLASSEN[VIS_KLASSEN.length-1];
       const x = xToPx(time), width = Math.max(1, (xToPx(time+HOUR_MS)-x)*0.8);
-      const top = yToPx(Math.min(value, yMax));
       const tekst = value < 1000 ? value.toLocaleString('nl-NL')+' m' : (value/1000).toLocaleString('nl-NL',{maximumFractionDigits:1})+' km';
-      s += `<rect x="${(x-width/2).toFixed(1)}" y="${top.toFixed(1)}" width="${width.toFixed(1)}" height="${Math.max(1,yToPx(yMin)-top).toFixed(1)}" fill="${klasse.color}"${value > yMax ? ' fill-opacity="0.55"' : ''}><title>${labelTime(new Date(time))}: zicht ${tekst}</title></rect>`;
+      // zicht op of boven de asgrens: alleen een streepje bovenin, zodat slecht zicht opvalt
+      const top = value >= yMax ? yToPx(yMax) : yToPx(value);
+      const h = value >= yMax ? 6 : Math.max(1, yToPx(yMin)-top);
+      s += `<rect x="${(x-width/2).toFixed(1)}" y="${top.toFixed(1)}" width="${width.toFixed(1)}" height="${h.toFixed(1)}" fill="${klasse.color}"><title>${labelTime(new Date(time))}: zicht ${tekst}</title></rect>`;
     }
   }
   const hasHres = hres?.some(Number.isFinite);
@@ -1601,8 +1603,8 @@ function sourcePanel(id,title) {
       if (id==='visibility') {
         return {...panel,times:rows.map(row=>new Date(row.time)),ensemble:[],
           visBars:rows.map(row=>({time:row.time,value:row.visibility})),
-          yMin:0,yMax:10000,yStep:2000,
-          sourceLabel:'DWD-run',runLabel,datumTxt:'',footLeft:'Zicht boven 10 km afgekapt (lichter)',
+          yMin:0,yMax:2000,yStep:250,
+          sourceLabel:'DWD-run',runLabel,datumTxt:'',footLeft:'Zicht vanaf 2 km als streep bovenin',
           footRight:'Bron: DWD-MOSMIX · '+xmlText(fogStation),
           legend:VIS_KLASSEN.map(k=>({color:k.color,swatch:'block',txt:k.txt}))};
       }
