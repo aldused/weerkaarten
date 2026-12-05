@@ -41,6 +41,14 @@
 <script src="pluim_winter.js?v=studio-extremen"></script>
 <script>
 // Grafiekgeneratoren uit weerbewaking_pluim.html en pluim_6_plus.html.
+// zichtklassen voor het staafdiagram 'Zicht · DWD'
+const VIS_KLASSEN = [
+  {hi:200,      color:'#6b21a8', txt:'< 200 m'},
+  {hi:1000,     color:'#c0392b', txt:'200–1000 m'},
+  {hi:5000,     color:'#f0a020', txt:'1–5 km'},
+  {hi:10000,    color:'#e6d36a', txt:'5–10 km'},
+  {hi:Infinity, color:'#9fb4c8', txt:'≥ 10 km'}
+];
 const ens6=(() => {
 'use strict';
 const currentStation = {name:'Rotterdam',lat:51.9244,lon:4.4777};
@@ -290,6 +298,17 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
       s += `<rect x="${x-width/2}" y="${yToPx(chance)}" width="${width}" height="${Math.max(1,yToPx(0)-yToPx(chance))}" fill="#516baf"><title>${Math.round(chance)}% (${hits}/${count} leden)</title></rect>`;
     }
   }
+  if (arguments[0].visBars) {
+    // zichtstaven in meters; boven de asgrens afgekapt (lichter), kleur per zichtklasse
+    for (const {time, value} of arguments[0].visBars) {
+      if (!Number.isFinite(value)) continue;
+      const klasse = VIS_KLASSEN.find(k => value < k.hi) || VIS_KLASSEN[VIS_KLASSEN.length-1];
+      const x = xToPx(time), width = Math.max(1, (xToPx(time+HOUR_MS)-x)*0.8);
+      const top = yToPx(Math.min(value, yMax));
+      const tekst = value < 1000 ? value.toLocaleString('nl-NL')+' m' : (value/1000).toLocaleString('nl-NL',{maximumFractionDigits:1})+' km';
+      s += `<rect x="${(x-width/2).toFixed(1)}" y="${top.toFixed(1)}" width="${width.toFixed(1)}" height="${Math.max(1,yToPx(yMin)-top).toFixed(1)}" fill="${klasse.color}"${value > yMax ? ' fill-opacity="0.55"' : ''}><title>${labelTime(new Date(time))}: zicht ${tekst}</title></rect>`;
+    }
+  }
   const hasHres = hres?.some(Number.isFinite);
   if (hasHres) s += `<path d="${pathOf(hres)}" fill="none" stroke="${C_RED}" stroke-width="2.3" ${expertStroke}/>`;
 
@@ -350,7 +369,10 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
   const totalW = PANEL_W - 80, itemW = totalW / legItems.length;
   legItems.forEach((it,i) => {
     const cxL = ox + 40 + i*itemW + 12;
-    if (it.marker) {
+    if (it.swatch === 'block') {
+      s += `<rect x="${cxL}" y="${legY-9}" width="26" height="18" fill="${it.color}"/>`;
+      s += `<text x="${cxL+34}" y="${legY+6}" font-size="19" fill="#222">${it.txt}</text>`;
+    } else if (it.marker) {
       s += `<circle cx="${cxL+24}" cy="${legY}" r="7" fill="${it.color}" fill-opacity="0.72" stroke="#ffffff" stroke-opacity="0.9" stroke-width="2"/>`;
       s += `<text x="${cxL+42}" y="${legY+6}" font-size="19" fill="#222">${it.txt}</text>`;
     } else {
@@ -1325,7 +1347,7 @@ const panelOptions = {
   chances:chanceOptions,
   extra:[
     ['fog','Mistkans · DWD','Mistkans (%)'],
-    ['visibility','Zicht · DWD','Verwacht zicht (km)'],
+    ['visibility','Zicht · DWD','Verwacht zicht (m)'],
     ['tempMin','Minimumtemperatuur (TN)','Minimumtemperatuur per etmaal (°C)'],
     ['tempMax','Maximumtemperatuur (TX)','Maximumtemperatuur per etmaal (°C)'],
     ['pressure','Luchtdruk','Luchtdruk op zeeniveau (hPa)'],
@@ -1576,8 +1598,16 @@ function sourcePanel(id,title) {
       const values=rows.map(row=>id==='fog' ? row.probability : row.visibility===null ? null : row.visibility/1000);
       if (!values.some(Number.isFinite)) return null;
       const runLabel=labelTime(Date.parse(fogFeed.runs?.[fogStation]||fogFeed.run));
+      if (id==='visibility') {
+        return {...panel,times:rows.map(row=>new Date(row.time)),ensemble:[],
+          visBars:rows.map(row=>({time:row.time,value:row.visibility})),
+          yMin:0,yMax:10000,yStep:2000,
+          sourceLabel:'DWD-run',runLabel,datumTxt:'',footLeft:'Zicht boven 10 km afgekapt (lichter)',
+          footRight:'Bron: DWD-MOSMIX · '+xmlText(fogStation),
+          legend:VIS_KLASSEN.map(k=>({color:k.color,swatch:'block',txt:k.txt}))};
+      }
       return {...panel,times:rows.map(row=>new Date(row.time)),mean:values,
-        yMin:0,yMax:id==='fog' ? 100 : Math.max(1,...values),
+        yMin:0,yMax:100,
         sourceLabel:'DWD-run',runLabel,datumTxt:'',footLeft:'',
         footRight:'Bron: DWD-MOSMIX · '+xmlText(fogStation),legend:[]};
     } catch { return null; }

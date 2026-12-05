@@ -1,7 +1,7 @@
 /* Weerlab productcatalogus. Kaartfilters en routes gecontroleerd tegen index.html; het modellenvierluik heeft één ingang. */
 const MENU_PRODUCTS = [
   {id:'live-weer',name:'Live weer',description:'Actuele metingen op de kaart, met ranglijst en grafieken per station · Nederland en Europa',category:'nu',type:'nu',section:'Metingen',icon:'map',href:'index.html#live-weer',src:'live-weer.html?v=20261204-zicht',thumbnail:null,facets:{},keywords:'live weer actueel waarnemingen metingen stations Europa buitenland METAR SYNOP luchthaven temperatuur dauwpunt wind windstoten luchtdruk zicht bewolking neerslag meteogram ranglijst warmste koudste Scandinavië Duitsland België Frankrijk kaart PNG',restricted:false},
-  {id:'pluimstudio',name:'Pluimstudio',description:'Stel je eigen ECMWF-zesluik voor een Nederlandse woonplaats samen en bewaar je indeling.',category:'verwachting',type:'pluim',section:'Pluimen',icon:'pluim6',href:'index.html#pluimstudio',src:'pluimstudio-rotterdam.html?v=9',thumbnail:null,facets:{bron:['ens'],vorm:['6']},keywords:'pluimstudio persoonlijke pluim ensemble Rotterdam ECMWF modelrun panelen PDF',restricted:false},
+  {id:'pluimstudio',name:'Pluimstudio',description:'Stel je eigen ECMWF-zesluik voor een Nederlandse woonplaats samen en bewaar je indeling.',category:'verwachting',type:'pluim',section:'Pluimen',icon:'pluim6',href:'index.html#pluimstudio',src:'pluimstudio-rotterdam.html?v=10',thumbnail:null,facets:{bron:['ens'],vorm:['6']},keywords:'pluimstudio persoonlijke pluim ensemble Rotterdam ECMWF modelrun panelen PDF',restricted:false},
   {
     id:'speciale-mos-mix', name:'Speciale MOS/MIX',
     description:'Temperatuurkaarten en grafieken per plaats voor dagmaximum, nachtminimum en grasminimum.',
