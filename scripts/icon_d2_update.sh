@@ -18,7 +18,9 @@ os.chdir("/Users/aldus/KNMI_Project/weerlab")
 LOCAL_TZ = ZoneInfo("Europe/Amsterdam")
 EXTENT = [0.5, 11.3, 49.0, 56.0]  # Zelfde bereik als Harmonie
 
-DWD_BASE = "https://opendata.dwd.de/weather/nwp/icon-d2/grib"
+# DWD heeft eind 2026 de oude regular-lat-lon-boom (icon-d2/grib, .bz2) opgeheven;
+# nu alleen nog de v1-boom met het icosahedrale rooster (zelfde als ICON-D2-RUC).
+DWD_BASE = "https://opendata.dwd.de/weather/nwp/v1/m/icon-d2/p"
 R2_ENDPOINT = "https://05da71c7c88b8ce49fbb2c2d0a570416.r2.cloudflarestorage.com"
 R2_ACCESS_KEY = "baf991003ce3e4075d91b89f8726bc0f"
 R2_SECRET_KEY = "0f33229e2e03fe7bc7f9fdf7f9fa0acd5336c40718c6e25fe0b6a631ade8ac97"
@@ -48,50 +50,42 @@ MAX_HOURS = 48
 
 # 1. Bepaal laatste run — check alle mappen voor de nieuwste bestandsdatum
 print("1. Laatste ICON-D2 run bepalen...")
-r = requests.get(f"{DWD_BASE}/", timeout=15)
-runs = sorted([l.split('href="')[1].split('"')[0].strip('/') for l in r.text.split("\n")
-               if 'href="' in l and '/' in l and '..' not in l])
-
-# Check elke run-map voor de daadwerkelijke run-datum in de bestandsnamen
-best_run_dt = None
-best_run_utc = None
-for run_h in runs:
-    try:
-        r_files = requests.get(f"{DWD_BASE}/{run_h}/t_2m/", timeout=10)
-        for line in r_files.text.split("\n"):
-            if 'regular-lat-lon' in line and '_000_' in line:
-                fname = line.split('href="')[1].split('"')[0]
-                date_str = fname.split("_")[4]
-                rdt = datetime.strptime(date_str, "%Y%m%d%H").replace(tzinfo=timezone.utc)
-                # Check of run compleet is (laatste uur aanwezig)
-                has_last = f"_{MAX_HOURS:03d}_" in r_files.text
-                if has_last and (best_run_dt is None or rdt > best_run_dt):
-                    best_run_dt = rdt
-                    best_run_utc = int(run_h)
-                elif not has_last and (best_run_dt is None or rdt > best_run_dt):
-                    # Incompleet maar nieuwer — onthoud als fallback
-                    pass
-                break
-    except:
+from urllib.parse import unquote
+MISSING = 9.9e30  # sentinel voor bitmap-missing
+r = requests.get(f"{DWD_BASE}/T_2M/r/", timeout=15)
+r.raise_for_status()
+runs = []
+for line in r.text.split("\n"):
+    if 'href="' not in line:
         continue
+    folder = unquote(line.split('href="')[1].split('"')[0].strip('/'))
+    try:
+        runs.append((datetime.strptime(folder, "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc), folder))
+    except ValueError:
+        continue
+runs.sort()
+if not runs:
+    print("   Geen runs gevonden!")
+    raise SystemExit(1)
 
-if best_run_dt is None:
-    # Fallback: pak laatste map
-    best_run_utc = int(runs[-1])
-    r_files = requests.get(f"{DWD_BASE}/{best_run_utc:02d}/t_2m/", timeout=15)
-    for line in r_files.text.split("\n"):
-        if 'regular-lat-lon' in line and '_000_' in line:
-            fname = line.split('href="')[1].split('"')[0]
-            date_str = fname.split("_")[4]
-            best_run_dt = datetime.strptime(date_str, "%Y%m%d%H").replace(tzinfo=timezone.utc)
+# Nieuwste run waarvan het laatste uur van alle velden binnen is
+run_dt = run_folder = None
+for dt, folder in reversed(runs):
+    try:
+        # Kernvelden; niet elk veld bestaat nog in de v1-boom (VIS ontbreekt sinds dec 2026)
+        if all(requests.head(f"{DWD_BASE}/{n}/r/{folder}/s/PT{MAX_HOURS:03d}H00M.grib2",
+                             timeout=10).status_code == 200 for n in ("T_2M", "TOT_PREC")):
+            run_dt, run_folder = dt, folder
             break
-
-run_utc = best_run_utc
-run_dt = best_run_dt
-print(f"   Nieuwste complete run: {run_dt.strftime('%Y%m%d')} {run_utc:02d}z")
+    except requests.RequestException:
+        continue
+if run_dt is None:
+    print("   Geen complete run gevonden")
+    raise SystemExit(1)
+print(f"   Nieuwste complete run: {run_folder}")
 
 # Check of deze run al verwerkt is
-run_utc_str = run_dt.strftime('%Y-%m-%dT%H:%MZ')
+run_utc_str = run_dt.strftime('%Y-%m-%dT%H:%M:%SZ')  # zelfde vorm als meta['run_utc']
 if os.path.exists('icond2_canvas_meta.json'):
     with open('icond2_canvas_meta.json') as mf:
         old_meta = json.load(mf)
@@ -113,77 +107,103 @@ t0 = time.time()
 all_data = {v["naam"]: [] for v in PARAMS.values()}
 lats = lons = None
 
+GRID_CACHE = "icond2_grid_coords.npz"
+nn_source_idx = None
+
+def read_grib_values(data):
+    if not data or data[:4] != b"GRIB":
+        raise ValueError("geen geldige GRIB ontvangen")
+    with tempfile.NamedTemporaryFile(suffix=".grib2", delete=True) as t:
+        t.write(data); t.flush()
+        with open(t.name, "rb") as ff:
+            mid = eccodes.codes_grib_new_from_file(ff)
+            if mid is None:
+                raise ValueError("kon GRIB niet lezen")
+            eccodes.codes_set(mid, "missingValue", MISSING)
+            v = eccodes.codes_get_values(mid)
+            eccodes.codes_release(mid)
+    v = v.astype(np.float64)
+    v[v >= MISSING] = np.nan
+    return v
+
+def build_regrid(n_pts):
+    """Nearest-neighbour van het icosahedrale rooster naar 0,02° binnen EXTENT."""
+    glat = glon = None
+    if os.path.exists(GRID_CACHE):
+        try:
+            c = np.load(GRID_CACHE)
+            if int(c["n"]) == int(n_pts):
+                glat, glon = c["lat"], c["lon"]
+                print("   Gridcoördinaten uit cache")
+        except Exception as e:
+            print(f"   Cache onbruikbaar: {e}")
+    if glat is None:
+        for poging in range(1, 4):
+            try:
+                glat = read_grib_values(requests.get(f"{DWD_BASE}/CLAT/r/{run_folder}/s/PT000H00M.grib2", timeout=60).content)
+                glon = read_grib_values(requests.get(f"{DWD_BASE}/CLON/r/{run_folder}/s/PT000H00M.grib2", timeout=60).content)
+                break
+            except Exception as e:
+                print(f"   CLAT/CLON poging {poging} mislukt: {e}")
+                glat = glon = None
+                time.sleep(5)
+        if glat is None:
+            raise RuntimeError("CLAT/CLON konden niet geladen worden")
+        if np.nanmax(np.abs(glat)) < 2:
+            glat, glon = np.degrees(glat), np.degrees(glon)
+        glon = np.where(glon > 180, glon - 360, glon)
+        if len(glat) != n_pts:
+            raise RuntimeError(f"CLAT heeft {len(glat)} punten, veld {n_pts}")
+        np.savez(GRID_CACHE, lat=glat, lon=glon, n=np.array(int(n_pts)))
+        print("   Gridcoördinaten gecachet")
+    res = 0.02
+    la = np.round(np.arange(EXTENT[2], EXTENT[3] + res / 2, res), 4)
+    lo = np.round(np.arange(EXTENT[0], EXTENT[1] + res / 2, res), 4)
+    from scipy.spatial import cKDTree
+    m = np.where((glat >= EXTENT[2] - 1) & (glat <= EXTENT[3] + 1) &
+                 (glon >= EXTENT[0] - 1) & (glon <= EXTENT[1] + 1))[0]
+    cos_mid = np.cos(np.radians(np.mean(EXTENT[2:4])))
+    tree = cKDTree(np.column_stack([glat[m], glon[m] * cos_mid]))
+    lg, ag = np.meshgrid(lo, la)
+    _, nn = tree.query(np.column_stack([ag.ravel(), lg.ravel() * cos_mid]))
+    print(f"   Doelgrid: {len(la)}x{len(lo)} @ {res}° (nearest neighbour)")
+    return la, lo, m[nn]
+
 for hour in range(MAX_HOURS + 1):
     for dwd_name, info in PARAMS.items():
-        fname = f"icon-d2_germany_regular-lat-lon_single-level_{run_dt.strftime('%Y%m%d%H')}_{hour:03d}_2d_{dwd_name}.grib2.bz2"
-        url = f"{DWD_BASE}/{run_utc:02d}/{dwd_name}/{fname}"
-
+        url = f"{DWD_BASE}/{dwd_name.upper()}/r/{run_folder}/s/PT{hour:03d}H00M.grib2"
+        vals_flat = None
         for poging in range(3):
             try:
-                r = requests.get(url, timeout=30)
-                if r.status_code == 200:
+                rr = requests.get(url, timeout=30)
+                if rr.status_code == 200:
+                    vals_flat = read_grib_values(rr.content)
                     break
-                elif r.status_code == 404:
-                    # Probeer zonder "2d_" prefix
-                    fname2 = fname.replace("_2d_", "_")
-                    url2 = f"{DWD_BASE}/{run_utc:02d}/{dwd_name}/{fname2}"
-                    r = requests.get(url2, timeout=30)
-                    if r.status_code == 200:
-                        break
-            except:
+                if rr.status_code == 404:
+                    break
+            except Exception:
                 time.sleep(1)
-
-        if r.status_code != 200:
-            # Vul met NaN
+        if vals_flat is None:
             if lats is not None:
                 all_data[info["naam"]].append(np.full((len(lats), len(lons)), np.nan))
+            else:
+                all_data[info["naam"]].append(None)
             continue
-
-        # Decomprimeer bz2 en lees GRIB2
-        try:
-            grib_data = bz2.decompress(r.content)
-        except:
-            if lats is not None:
-                all_data[info["naam"]].append(np.full((len(lats), len(lons)), np.nan))
-            continue
-
-        with tempfile.NamedTemporaryFile(suffix=".grib2", delete=True) as tmp:
-            tmp.write(grib_data)
-            tmp.flush()
-
-            with open(tmp.name, "rb") as fh:
-                msgid = eccodes.codes_grib_new_from_file(fh)
-                if msgid:
-                    ni = eccodes.codes_get(msgid, "Ni")
-                    nj = eccodes.codes_get(msgid, "Nj")
-                    vals = eccodes.codes_get_values(msgid).reshape(nj, ni)
-
-                    # Missende waarden (9999) -> NaN, behalve voor velden
-                    # waar >9000 een echte waarde is (druk in Pa, zicht in m)
-                    if dwd_name not in ("pmsl", "vis"):
-                        vals[vals > 9000] = np.nan
-
-                    # Conversie toepassen
-                    vals = info["conv"](vals)
-
-                    if lats is None:
-                        lat1 = eccodes.codes_get(msgid, "latitudeOfFirstGridPointInDegrees")
-                        lat2 = eccodes.codes_get(msgid, "latitudeOfLastGridPointInDegrees")
-                        lon1 = eccodes.codes_get(msgid, "longitudeOfFirstGridPointInDegrees")
-                        lon2 = eccodes.codes_get(msgid, "longitudeOfLastGridPointInDegrees")
-                        # ICON-D2 longitude: 356-20 = -4 tot 20
-                        if lon1 > 180: lon1 -= 360
-                        lats = np.linspace(lat1, lat2, nj)
-                        lons = np.linspace(lon1, lon2, ni)
-                        print(f"   Grid: {ni}x{nj}, lat {lat1:.1f}-{lat2:.1f}, lon {lon1:.1f}-{lon2:.1f}")
-
-                    all_data[info["naam"]].append(vals)
-                    eccodes.codes_release(msgid)
+        if nn_source_idx is None:
+            print(f"   Ongestructureerd grid ({len(vals_flat)} punten), gridcoördinaten laden...")
+            lats, lons, nn_source_idx = build_regrid(len(vals_flat))
+        vals = info["conv"](vals_flat[nn_source_idx].reshape(len(lats), len(lons)))
+        all_data[info["naam"]].append(vals)
 
     if hour % 12 == 0:
         print(f"   Uur {hour}/{MAX_HOURS} ({time.time()-t0:.0f}s)")
 
 print(f"   Download klaar in {time.time()-t0:.0f}s")
+if lats is None:
+    print("FOUT: Geen data ontvangen!")
+    raise SystemExit(1)
+for _k in all_data:
+    all_data[_k] = [np.full((len(lats), len(lons)), np.nan) if d is None else d for d in all_data[_k]]
 
 # Lats van noord naar zuid -> zuid naar noord
 if lats is not None and lats[0] > lats[-1]:

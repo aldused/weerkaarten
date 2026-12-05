@@ -81,30 +81,21 @@ def main():
         return
     run = datetime.fromisoformat(meta['run_utc'].replace('Z', '+00:00')).astimezone(timezone.utc)
     run_key = run.strftime('%Y%m%d%H')
-    if model == 'icond2':
-        base = f'https://opendata.dwd.de/weather/nwp/icon-d2/grib/{run.hour:02d}'
-        def url(field, hour):
-            listing = get(f'{base}/{field.lower()}/').decode()
-            names = re.findall(r'href="([^"]+)"', listing)
-            match = [n for n in names if 'regular-lat-lon' in n and run_key in n
-                     and f'_{hour:03d}_' in n and n.endswith('.bz2')]
-            if len(match) != 1:
-                raise ValueError(f'Exact-run {field} step {hour} is unavailable')
-            return f'{base}/{field.lower()}/{match[0]}'
-    else:
-        base = 'https://opendata.dwd.de/weather/nwp/v1/m/icon-d2-ruc/p'
-        folder = quote(run.strftime('%Y-%m-%dT%H:%M'), safe='-T')
-        def url(field, hour):
-            return f'{base}/{field}/r/{folder}/s/PT{hour:03d}H00M.grib2'
+    # DWD heeft de oude regular-lat-lon-boom (icon-d2/grib) opgeheven; beide
+    # modellen staan nu in de v1-boom op het icosahedrale rooster.
+    base = 'https://opendata.dwd.de/weather/nwp/v1/m/%s/p' % ('icon-d2' if model == 'icond2' else 'icon-d2-ruc')
+    folder = quote(run.strftime('%Y-%m-%dT%H:%M'), safe='-T')
+    def url(field, hour):
+        return f'{base}/{field}/r/{folder}/s/PT{hour:03d}H00M.grib2'
 
     terrain, info = grib(get(url('HSURF', 0)))
     if info['gridType'] == 'regular_ll':
         lat, lon = info['lat'], info['lon']
     elif info['gridType'] == 'unstructured_grid':
-        coords = np.load(root / 'icond2ruc_grid_coords.npz')
+        coords = np.load(root / f'{model}_grid_coords.npz')
         lat, lon = coords['lat'], coords['lon']
         if len(lat) != len(terrain):
-            raise ValueError('RUC coordinate cache does not match the source grid')
+            raise ValueError(f'{model} coordinate cache does not match the source grid')
     else:
         raise ValueError(f"Unsupported grid: {info['gridType']}")
     idx, covered = nearest_indices(lat, lon, meta['grid'])
