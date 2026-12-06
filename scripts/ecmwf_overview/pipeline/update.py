@@ -32,7 +32,9 @@ import process  # noqa: E402
 from publish import LivePublisher  # noqa: E402
 from sources import aifs_opendata, ecmwf_opendata, ens_opendata  # noqa: E402
 
-SOURCES = {'ecmwf_opendata': ecmwf_opendata, 'aifs_opendata': aifs_opendata,
+from sources import gfs
+
+SOURCES = {'gfs': gfs, 'ecmwf_opendata': ecmwf_opendata, 'aifs_opendata': aifs_opendata,
            'ifs_ens': ens_opendata.IFS_ENS, 'aifs_ens': ens_opendata.AIFS_ENS}
 PIPELINE_VERSION = 24
 GIVE_UP_AFTER_H = 14     # stap die dan nog ontbreekt bij de bron = definitief gat
@@ -141,7 +143,7 @@ def update_run(model, run, steps_filter=None, log=print, live=None):
         log(f'{run_id(run)}: {len(todo)} stap(pen) te doen ({todo[0]}..{todo[-1]})')
         rdir = os.path.join(model_dir(model), run_id(run))
         os.makedirs(rdir, exist_ok=True)
-        with ProcessPoolExecutor(max_workers=WORKERS) as ex:
+        with ProcessPoolExecutor(max_workers=1 if model == 'gfs' else WORKERS) as ex:
             futs = [ex.submit(_work, model, run.isoformat(), s) for s in todo]
             # Elke afgeronde stap meteen publiceren; een trage download blokkeert de rest niet.
             for n, fut in enumerate(as_completed(futs), 1):

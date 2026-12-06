@@ -130,6 +130,8 @@ Z500_STEP = 4
 Z300_STEP = 8
 
 MODELS = {
+    'gfs': {'label': 'GFS', 'source': 'gfs', 'cycles': (0, 6, 12, 18), 'resolution': '0p25',
+            'step': 0.25, 'attribution': 'Bron: NOAA/NCEP GFS. Bewerking: Weerlab.'},
     'ecmwf': {
         'label': 'ECMWF IFS HRES',
         'source': 'ecmwf_opendata',

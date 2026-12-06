@@ -7,7 +7,13 @@ ulimit -n 4096
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p logs
 LOG=logs/update.log
+models=(ecmwf025 aifs ecmwf aifsens ifsens)
 LOCK=.update.lock
+if [ "${1:-}" = gfs ]; then
+  models=(gfs)
+  LOG=logs/update-gfs.log
+  LOCK=.update-gfs.lock
+fi
 
 if ! mkdir "$LOCK" 2>/dev/null; then
   # een gekilde run laat de lock staan: na 40 min overnemen
@@ -22,8 +28,8 @@ echo "$(date '+%F %T') start" >> "$LOG"
 # 0,25° eerst: die is bij ECMWF ~2 uur eerder en is de standaardkaart; AIFS staat stap voor stap nog eerder online
 LIVE=--live-publish; [ "${OVERVIEW_NO_PUBLISH:-0}" = "1" ] && LIVE=
 # Deterministische kaarten vóór de zware ensembles (50/51 leden per stap).
-for model in ecmwf025 aifs ecmwf aifsens ifsens; do
-  MAX=; case $model in *ens) MAX="--max-runs 2";; esac
+for model in "${models[@]}"; do
+  MAX=; case $model in gfs|*ens) MAX="--max-runs 2";; esac
   out=$(python3 pipeline/update.py --model "$model" $LIVE $MAX 2>&1); rc=$?
   echo "$out" >> "$LOG"
   if [ $rc -ne 0 ]; then echo "$(date '+%F %T') update.py $model faalde ($rc)" >> "$LOG"; continue; fi
