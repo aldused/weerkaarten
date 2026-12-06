@@ -498,7 +498,7 @@ const kTemp = typeof temperatuurKlasse === "function"
       return [`rgb(${r},${g},${b})`, (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.55 ? "white" : "#222"];
     }
   : v => interpKleur(v, KS.temperatuur.schaal, KS.temperatuur.kleuren);
-const kWind = v => interpKleur(v / 3.6, KS.wind.schaal, KS.wind.kleuren);
+const kWind = kracht => interpKleur(BFT[Math.round(kracht) - 1] ?? 0, KS.wind.schaal, KS.wind.kleuren);
 const kStoot = v => interpKleur(v / 3.6, KS.windstoot.schaal, KS.windstoot.kleuren);
 const kDruk = ramp([[975, "#5b2a86"], [995, "#2b6cb0"], [1013, "#f1f5f9"], [1028, "#f6ad55"], [1045, "#b4491b"]]);
 const kZicht = ramp([[0, "#6b21a8"], [0.2, "#b91c1c"], [1, "#f59e0b"], [5, "#fde68a"], [10, "#e2e8f0"], [30, "#ffffff"]]);
@@ -512,7 +512,7 @@ const KAART = {
       : S.sub === "min" ? uiterste(k, "ta", t - DAY + STEP, t)?.lo ?? null
       : S.sub === "max" ? uiterste(k, "ta", t - DAY + STEP, t)?.hi ?? null
       : val(k, "ta", t)},
-  ff: {label: "Wind", eenh: "km/h", dec: 0, kleur: kWind, dom: [0, 90], pijl: true, get: (k, t) => val(k, "ff", t)},
+  ff: {label: "Wind", eenh: "Bft", dec: 0, kleur: kWind, dom: [0, 12], pijl: true, get: (k, t) => bft(val(k, "ff", t))},
   fx: {label: "Windstoot", eenh: "km/h", dec: 0, kleur: kStoot, dom: [0, 110], pijl: true, get: (k, t) => val(k, "fx", t)},
   druk: {label: "Luchtdruk", eenh: "hPa", dec: 1, kleur: kDruk, dom: [975, 1045], get: (k, t) => val(k, "druk", t)},
   vv: {label: "Zicht", eenh: "km", dec: 1, kleur: kZicht, dom: [0, 30], get: (k, t) => val(k, "vv", t),
@@ -832,7 +832,7 @@ function toonPopup(k) {
   L.popup({offset: [0, -4], maxWidth: 240}).setLatLng([st.lat, st.lon]).setContent(
     `<b>${esc(st.naam)}</b><small>${st.eu ? esc(st.id.replace("WMO", "") + (st.land ? " · " + st.land : "") + " · " + st.src) : "KNMI"} · ${lang(obs)} ${zoneNaam()}</small><table>` +
     r("Temperatuur", fmt(g("ta")) + " °C") + r("Dauwpunt", fmt(g("td")) + " °C") +
-    r("Wind", g("ff") == null ? "—" : windNaam(g("dd")) + " " + fmt(g("ff"), 0) + " km/h") +
+    r("Wind", g("ff") == null ? "—" : windNaam(g("dd")) + " " + fmt(bft(g("ff")), 0) + " Bft") +
     (g("fx") != null ? r("Windstoot", fmt(g("fx"), 0) + " km/h") : "") +
     r("Luchtdruk", fmt(g("druk")) + " hPa") + (g("n") != null ? r("Bewolking", g("n") + "/8") : "") +
     `</table><button class="knop" data-popup="meteo">Meteogram ↓</button>` +
@@ -1013,7 +1013,7 @@ function tekenKaartjes() {
       ${rij("Gevoel", fmt(gev) + " °C" + (gev != null && ta != null && gev < ta - 0.05 ? " <small>(windchill)</small>" : ""))}
       ${rij("Dauwpunt", fmt(g("td")) + " °C <small>· RV " + fmt(g("rh"), 0) + "%</small>")}
       ${rij("Luchtdruk", fmt(p) + " hPa" + (dp != null ? ` <span class="${dp > 0.05 ? "op" : dp < -0.05 ? "neer" : ""}">${dp > 0.05 ? "↑" : dp < -0.05 ? "↓" : "→"} ${teken(dp)} / 3 u</span>` : ""))}
-      ${rij("Wind", ff == null ? "—" : `${windNaam(dd)} ${fmt(ff, 0)} km/h <small>· ${fmt(ff / 3.6)} m/s · ${b} Bft</small>`)}
+      ${rij("Wind", ff == null ? "—" : `${windNaam(dd)} ${b} Bft`)}
       ${rij("Windstoot", fx == null ? "—" : `${fmt(fx, 0)} km/h <small>· ${fmt(fx / 3.6)} m/s</small>`)}
       ${rij("Neerslag", `${fmt(som(k, t, 1))} mm <small>1 u ·</small> ${fmt(som(k, t, 24))} mm <small>24 u</small>`)}
       ${rij("Min / max vandaag", vandaag ? `${fmt(vandaag.lo)} / ${fmt(vandaag.hi)} °C` : "—")}
@@ -1171,12 +1171,13 @@ function tekenMeteogram() {
     <div class="ptitel"><b>Bewolking en weer</b><i class="blok" style="--k:#94a3b8">bewolking (hoger = meer)</i><i class="geen" style="color:#1d4ed8">● regen</i><i class="geen" style="color:#1d4ed8">❜ motregen</i><i class="geen" style="color:#0891b2">✱ sneeuw</i><i class="geen" style="color:#d97706">⚡ onweer</i><i class="geen">≡ mist</i></div><div class="gr" data-groep="meteo" id="m-bew"></div>
     <div class="ptitel"><b>Temperatuur (°C)</b><i style="--k:#dc2626">temperatuur</i><i style="--k:#0d9488">dauwpunt</i><i class="stip" style="--k:#7c3aed">gevoel</i><i style="--k:var(--wl-color-weather-blue)">0 °C</i></div><div class="gr" data-groep="meteo" id="m-temp"></div>
     <div class="ptitel"><b>Neerslag per ${eu ? "uur" : "10 min"} (mm)</b><i class="blok" style="--k:#3b82f6">neerslag</i><span class="rechts">totaal ${fmt(totaal)} mm</span></div><div class="gr" data-groep="meteo" id="m-rr"></div>
-    <div class="ptitel"><b>Wind (km/h)</b><i style="--k:#1d4ed8">gemiddelde wind (10 min)</i><i class="punt" style="--k:#e8590c">zwaarste windstoot (per ${eu ? "uur" : "10 min"})</i><i class="geen">→ waar de wind heen waait</i></div><div class="gr" data-groep="meteo" id="m-wind"></div>
+    <div class="ptitel"><b>Wind (Bft)</b><i style="--k:#1d4ed8">gemiddelde wind (10 min)</i><i class="geen">→ waar de wind heen waait</i></div><div class="gr" data-groep="meteo" id="m-wind"></div>
+    <div class="ptitel"><b>Windstoot (km/h)</b><i class="punt" style="--k:#e8590c">zwaarste windstoot (per ${eu ? "uur" : "10 min"})</i></div><div class="gr" data-groep="meteo" id="m-stoot"></div>
     <div class="ptitel"><b>Luchtdruk (hPa)</b><i style="--k:var(--wl-color-text)">druk op zeeniveau</i></div><div class="gr" data-groep="meteo" id="m-druk"></div>`;
   const tip = t => {
     const g = key => val(k, key, t), ws = wwSoort(g("ww"));
     return tipRij("#dc2626", "Temperatuur", fmt(g("ta")) + " °C") + tipRij("#0d9488", "Dauwpunt", fmt(g("td")) + " °C") + tipRij("#7c3aed", "Gevoel", fmt(g("gevoel")) + " °C") +
-      tipRij("", "Rel. vochtigheid", fmt(g("rh"), 0) + " %") + tipRij("#1d4ed8", "Wind", windNaam(g("dd")) + " " + fmt(g("ff"), 0) + " km/h") + tipRij("#e8590c", "Windstoot", fmt(g("fx"), 0) + " km/h") +
+      tipRij("", "Rel. vochtigheid", fmt(g("rh"), 0) + " %") + tipRij("#1d4ed8", "Wind", windNaam(g("dd")) + " " + fmt(bft(g("ff")), 0) + " Bft") + tipRij("#e8590c", "Windstoot", fmt(g("fx"), 0) + " km/h") +
       tipRij("#3b82f6", eu ? "Neerslag 1 uur" : "Neerslag 10 min", fmt(g("rr"), eu ? 1 : 2) + " mm") + tipRij("", "Luchtdruk", fmt(g("druk")) + " hPa") + tipRij("", "Bewolking", g("n") == null ? "—" : g("n") + "/8") +
       tipRij("", "Zicht", zicht(g("vv"))) + (ws ? tipRij("", "Weer", ws) : "");
   };
@@ -1198,9 +1199,8 @@ function tekenMeteogram() {
     {pts: R("td"), kleur: "#0d9488", eind: v => fmt(v) + " dauwp."},
     {pts: R("ta"), kleur: "#dc2626", dik: 2, eind: v => fmt(v) + " temp."}]});
   grafiek($("m-rr"), {...basis, H: 80, nul: true, minBereik: 0.5, series: [{pts: reeks(k, "rr", start, end), stijl: "staaf", kleur: "#3b82f6"}]});
-  grafiek($("m-wind"), {...basis, H: 132, mt: 24, nul: true, minBereik: 20, series: [
-    {pts: R("fx"), kleur: "#e8590c", stijl: "punt", eind: v => fmt(v, 0) + " stoot"},
-    {pts: R("ff"), kleur: "#1d4ed8", eind: v => fmt(v, 0) + " wind"}],
+  grafiek($("m-wind"), {...basis, H: 132, mt: 24, nul: true, minBereik: 2, series: [
+    {pts: windReeks(k, start, end, dun), kleur: "#1d4ed8", eind: v => fmt(v, 0) + " wind"}],
     extra: c => {
       let s = "", vorig = -99;
       for (const [t, dd] of reeks(k, "dd", start, end)) {
@@ -1211,11 +1211,15 @@ function tekenMeteogram() {
       }
       return s;
     }});
+  grafiek($("m-stoot"), {...basis, H: 88, nul: true, minBereik: 20, series: [{pts: R("fx"), kleur: "#e8590c", stijl: "punt", eind: v => fmt(v, 0) + " km/h"}]});
   grafiek($("m-druk"), {...basis, H: 104, minBereik: 4, series: [{pts: R("druk"), kleur: "var(--wl-color-text)", eind: v => fmt(v) + " hPa"}]});
 }
 
 /* ---------- vergelijking ---------- */
-const VERG = [["ta", "Temperatuur", "°C", 1], ["druk", "Luchtdruk op zeeniveau", "hPa", 1], ["ff", "Gemiddelde wind (10 min)", "km/h", 0], ["fx", "Windstoot", "km/h", 0], ["td", "Dauwpunt", "°C", 1], ["rr", "Neerslag per meting", "mm", 2]];
+function windReeks(k, start, end, dun) {
+  return reeks(k, "ff", start, end, dun).map(([t, v]) => [t, bft(v)]);
+}
+const VERG = [["ta", "Temperatuur", "°C", 1], ["druk", "Luchtdruk op zeeniveau", "hPa", 1], ["ff", "Gemiddelde wind (10 min)", "Bft", 0], ["fx", "Windstoot", "km/h", 0], ["td", "Dauwpunt", "°C", 1], ["rr", "Neerslag per meting", "mm", 2]];
 function tekenVergelijk() {
   const {start, end, uren} = venster(), dun = uren > 72 ? 3 : 1;
   $("chips").innerHTML = S.sel.map(n => `<label style="--k:${kleurVan(n)}"><input type="checkbox" data-n="${esc(n)}" ${S.uit.has(n) ? "" : "checked"}>${esc(nm(n))}</label>`).join("");
@@ -1223,8 +1227,8 @@ function tekenVergelijk() {
   $("vergelijk").innerHTML = VERG.map(([k, l, e]) => `<div class="paneel"><h3>${l} <span>(${e}${k === "rr" ? "; 10 min KNMI, uur buitenland" : ""})</span></h3><div class="gr" data-groep="verg" id="v-${k}"></div></div>`).join("");
   for (const [k, , e, d] of VERG) {
     grafiek($("v-" + k), {start, end, H: 170, nul: k === "rr" || k === "ff" || k === "fx", minBereik: k === "rr" ? 0.5 : 2,
-      series: aan.map(n => ({pts: reeks(n, k, start, end, k === "rr" ? 1 : dun), kleur: kleurVan(n), stijl: k === "rr" ? "staaf" : "lijn", dek: 0.55, dik: 1.5})),
-      tip: t => aan.map(n => tipRij(kleurVan(n), esc(nm(n)), fmt(val(n, k, opRooster(n, t)), d) + " " + e)).join("")});
+      series: aan.map(n => ({pts: k === "ff" ? windReeks(n, start, end, dun) : reeks(n, k, start, end, k === "rr" ? 1 : dun), kleur: kleurVan(n), stijl: k === "rr" ? "staaf" : "lijn", dek: 0.55, dik: 1.5})),
+      tip: t => aan.map(n => tipRij(kleurVan(n), esc(nm(n)), fmt(k === "ff" ? bft(val(n, k, opRooster(n, t))) : val(n, k, opRooster(n, t)), d) + " " + e)).join("")});
   }
 }
 
@@ -1244,11 +1248,11 @@ function tekenWind() {
       const r = R * (tt - start) / (end - start), a = val(k, "dd", tt) * Math.PI / 180;
       s += `<circle cx="${(C + r * Math.sin(a)).toFixed(1)}" cy="${(C - r * Math.cos(a)).toFixed(1)}" r="${(1.6 + Math.min(1, v / 60) * 3.6).toFixed(1)}" fill="${kSpoor(v)[0]}"${i === pts.length - 1 ? ' stroke="var(--wl-color-text)" stroke-width="1.6"' : ' opacity=".85"'}/>`;
     });
-    return `<figure><figcaption><b>${esc(nm(k))}</b>${ff == null ? "geen wind gemeten" : `nu ${windNaam(dd)} ${fmt(ff, 0)} km/h · ${bft(ff)} Bft`}</figcaption>${s}</svg></figure>`;
+    return `<figure><figcaption><b>${esc(nm(k))}</b>${ff == null ? "geen wind gemeten" : `nu ${windNaam(dd)} ${bft(ff)} Bft`}</figcaption>${s}</svg></figure>`;
   }).join("");
   const stops = [];
   for (let i = 0; i <= 10; i++) stops.push(kSpoor(75 * i / 10)[0]);
-  $("wind-legenda").innerHTML = `<span>Wind 0</span><span class="verloop" style="background:linear-gradient(90deg,${stops})"></span><span>75 km/h</span><span>· stip = richting waar de wind vandaan komt (N boven) · midden = oudste meting, buitenste ring = nu (omrande stip) · groter en donkerder = harder</span>`;
+  $("wind-legenda").innerHTML = `<span>Wind 0</span><span class="verloop" style="background:linear-gradient(90deg,${stops})"></span><span>${bft(75)} Bft</span><span>· stip = richting waar de wind vandaan komt (N boven) · midden = oudste meting, buitenste ring = nu (omrande stip) · groter en donkerder = harder</span>`;
 }
 
 /* ---------- alles ---------- */
