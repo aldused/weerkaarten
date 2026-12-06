@@ -14,6 +14,7 @@
 // (zelfde basis-URL-logica als js/config.js).
 (function () {
   var q = new URLSearchParams(location.search);
+  if (q.has('wolkenmodel')) return;
   var loc = q.has('localData') || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   var hq = new URLSearchParams(location.hash.slice(1));
   var b = new URL(q.get('data') || (loc ? '../data' : 'https://data.weerlab.nl/ecmwf-overview'), location.href).href.replace(/\/$/, '') + '/' + (['ecmwf', 'aifs', 'ifsens', 'aifsens'].indexOf(hq.get('model')) >= 0 ? hq.get('model') : 'ecmwf025');
@@ -36,7 +37,11 @@
   <header class="bar" role="toolbar" aria-label="Kaartinstellingen">
     <div class="brand">weerlab<span>Overview</span></div>
     <label class="fld"><span>Model</span>
-      <select id="model" aria-label="Model"><option value="ifs">ECMWF IFS HRES</option><option value="aifs">ECMWF AIFS (AI-model)</option><option value="ifsens">ECMWF IFS ENS gemiddelde</option><option value="aifsens">ECMWF AIFS ENS gemiddelde</option></select></label>
+      <select id="model" aria-label="Model"><option value="ifs">ECMWF IFS HRES</option><option value="aifs">ECMWF AIFS (AI-model)</option><option value="ifsens">ECMWF IFS ENS gemiddelde</option><option value="aifsens">ECMWF AIFS ENS gemiddelde</option><optgroup label="Wolkenlagen · Benelux en omgeving">
+        <option value="harmonie">HARMONIE 43</option><option value="harmonie46">HARMONIE 46</option>
+        <option value="icond2">ICON-D2</option><option value="iconeu">ICON-EU</option>
+        <option value="arome">AROME HD</option><option value="ukv">UKMO UKV</option><option value="gfs">GFS</option>
+      </optgroup></select></label>
     <div class="fld" id="resf"><span>Resolutie</span>
       <div class="seg" id="res" role="group" aria-label="Resolutie 0,25 of 0,1 graad">
         <button type="button" data-model="ecmwf025" title="Komt het eerst binnen">0,25°</button><button type="button" data-model="ecmwf" title="Fijner, ca. 2 uur later binnen">0,1°</button>
@@ -128,6 +133,77 @@
     </div>
   </footer>
 </div>
-<script type="module" src="js/app.js?v=61"></script>
+<script type="module">
+const model = document.getElementById('model');
+const external = Array.from(model.querySelector('optgroup').children, option => option.value);
+const url = new URL(location.href);
+const key = url.searchParams.get('wolkenmodel');
+model.addEventListener('change', event => {
+  if (!external.includes(model.value) && !external.includes(key)) return;
+  event.stopImmediatePropagation();
+  if (external.includes(model.value)) url.searchParams.set('wolkenmodel', model.value);
+  else {
+    url.searchParams.delete('wolkenmodel');
+    url.hash = new URLSearchParams({model:model.value === 'ifs' ? 'ecmwf025' : model.value,chart:'cloudrgb'});
+  }
+  location.replace(url.href);
+}, true);
+if (!external.includes(key)) await import('./js/app.js?v=61');
+else {
+  model.value = key;
+  const app = document.getElementById('app');
+  const bar = app.querySelector('header');
+  bar.replaceChildren(bar.querySelector('.brand'), model.closest('label'));
+  const time = document.createElement('select');
+  time.setAttribute('aria-label','Geldigheidstijd');
+  const status = document.createElement('span');
+  status.setAttribute('role','status');
+  status.textContent = 'Wolkenlagen (RGB) laden…';
+  bar.append(time,status);
+  const frame = document.createElement('iframe');
+  frame.title = model.selectedOptions[0].text + ' · Wolkenlagen (RGB)';
+  frame.style.cssText = 'width:100%;flex:1;min-height:0;border:0';
+  app.style.cssText = 'display:flex;flex-direction:column;height:100dvh';
+  const legend = document.createElement('div');
+  legend.style.cssText = 'display:flex;gap:.8em;flex-wrap:wrap;padding:.4em .8em;background:white;font-size:.86em';
+  const loaded = new Promise((resolve,reject) => {
+    frame.onload = () => frame.contentWindow.prepareVierluikMap ? resolve() : reject(Error('Kaartweergave niet geladen'));
+  });
+  frame.src = '../vierluik/map.html';
+  app.replaceChildren(bar,frame,legend);
+  try {
+    const [{cloudCatalog},{validateFeed},{cloudRgbLegend}] = await Promise.all([
+      import('../vierluik/cloud-catalog.js'), import('../vierluik/forecast-core.js'), import('../vierluik/clouds.js')
+    ]);
+    const feed = validateFeed(await cloudCatalog(key),key);
+    const run = feed.runs[0];
+    const format = new Intl.DateTimeFormat('nl-NL',{timeZone:'Europe/Amsterdam',weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+    for (const step of run.steps) time.add(new Option(format.format(new Date(step.valid))+' · +'+step.lead+' u',step.valid));
+    const first = run.steps.find(step => Date.parse(step.valid) >= Date.now()-1800000);
+    time.value = (first || run.steps[run.steps.length-1]).valid;
+    await loaded;
+    let active;
+    async function draw() {
+      active?.abort();
+      const request = active = new AbortController();
+      status.textContent = 'Wolkenlagen (RGB) laden…';
+      const map = frame.contentWindow;
+      try {
+        const prepared = await map.prepareVierluikMap({model:key,layer:'cloudRgb',time:Date.parse(time.value),feed},request.signal);
+        if (request.signal.aborted) return;
+        const result = map.presentVierluikMap(prepared);
+        status.textContent = result.ready ? 'Wolkenlagen (RGB) · run '+run.time.slice(0,10)+' '+run.time.slice(11,16)+' UTC' : 'Wolkengegevens ontbreken voor dit uur.';
+      } catch(error) { if (!request.signal.aborted) status.textContent = 'Wolkenkaart laden mislukt.'; }
+    }
+    for (const [label,color] of cloudRgbLegend) {
+      const item = document.createElement('span'), swatch = document.createElement('i');
+      swatch.style.cssText = 'display:inline-block;width:.85em;height:.85em;border:1px solid #999;background:'+color;
+      item.append(swatch,' '+label); legend.append(item);
+    }
+    time.onchange = draw;
+    await draw();
+  } catch(error) { status.textContent = 'Wolkengegevens van dit model zijn momenteel niet beschikbaar.'; }
+}
+</script>
 </body>
 </html>
