@@ -99,6 +99,12 @@ svg text{fill:var(--wl-color-text)}
 svg.ar{display:inline-block;vertical-align:-2px;margin-right:3px}
 .dtab{margin-top:4px}
 #detTab{flex-wrap:wrap;max-width:100%}
+main{zoom:var(--zoom,1)}
+body.wide main{max-width:none}
+.sizer{display:inline-flex;align-items:center;gap:6px;font:var(--wl-text-body-sm);color:var(--wl-color-text-muted)}
+.sizer .seg button{padding:4px 10px;min-width:32px}
+.sizer output{min-width:44px;text-align:center;font:600 12px/1 var(--wl-font-sans);color:var(--wl-color-text)}
+@media(max-width:700px){.sizer{display:none}}
 #tip{position:fixed;z-index:50;pointer-events:none;max-width:300px;background:#fff;border:1px solid var(--wl-color-border-strong);border-radius:var(--wl-radius-md);box-shadow:var(--wl-shadow-3);padding:8px 11px;font:var(--wl-text-body-sm);color:var(--wl-color-text);line-height:1.5;white-space:pre-line;opacity:0;transition:opacity .08s}
 #tip.on{opacity:1}
 #tip b{display:block;font:700 13px/1.3 var(--wl-font-sans);color:var(--wl-color-primary);margin-bottom:2px}
@@ -127,6 +133,10 @@ svg.ar{display:inline-block;vertical-align:-2px;margin-right:3px}
       <ul id="hits" role="listbox" hidden></ul>
     </div>
     <div class="chips" id="quick"></div>
+    <div class="sizer" title="Pagina groter of kleiner maken (Ctrl/Cmd + scrollen werkt ook)">Grootte
+      <span class="seg"><button type="button" id="zOut" aria-label="Kleiner">−</button><button type="button" id="zReset" aria-label="Standaardgrootte"><output id="zVal">100%</output></button><button type="button" id="zIn" aria-label="Groter">+</button></span>
+      <label class="chip" style="display:inline-flex;gap:5px;align-items:center;padding:3px 9px"><input type="checkbox" id="zWide"> volle breedte</label>
+    </div>
   </div>
 </header>
 <div class="place" id="place"></div>
@@ -366,7 +376,7 @@ function prob(op, v, di) {
   const k = op.slice(0, 2), a = vals(k, di); if (!a.length) return null;
   const n = a.filter(x => op.endsWith('>=') ? x >= v : x < v).length; return 100 * n / a.length;
 }
-function clear(svg, w, h) { svg.innerHTML = ''; svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.setAttribute('width', w); svg.style.maxWidth = '100%'; svg.style.height = 'auto'; svg.style.minWidth = Math.min(w, 640) + 'px'; }
+function clear(svg, w, h) { svg.innerHTML = ''; svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.removeAttribute('width'); svg.style.width = '100%'; svg.style.height = 'auto'; svg.style.minWidth = Math.min(w, 640) + 'px'; }
 function pathOf(pts) { let d = '', pen = false; for (const [x, y] of pts) { if (y == null || isNaN(y)) { pen = false; continue; } d += (pen ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1); pen = true; } return d; }
 function band(xs, lo, hi) { const pts = xs.map((x, i) => [x, lo[i], hi[i]]).filter(p => p[1] != null);
   return pts.length ? 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[2].toFixed(1)).join('L') + 'L' + pts.reverse().map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z' : ''; }
@@ -962,6 +972,28 @@ async function init() {
   const want = new URLSearchParams(location.search).get('plaats');
   await choose((want && byName(want)) || byName(HOME), false);
 }
+// ---------- grootte (zoom + volle breedte, onthouden per browser) ----------
+const ZOOMS = [.7, .8, .9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2], ZKEY = 'wl-kansen-zoom';
+let zi = 3;
+function applyZoom(save = true) {
+  document.documentElement.style.setProperty('--zoom', ZOOMS[zi]);
+  $('zVal').textContent = Math.round(ZOOMS[zi] * 100) + '%';
+  document.body.classList.toggle('wide', $('zWide').checked);
+  $('zOut').disabled = zi === 0; $('zIn').disabled = zi === ZOOMS.length - 1;
+  if (save) localStorage.setItem(ZKEY, JSON.stringify({z: ZOOMS[zi], w: $('zWide').checked}));
+}
+try { const z = JSON.parse(localStorage.getItem(ZKEY) || 'null'); if (z) { const k = ZOOMS.indexOf(z.z); if (k >= 0) zi = k; $('zWide').checked = !!z.w; } } catch (e) {}
+applyZoom(false);
+$('zIn').onclick = () => { if (zi < ZOOMS.length - 1) { zi++; applyZoom(); } };
+$('zOut').onclick = () => { if (zi > 0) { zi--; applyZoom(); } };
+$('zReset').onclick = () => { zi = 3; applyZoom(); };
+$('zWide').onchange = () => applyZoom();
+// Ctrl/Cmd + scrollwiel boven de grafieken: zelfde stappen
+document.querySelector('main').addEventListener('wheel', e => { if (!(e.ctrlKey || e.metaKey) || !e.target.closest('svg, .ov')) return;
+  e.preventDefault(); wAcc += e.deltaY; if (Math.abs(wAcc) < 60) return;   // trackpad-knijpen geeft veel kleine stapjes
+  zi = Math.max(0, Math.min(ZOOMS.length - 1, zi + (wAcc < 0 ? 1 : -1))); wAcc = 0; applyZoom(); }, {passive: false});
+let wAcc = 0;
+
 // ---------- mouse-over ----------
 function adoptTitles(root) { root.querySelectorAll('svg title').forEach(t => { const p = t.parentNode; p.setAttribute('data-tip', t.textContent); t.remove(); }); }
 new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.tagName === 'title') adoptTitles(n.parentNode.ownerSVGElement || n.parentNode); else adoptTitles(n); } })
