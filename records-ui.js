@@ -198,11 +198,18 @@
     function apply() {
       const q=input.value.trim().toLocaleLowerCase('nl');
       const found=rows.filter(row=>row.textContent.toLocaleLowerCase('nl').includes(q));
-      const max=limit.value==='all'?found.length:Number(limit.value);
-      const shown=new Set(found.slice(0,max));rows.forEach(row=>{row.hidden=!shown.has(row);});
+      const maand=table.hasAttribute('data-maand-jaren');
+      const allOption=limit.options[2];
+      const allLabel=maand?'Alle jaren':'Alle geladen rijen';
+      if(allOption.textContent!==allLabel)allOption.textContent=allLabel;
+      const ranked=maand?found.filter(row=>!row.hasAttribute('data-tussenstand')):found;
+      const max=limit.value==='all'?ranked.length:Number(limit.value);
+      const shown=new Set(ranked.slice(0,max));
+      if(maand)for(const row of found)if(row.hasAttribute('data-tussenstand'))shown.add(row);
+      rows.forEach(row=>{row.hidden=!shown.has(row);});
       const visible=getComputedStyle(table).display!=='none';
       tools.hidden=!visible;empty.hidden=!visible||found.length>0;
-      const text=`${Math.min(max,found.length)} van ${found.length} rijen${q?' · '+rows.length+' geladen':''}`;
+      const text=`${shown.size} van ${found.length} rijen${q?' · '+rows.length+' geladen':''}`;
       if(count.textContent!==text)count.textContent=text;
     }
     function refresh() {

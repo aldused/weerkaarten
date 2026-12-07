@@ -553,7 +553,7 @@
 <link rel="stylesheet" href="klimaat.css?v=20260908-2">
 <script src="klimaat.js?v=20260914-1"></script>
 <link rel="stylesheet" href="records-ui.css?v=20260914-1">
-<script defer src="records-ui.js?v=20261130-maandzonuren"></script>
+<script defer src="records-ui.js?v=20261207-maandjaren"></script>
 <script src="record-stations.js?v=20261103-year-records"></script>
 <script src="record-minimum-time.js?v=20261127"></script>
 <link rel="stylesheet" href="records-archive.css?v=20261007-2">
@@ -1164,7 +1164,7 @@
       <div id="mr-titel" style="font-size:1.05em;font-weight:600;color:var(--tekst);">Warmste januarissen</div>
       <div id="mr-sub" style="font-size:0.78em;color:var(--tekst2);"></div>
     </div>
-    <table style="width:100%;border-collapse:collapse;">
+    <table data-maand-jaren style="width:100%;border-collapse:collapse;">
       <thead>
         <tr style="background:rgba(59,130,246,0.12);">
           <th style="padding:10px 16px;text-align:left;font-size:0.72em;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--tekst2);border-bottom:1px solid var(--rand);width:40px;">#</th>
@@ -2213,16 +2213,69 @@ function samenvoegPeriodeRecords(datasets, sleutel) {
   return out.slice(0, 25);
 }
 
-function actuelePeriodezonuren(bron, seizoen, geselecteerdeMaand, jaar, vandaag) {
+// De voorbewerkte toplijsten bevatten niet elk jaar. Maanddetail bevat de dagreeks.
+function maandRanglijst(bronnen, maand, sleutel, groepsgemiddelde = false, vandaag = knmiIsoDatum(new Date())) {
+  const [param, richting] = sleutel.split("_");
+  const isSom = param === "rh" || param === "sq";
+  const veld = (isSom ? "som_" : "gem_") + param;
+  const rijen = [];
+  for (const bron of bronnen) {
+    // Sommige archiefbronnen leveren alleen een voorbewerkte ranglijst.
+    const perJaar = new Map((bron.maandranking?.[maand]?.[sleutel] || [])
+      .map(([waarde, jaar]) => [String(jaar), [waarde, String(jaar), bron.station]]));
+    for (const [jaar, maanden] of Object.entries(bron.maanddetail || {})) {
+      const detail = maanden[maand];
+      if (!detail?.dagen) continue;
+      const prefix = jaar + "-" + String(maand).padStart(2, "0");
+      perJaar.delete(jaar);
+      if (prefix > vandaag.slice(0, 7)) continue;
+      const lopend = prefix === vandaag.slice(0, 7) || bron.lopend?.startsWith(prefix);
+      const dagen = detail.dagen.filter(d => Number.isFinite(d[param]) &&
+        (prefix !== vandaag.slice(0, 7) || d.dag <= Number(vandaag.slice(-2))));
+      if (!dagen.length) continue;
+      const verwacht = new Date(Date.UTC(Number(jaar), Number(maand), 0)).getUTCDate();
+      const onvolledig = dagen.length < verwacht - Math.max(1, Math.floor(verwacht * 0.05));
+      const toonOnvolledig = !lopend && onvolledig && param === "sq" && jaar === vandaag.slice(0, 4);
+      if (!lopend && onvolledig && !toonOnvolledig) continue;
+      let waarde = detail[veld];
+      if (lopend || !Number.isFinite(waarde)) {
+        const som = dagen.reduce((totaal, dag) => totaal + dag[param], 0);
+        waarde = Math.round((isSom ? som : som / dagen.length) * 10) / 10;
+      }
+      const tm = prefix + "-" + String(Math.max(...dagen.map(d => d.dag))).padStart(2, "0");
+      perJaar.set(jaar, [waarde, jaar, bron.station, lopend || toonOnvolledig ? {status:lopend ? "voorlopig" : "onvolledig", tm, zonderRang:true} : null]);
+    }
+    rijen.push(...perJaar.values());
+  }
+  let resultaat = rijen;
+  if (groepsgemiddelde) {
+    const perJaar = new Map();
+    for (const rij of rijen) {
+      // Vergelijk alleen tussenstanden met dezelfde peildatum.
+      const key = rij[3]?.tm || rij[1];
+      if (!perJaar.has(key)) perJaar.set(key, []);
+      perJaar.get(key).push(rij);
+    }
+    resultaat = [];
+    for (const groep of perJaar.values()) {
+      if (groep.length < Math.ceil(bronnen.length * 0.6)) continue;
+      const gem = groep.reduce((som, rij) => som + rij[0], 0) / groep.length;
+      resultaat.push([Math.round(gem * 10) / 10, groep[0][1], null, groep[0][3]]);
+    }
+  }
+  return resultaat.sort((a,b) => Number(!!a[3]) - Number(!!b[3]) ||
+    (richting === "hoog" ? b[0] - a[0] : a[0] - b[0]) || a[1].localeCompare(b[1]));
+}
+
+function actueleSeizoenszonuren(bron, seizoen, jaar, vandaag) {
   if (!bron.maanddetail) return null;
-  const eersteMaand = seizoen ? ["winter", "lente", "zomer", "herfst"].indexOf(seizoen) * 3 - 1 : geselecteerdeMaand - 1;
-  const maanden = seizoen ? 3 : 1;
+  const eersteMaand = ["winter", "lente", "zomer", "herfst"].indexOf(seizoen) * 3 - 1;
   const begin = new Date(Date.UTC(jaar, eersteMaand, 1));
-  const einde = new Date(Date.UTC(jaar, eersteMaand + maanden, 0));
+  const einde = new Date(Date.UTC(jaar, eersteMaand + 3, 0));
   const van = knmiIsoDatum(begin);
   const tm = knmiIsoDatum(einde);
   const dagwaarden = new Map();
-  for (let i = 0; i < maanden; i++) {
+  for (let i = 0; i < 3; i++) {
     const maand = new Date(Date.UTC(jaar, eersteMaand + i, 1));
     for (const {dag, sq} of bron.maanddetail[maand.getUTCFullYear()]?.[maand.getUTCMonth() + 1]?.dagen || []) {
       const datum = knmiIsoDatum(new Date(Date.UTC(maand.getUTCFullYear(), maand.getUTCMonth(), dag)));
@@ -2253,18 +2306,15 @@ function samenvoegPeriodeRanking(datasets, sleutel) {
   const richting = sleutel.split("_")[1];
   const p = huidigePeriode;
   const seizoen = p === "seizoen" ? document.getElementById("sel-seizoen").value : null;
-  const toonActueleStand = (seizoen || p === "maand") && sleutel.startsWith("sq_") && document.getElementById("sel-station").value === "alle";
+  const toonActueleStand = seizoen && sleutel.startsWith("sq_") && document.getElementById("sel-station").value === "alle";
   const vandaag = toonActueleStand ? knmiIsoDatum(new Date()) : null;
   const huidigJaar = vandaag?.slice(0, 4);
-  const maand = p === "maand" ? document.getElementById("sel-maand").value : null;
   const vals = [];
   const tussenstanden = [];
   for (const d of datasets) {
     if (!d) continue;
     let lijst = [];
-    if (p === "maand") {
-      lijst = d?.maandranking?.[maand]?.[sleutel] || [];
-    } else if (p === "decade") {
+    if (p === "decade") {
       const m = document.getElementById("sel-dec-maand").value;
       const dec = document.getElementById("sel-dec-dec").value;
       lijst = d?.decaderanking?.[m]?.[dec]?.[sleutel] || [];
@@ -2275,7 +2325,7 @@ function samenvoegPeriodeRanking(datasets, sleutel) {
     }
 
     if (toonActueleStand) {
-      const stand = actuelePeriodezonuren(d, seizoen, maand, Number(huidigJaar), vandaag);
+      const stand = actueleSeizoenszonuren(d, seizoen, Number(huidigJaar), vandaag);
       if (stand?.[3]?.zonderRang) {
         tussenstanden.push(stand);
         lijst = lijst.filter(([, jaar]) => String(jaar) !== huidigJaar);
@@ -2589,11 +2639,11 @@ function setMRRichting(r, el) {
   toonMaandranking();
 }
 
-function samenvoegMRData(datasets, sleutel, type, key) {
-  // Combineer maandranking over meerdere stations: gemiddelde per jaar
+function samenvoegMRSeizoen(datasets, sleutel, key) {
+  // Combineer de seizoenswaarden van meerdere stations per jaar.
   const jaarVals = {};
   for (const d of datasets) {
-    const bron = type === "seizoen" ? d.seizoenranking?.[key] : d.maandranking?.[key];
+    const bron = d.seizoenranking?.[key];
     if (!bron) continue;
     for (const [waarde, jaar] of (bron[sleutel] || [])) {
       if (!jaarVals[jaar]) jaarVals[jaar] = [];
@@ -2627,15 +2677,14 @@ function toonMaandranking() {
   if (huidigeMRPeriode === "seizoen") {
     const sei = document.getElementById("mr-seizoen").value;
     periodeNaam = NL_SEI[sei];
-    lijst = multiData ? samenvoegMRData(multiData, sleutel, "seizoen", sei)
+    lijst = multiData ? samenvoegMRSeizoen(multiData, sleutel, sei)
                       : (data.seizoenranking?.[sei]?.[sleutel] || []);
     document.getElementById("mr-titel").textContent = `${RICHT_LBL[r][p]} ${periodeNaam.toLowerCase()} – ${stnNaam}`;
     document.getElementById("mr-sub").textContent = `${PARAM_LBL[p]} per seizoen · ${data.van.slice(0,4)}–${data.tm.slice(0,4)}`;
   } else {
     const m = document.getElementById("mr-maand").value;
     periodeNaam = NL_MND_LANG[parseInt(m)];
-    lijst = multiData ? samenvoegMRData(multiData, sleutel, "maand", m)
-                      : (data.maandranking?.[m]?.[sleutel] || []);
+    lijst = maandRanglijst(multiData || [data], m, sleutel, !!multiData);
     document.getElementById("mr-titel").textContent = `${RICHT_LBL[r][p]} ${periodeNaam}maanden – ${stnNaam}`;
     document.getElementById("mr-sub").textContent = `${PARAM_LBL[p]} per ${periodeNaam} · ${data.van.slice(0,4)}–${data.tm.slice(0,4)}`;
   }
@@ -2646,26 +2695,25 @@ function toonMaandranking() {
     ? (["tx","tg"].includes(p) ? "var(--rood)" : ["tn"].includes(p) ? "var(--rood)" : "var(--accent)")
     : "var(--blauwt)";
 
-  // Huidig jaar markeren
-  const huidigJaar = knmiDatumDelen().jaar.toString();
-
   const tbody = document.getElementById("mr-tabel-body");
   tbody.innerHTML = "";
-  lijst.forEach(([waarde, jaar], i) => {
+  lijst.forEach(([waarde, jaar, , stand], i) => {
     const rang = i + 1;
-    const isHuidig = jaar === huidigJaar;
-    const afstand  = top1 != null ? (rang === 1 ? "—" : (r === "hoog" ? (waarde - top1) : (waarde - top1)).toFixed(1)) : "—";
+    const isHuidig = !!stand?.zonderRang;
     const rangKleur = rang===1?"#fbbf24":rang===2?"#94a3b8":rang===3?"#cd7f32":"var(--tekst2)";
     const tr = document.createElement("tr");
     tr.style.borderBottom = "1px solid var(--rand)";
-    if (isHuidig) tr.style.background = "rgba(13,148,136,0.12)";
+    if (isHuidig) {
+      tr.dataset.tussenstand = "";
+      tr.style.background = "rgba(13,148,136,0.12)";
+    }
     tr.innerHTML = `
-      <td style="padding:10px 16px;font-family:'DM Mono',monospace;font-size:0.78em;color:${rangKleur};font-weight:${rang<=3?'600':'400'}">${rang}</td>
+      <td style="padding:10px 16px;font-family:'DM Mono',monospace;font-size:0.78em;color:${rangKleur};font-weight:${rang<=3?'600':'400'}">${isHuidig ? "—" : rang}</td>
       <td style="padding:10px 16px;font-size:0.90em;color:${isHuidig?'#0d9488':'var(--tekst)'};font-weight:${isHuidig?'600':'400'}">
-        ${jaar}${isHuidig?' <span style="font-size:0.72em;background:rgba(13,148,136,0.2);color:#0d9488;padding:1px 6px;border-radius:10px;margin-left:4px;">lopend</span>':''}
+        ${jaar}${isHuidig?' <span style="font-size:0.72em;background:rgba(13,148,136,0.2);color:#0d9488;padding:1px 6px;border-radius:10px;margin-left:4px;">' + stand.status + ' t/m ' + fmtDatum(stand.tm) + '</span>':''}
       </td>
       <td style="padding:10px 16px;text-align:right;font-family:'DM Mono',monospace;font-weight:600;font-size:1.02em;color:${kleur}">${waarde.toFixed(1)} <span style="font-size:0.75em;color:var(--tekst2)">${PARAM_EEN[p]}</span></td>
-      <td style="padding:10px 16px;text-align:right;font-family:'DM Mono',monospace;font-size:0.85em;color:var(--tekst2)">${rang===1?"":((r==="hoog"?waarde-top1:waarde-top1).toFixed(1))}</td>
+      <td style="padding:10px 16px;text-align:right;font-family:'DM Mono',monospace;font-size:0.85em;color:var(--tekst2)">${isHuidig || rang===1 ? "—" : (waarde-top1).toFixed(1)}</td>
     `;
     tbody.appendChild(tr);
   });
@@ -2677,7 +2725,10 @@ function toonMaandranking() {
 function toonTussenstand() {
   // Haal tussenstand op — voor multiData: gemiddelde over alle stations
   const datasets = multiData || [data];
-  const ts = datasets[0]?.tussenstand;
+  const nu = knmiDatumDelen();
+  const standen = datasets.map(d => d?.tussenstand).filter(ts => ts && Number(ts.maand) === nu.maand && Number(ts.jaar) === nu.jaar);
+  const ts = standen[0];
+  document.getElementById("mr-tussenstand").hidden = !ts;
   if (!ts) return;
   const NL_MND = ["","jan","feb","mrt","apr","mei","jun","jul","aug","sep","okt","nov","dec"];
   const PARAM_CFG = [
@@ -2691,7 +2742,7 @@ function toonTussenstand() {
   const maandNaam = NL_MND[ts.maand];
   el.innerHTML = PARAM_CFG.map(({key,lbl,een,kleur}) => {
     // Gemiddelde waarde en rang over alle datasets
-    const entries = datasets.map(d => d?.tussenstand?.[key]).filter(Boolean);
+    const entries = standen.filter(s => s.dag === ts.dag).map(s => s[key]).filter(Boolean);
     if (!entries.length) return `<div style="background:var(--kaart2);border-radius:10px;padding:12px 14px;"><div style="font-size:0.70em;color:var(--tekst2);margin-bottom:4px;">${lbl}</div><div style="color:var(--tekst2);font-size:0.80em;">Geen data</div></div>`;
     const gemWaarde = Math.round(entries.reduce((a,e)=>a+e.waarde,0)/entries.length*10)/10;
     const gemRang   = Math.round(entries.reduce((a,e)=>a+e.rang,0)/entries.length);
@@ -3121,23 +3172,6 @@ function isPeriodeRanking(p, param, richting = huidigeRichting) {
 
 function haalPeriodeRanking(sleutel) {
   const p = huidigePeriode;
-  if (p === "maand") {
-    const m = document.getElementById("sel-maand").value;
-    const lijst = data.maandranking?.[m]?.[sleutel] || [];
-    if (!sleutel.startsWith("sq_")) return lijst;
-    const vandaag = knmiIsoDatum(new Date());
-    const jaar = vandaag.slice(0, 4);
-    const stand = actuelePeriodezonuren(data, null, m, Number(jaar), vandaag);
-    if (!stand || (!stand[3] && lijst.some(([, j]) => String(j) === jaar))) return lijst;
-    const rijen = lijst.filter(([, j]) => String(j) !== jaar);
-    if (stand[3]) return [...rijen, stand];
-    const vergelijk = sleutel.endsWith("_hoog") ? (a,b) => b[0] - a[0] : (a,b) => a[0] - b[0];
-    rijen.push(stand);
-    rijen.sort(vergelijk);
-    if (rijen.indexOf(stand) < 25) return rijen.slice(0, 25);
-    stand[3] = {zonderRang: true};
-    return [...rijen.slice(0, 25), stand];
-  }
   if (p === "seizoen") {
     const s = document.getElementById("sel-seizoen").value;
     return data.seizoenranking?.[s]?.[sleutel] || [];
@@ -3163,6 +3197,10 @@ function haalRecords() {
 
   if (!data && !multiData) return null;
   const sleutel = paramSleutel(huidigeParam, huidigeRichting);
+
+  if (huidigePeriode === "maand" && isPeriodeRanking("maand", huidigeParam)) {
+    return maandRanglijst(multiData || [data], document.getElementById("sel-maand").value, sleutel);
+  }
 
   if (multiData) {
     // decade/seizoen/jaar + tx/tn/tg/rh/sq en maand + sq → periode-aggregaat,
@@ -4221,6 +4259,8 @@ function toonKlimaatdagRecords() {
 function toon() {
   document.dispatchEvent(new Event('weerlab-records-rendered'));
   if (!data) return;
+  const maandTabel = huidigePeriode === "maand" && isPeriodeRanking("maand", huidigeParam);
+  document.getElementById("records-tabel").toggleAttribute("data-maand-jaren", maandTabel);
   if (isKlimaatdagRecord()) {
     toonKlimaatdagRecords();
     return;
@@ -4246,6 +4286,7 @@ function toon() {
       : `${titelBasis} – ${data?.station}`;
   document.getElementById("records-sub").textContent =
     isAbsoluutMinimum ? `Absolute minimumtemperatuur (TN) binnen de gekozen decade`
+            : isRankingTitel && huidigePeriode === "maand" ? "Maandwaarden per jaar · tussenstanden zijn voorlopig"
             : isMulti ? (recs?.some(rec => rec[3]?.zonderRang)
                 ? "Top 25 · aanvullende standen voor het huidige jaar"
                 : "Gecombineerde records")
@@ -4283,6 +4324,7 @@ function toon() {
   let vorigeWaarde = null;
   let vorigeRank = 0;
 
+  const htmlRijen = [];
   recs.forEach((rec, i) => {
     const [waardeRaw, label] = rec;
     const stand = isRanking ? rec[3] : null;
@@ -4301,9 +4343,9 @@ function toon() {
       const dp = activeDrempels[drempelIdx];
       const grensGepasseerd = richting === "hoog" ? waarde < dp.waarde : waarde >= dp.waarde;
       if (grensGepasseerd) {
-        tbody.innerHTML += `<tr class="drempel-rij ${richting}">
+        htmlRijen.push(`<tr class="drempel-rij ${richting}">
           <td colspan="${nCols}" style="text-align:center;">— ${dp.label} —</td>
-        </tr>`;
+        </tr>`);
         drempelIdx++;
       } else break;
     }
@@ -4338,14 +4380,15 @@ function toon() {
       ? ` <small style="display:block;color:var(--tekst2);">${stand.status} t/m ${fmtDatum(stand.tm)}</small>`
       : "";
 
-    tbody.innerHTML += `<tr>
+    htmlRijen.push(`<tr${maandTabel && stand?.zonderRang ? " data-tussenstand" : ""}>
       <td class="rank rank-${rank && rank <= 3 ? rank : ''}">${rank === null ? "—" : (rank <= 3 ? ["🥇","🥈","🥉"][rank-1] : rank)}</td>
       <td class="datum-cel"${standLabel ? ` data-sort-value="${label}"` : ""}>${datumStr}${lopendBadge}${standLabel}</td>
       <td><span class="waarde ${kleur}">${waardeStr}</span>${meetvak?`<small style="display:block;" title="Meetvak van het minimum in Nederlandse tijd">${meetvak}</small>`:''}</td>
       ${isMulti && rec[2] ? `<td style="color:var(--tekst2);font-size:0.85em;">${rec[2]}</td>` : ""}
-    </tr>`;
+    </tr>`);
   });
 
+  tbody.innerHTML = htmlRijen.join("");
   laden.style.display = "none"; tabel.style.display = "table";
 }
 
