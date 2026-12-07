@@ -133,6 +133,20 @@ body.wide main{max-width:none}
 .summary-grid dd{margin:2px 0 0;font-weight:700}
 .summary .note{margin:9px 0 0}
 @media(max-width:560px){.summary{padding:14px 12px}.summary-grid{grid-template-columns:1fr}.summary-grid>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 10px}.summary-grid dd{margin:0}}
+
+.summary-copy p{margin:0 0 7px}
+.summary-copy strong{color:var(--wl-color-primary)}
+.summary-table table{border-collapse:collapse;width:100%;font:var(--wl-text-body-sm);background:var(--wl-color-surface)}
+.summary-table caption{text-align:left;font:var(--wl-text-label-md);color:var(--wl-color-primary);padding:5px 0}
+.summary-table th,.summary-table td{padding:6px 9px;border-bottom:1px solid var(--wl-color-border);white-space:nowrap;text-align:left}
+.summary-table thead th{background:var(--wl-color-surface-muted);color:var(--wl-color-primary)}
+.summary-table tbody th{font-weight:600}
+
+.summary-regions{margin-top:13px;border-top:1px solid var(--wl-color-border);padding-top:10px}
+.summary-regions summary{color:var(--wl-color-primary);font-weight:700;cursor:pointer}
+.summary-region-date{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:9px 0 0;font:var(--wl-text-label-md)}
+.summary-region-status{margin:8px 0 4px;line-height:1.45}
+.summary-table table[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -162,9 +176,29 @@ body.wide main{max-width:none}
     <div><span class="summary-kicker">Pluimduiding</span><h2 id="summaryTitle">De Bilt in het kort</h2></div>
     <time class="summary-run" id="summaryRun"></time>
   </div>
-  <p class="summary-copy" id="summaryCopy"></p>
-  <dl class="summary-grid" id="summaryFacts"></dl>
-  <p class="note">Automatische duiding van de 50 ECMWF-ensembleleden, zonder de afzonderlijke hoofdberekening. Vooruitblik vanaf de eerstvolgende volledige dag.</p>
+  <div class="summary-copy" id="summaryCopy"></div>
+  <div class="scroll summary-table">
+    <table>
+      <caption>De eerste dagen in cijfers</caption>
+      <thead><tr><th scope="col">Dag</th><th scope="col">Dagmin / dagmax</th><th scope="col">Neerslag</th><th scope="col">Zon</th><th scope="col">Wind</th><th scope="col">Windstoot</th><th scope="col">Dagmin &lt; 0 °C</th></tr></thead>
+      <tbody id="summaryRows"></tbody>
+    </table>
+  </div>
+  <p class="note">Temperatuur, neerslag, zon, windkracht en zwaarste windstoot zijn de middelste uitkomsten van de 50 ECMWF-ensembleleden. Windkracht gaat over het daggemiddelde, los van windstoten. De vorstkans is het aandeel met een dagminimum onder 0 °C.</p>
+
+  <details class="summary-regions" id="summaryRegions">
+    <summary>Noord naar zuid: Eelde, De Bilt en Maastricht</summary>
+    <p class="note">Drie plaatsen als ijkpunten, niet als verwachting voor de hele regio.</p>
+    <label class="summary-region-date">Vergelijk dezelfde dag <select id="summaryRegionDay"></select></label>
+    <p id="summaryRegionStatus" class="summary-region-status" role="status"></p>
+    <div class="scroll summary-table">
+      <table id="summaryRegionTable" hidden>
+        <caption>Dezelfde ECMWF-run, drie plaatsen</caption>
+        <thead><tr><th scope="col">Plaats</th><th scope="col">Dagmin / dagmax</th><th scope="col">Neerslag</th><th scope="col">Zon</th><th scope="col">Wind</th><th scope="col">Windstoot</th><th scope="col">Dagmin &lt; 0 °C</th></tr></thead>
+        <tbody id="summaryRegionRows"></tbody>
+      </table>
+    </div>
+  </details>
 </section>
 
 
@@ -413,35 +447,130 @@ function band(xs, lo, hi) { const pts = xs.map((x, i) => [x, lo[i], hi[i]]).filt
 // Samenvatting komt uit dezelfde, versievaste run en gridcel als de grafieken.
 // SUMMARY_BEGIN
 function biltSummary(cell, days, today) {
-  const members = (key, i) => {
-    const rows = cell[key];
-    return Array.isArray(rows) && rows.length === 51 ? rows.slice(1).map(r => r?.[i]).filter(Number.isFinite) : [];
+  const members=(key,i)=>{
+    const rows=cell[key];
+    return Array.isArray(rows)&&rows.length===51 ? rows.slice(1).map(r=>r?.[i]).filter(Number.isFinite) : [];
   };
-  const nfmt = (v, d = 0) => new Intl.NumberFormat('nl-NL', {maximumFractionDigits:d}).format(v);
-  const label = (day, length = 'short') => new Intl.DateTimeFormat('nl-NL', {weekday:length, day:'numeric', month:length, timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
-  const name = day => new Intl.DateTimeFormat('nl-NL', {weekday:'long', timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
-  const cap = s => s[0].toUpperCase()+s.slice(1);
-  const ds = days.map((date, i) => {
-    if (i === 0 || date <= today || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-    const t = members('tx',i), r = members('rr',i), f = members('tn',i);
-    if ([t,r,f].some(a=>a.length!==50)) return null;
-    return {date, i, max:q(t,.5), spread:q(t,.9)-q(t,.1), rain:q(r,.5), wet:r.filter(v=>v>=5).length, frost:f.filter(v=>v<0).length};
-  }).filter(Boolean).slice(0, 9);
-  if (ds.length < 3) return null;
-  const near=ds.slice(0,5), warm=near.reduce((a,b)=>a.max>=b.max?a:b), wet=near.reduce((a,b)=>a.rain>=b.rain?a:b);
-  const later=ds.slice(5), frost=(later.length ? later : near).reduce((a,b)=>a.frost>=b.frost?a:b);
-  const spread=later.find(d=>d.spread>=4);
-  const warmer=warm.i>near[0].i && warm.max-near[0].max>=2;
-  const cooler=near.find(d=>d.i>warm.i && warm.max-d.max>=2);
-  const s1=(warmer ? cap(name(near[0].date))+' wordt het ongeveer '+nfmt(near[0].max)+' °C. '+cap(name(warm.date))+' loopt het op naar zo’n '+nfmt(warm.max)+' °C.' : 'De komende dagen ligt het maximum rond '+nfmt(Math.min(...near.map(d=>d.max)))+' tot '+nfmt(warm.max)+' °C.') + (cooler ? ' '+cap(name(cooler.date))+' wordt het weer koeler.' : '');
-  const s2=wet.wet>=10 ? cap(name(wet.date))+' springt eruit voor regen: '+wet.wet+' van de 50 berekeningen geven minstens 5 mm.' : wet.rain>=0.5 ? 'De grootste neerslagsom in de eerste dagen valt op '+name(wet.date)+': rond '+nfmt(wet.rain,1)+' mm in het midden van de berekeningen.' : 'De meeste berekeningen houden de eerstkomende dagen grotendeels droog.';
-  const s3=(spread ? 'Vanaf '+name(spread.date)+' lopen de temperaturen in de berekeningen flink uiteen.' : '')+(frost.frost>=10 ? ' Voor '+label(frost.date,'long')+' geeft '+nfmt(2*frost.frost)+'% van de berekeningen vorst.' : '');
-  return {text:[s1,s2,s3.trim()].filter(Boolean).join(' '),
-    facts:[['Hoogste dagmaximum',nfmt(warm.max,1)+' °C · '+label(warm.date)],
-      ['Kans op ≥ 5 mm',nfmt(2*wet.wet)+'% · '+label(wet.date)],
-      ['Kans op vorst',nfmt(2*frost.frost)+'% · '+label(frost.date)]]};
+  const nfmt=(v,d=0)=>new Intl.NumberFormat('nl-NL',{maximumFractionDigits:d}).format(v);
+  const label=(day,length='short')=>new Intl.DateTimeFormat('nl-NL',{weekday:length,day:'numeric',month:length,timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
+  const name=day=>new Intl.DateTimeFormat('nl-NL',{weekday:'long',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
+  const cap=s=>s[0].toUpperCase()+s.slice(1);
+  const directions=['noord','noordoost','oost','zuidoost','zuid','zuidwest','west','noordwest'];
+  const direction=values=>{
+    if(values.length!==50) return null;
+    const rad=Math.PI/180;
+    const x=values.reduce((s,v)=>s+Math.cos(v*rad),0),y=values.reduce((s,v)=>s+Math.sin(v*rad),0);
+    if(Math.hypot(x,y)/values.length<.65) return null;
+    return directions[(Math.round(Math.atan2(y,x)/rad/45)+8)%8];
+  };
+  const ds=days.map((date,i)=>{
+    if(i===0||date<=today||!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    const t=members('tx',i),r=members('rr',i),f=members('tn',i),z=members('zo',i),g=members('gx',i),w=members('fg',i);
+    if([t,r,f].some(a=>a.length!==50)) return null;
+    return {date,i,max:q(t,.5),min:q(f,.5),lo:q(t,.1),hi:q(t,.9),rain:q(r,.5),
+      wet:r.filter(v=>v>=5).length,drizzle:r.filter(v=>v>=.3).length,frost:f.filter(v=>v<0).length,
+      sun:z.length===50?q(z,.5):null,gust:g.length===50?q(g,.5):null,
+      gustHi:g.length===50?q(g,.9):null,wind:w.length===50?bft(q(w,.5)):null,dir:direction(members('fd',i))};
+  }).filter(Boolean).slice(0,9);
+  if(ds.length<3) return null;
+  const near=ds.slice(0,5),warm=near.reduce((a,b)=>a.max>=b.max?a:b),wet=near.reduce((a,b)=>a.rain>=b.rain?a:b);
+  const later=ds.slice(5),frost=(later.length?later:near).reduce((a,b)=>a.frost>=b.frost?a:b);
+  const spread=ds.slice(3).find(d=>d.hi-d.lo>=4);
+  const sunny=near.filter(d=>d.sun!==null).sort((a,b)=>b.sun-a.sun)[0];
+  const gusty=near.filter(d=>d.gust!==null).sort((a,b)=>b.gust-a.gust)[0];
+  const first=near[0],last=near.at(-1),cooler=near.find(d=>d.i>warm.i&&warm.max-d.max>=2);
+  const maxes=near.map(d=>d.max),mins=near.map(d=>d.min);
+  const range=a=>nfmt(Math.min(...a),1)+' tot '+nfmt(Math.max(...a),1);
+  const timeBox='van '+name(first.date)+' tot en met '+name(last.date);
+  let temperature='De middelste uitkomsten voor de dagmaxima liggen '+timeBox+' rond '+range(maxes)+' °C. De dagminima komen in het midden van de berekeningen uit op '+range(mins)+' °C.';
+  if(warm.i>first.i&&warm.max-first.max>=2) temperature=cap(name(first.date))+' wordt het ongeveer '+nfmt(first.max)+' °C. '+cap(name(warm.date))+' loopt het op naar zo’n '+nfmt(warm.max)+' °C.'+(cooler?' '+cap(name(cooler.date))+' wordt het weer koeler, rond '+nfmt(cooler.max)+' °C.':'')+' De dagminima liggen in deze periode rond '+range(mins)+' °C.';
+  let rain=wet.drizzle===0?'Geen van de berekeningen haalt op '+name(wet.date)+' 0,3 mm; in de dagtabel staan de neerslagkansen per dag.':
+    cap(name(wet.date))+' heeft van de eerste dagen de hoogste middelste neerslagsom: '+nfmt(wet.rain,1)+' mm. '+wet.wet+' van de 50 berekeningen komen die dag uit op minstens 5 mm.';
+  if(sunny) rain+=' De meeste ruimte voor de zon zit in de berekeningen op '+name(sunny.date)+': '+(sunny.sun<.1?'ook dan blijft de middelste uitkomst vrijwel zonloos.':'rond '+nfmt(sunny.sun,1)+' uur zon.');
+  let wind=null;
+  if(gusty){
+    wind='De stevigste windstoten in de eerste dagen worden voor '+name(gusty.date)+' berekend. De middelste uitkomst voor de zwaarste stoot die dag is '+nfmt(gusty.gust)+' km/u; bij circa 9 op de 10 leden blijft de zwaarste stoot rond of onder '+nfmt(gusty.gustHi)+' km/u.';
+    if(gusty.wind!==null) wind+=' Het daggemiddelde komt uit rond windkracht '+gusty.wind+(gusty.dir?', met een overwegend '+gusty.dir+'elijke wind.':'; de windrichting loopt uiteen tussen de berekeningen.');
+  }
+  let outlook=spread?('Vanaf '+name(spread.date)+' lopen de dagmaxima duidelijk uiteen. Op die dag ligt de middelste 80% tussen '+nfmt(spread.lo,1)+' en '+nfmt(spread.hi,1)+' °C. '):'';
+  outlook+=frost.frost===0?'Binnen deze vooruitblik komt op '+label(frost.date,'long')+' geen van de 50 berekeningen met een dagminimum onder 0 °C.':
+    'Op '+label(frost.date,'long')+' komt het dagminimum in '+frost.frost+' van de 50 berekeningen onder 0 °C uit ('+nfmt(2*frost.frost)+'%). '+(frost.frost<30?'Vorst is daarmee mogelijk, maar geen uitgemaakte zaak.':'');
+  return {
+    sections:[['Temperatuur',temperature],['Regen en zon',rain],...(wind?[['Wind',wind]]:[]),['Verder vooruit',outlook.trim()]],
+    metrics:near, rows:near.map(d=>[label(d.date),nfmt(d.min,1)+' / '+nfmt(d.max,1)+' °C',nfmt(d.rain,1)+' mm',d.sun===null?'—':nfmt(d.sun,1)+' u',
+      d.wind===null?(d.dir??'—'):(d.dir?d.dir+' · ':'')+d.wind+' Bft',d.gust===null?'—':nfmt(d.gust)+' km/u',nfmt(2*d.frost)+'%'])
+  };
 }
 // SUMMARY_END
+
+const SUMMARY_PLACES=['Eelde','De Bilt','Maastricht'];
+function regionHighlights(rows) {
+  const num=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:1});
+  if(rows.length<2) return '';
+  const focus=(key,threshold,suffix)=>{
+    const data=rows.filter(r=>Number.isFinite(r.day[key])).sort((a,b)=>a.day[key]-b.day[key]);
+    if(data.length<2) return null;
+    const [low,high]=[data[0],data.at(-1)];
+    if(high.day[key]-low.day[key]<threshold) return null;
+    if(data.slice(0,-1).some(r=>r.day[key]===high.day[key])) return null;
+    return suffix(high,low,num);
+  };
+  return [
+    focus('max',1,(a,b,f)=>'Het warmst is het in '+a.place+' ('+f.format(a.day.max)+' °C), tegenover '+f.format(b.day.max)+' °C in '+b.place+'.'),
+    focus('rain',1,(a,b,f)=>a.place+' is het natst in de middelste uitkomst: '+f.format(a.day.rain)+' mm.'),
+    focus('gust',5,(a,b,f)=>'De zwaarste windstoten worden berekend voor '+a.place+', rond '+f.format(a.day.gust)+' km/u.'),
+    focus('frost',10,(a,b,f)=>'In '+a.place+' is de kans op een dagminimum onder nul met '+f.format(2*a.day.frost)+'% het grootst.')
+  ].filter(Boolean).join(' ');
+}
+function setupBiltRegions(current,today) {
+  const details=$('summaryRegions'),select=$('summaryRegionDay'),status=$('summaryRegionStatus'),table=$('summaryRegionTable'),body=$('summaryRegionRows');
+  select.replaceChildren(...current.metrics.map((d,i)=>new Option(current.rows[i][0],String(d.i))));
+  table.hidden=true;
+  let loaded, generation=0;
+  const load=()=>Promise.allSettled(SUMMARY_PLACES.map(async place=>{
+    const loc=byName(place);
+    if(!loc || !D.cells.includes(cellOf(loc))) throw new Error('Locatie ontbreekt in deze run');
+    const key=cellOf(loc);
+    let cell=cellCache.get(key);
+    if(!cell){
+      cell=await fetch(CELL_URL(key)).then(r=>{if(!r.ok)throw new Error(r.status);return r.json();});
+      cellCache.set(key,cell);
+    }
+    const result=place===HOME?current:biltSummary(cell,D.days,today);
+    if(!result)throw new Error('Onvoldoende gegevens uit deze run');
+    return {place,result};
+  }));
+  async function show(){
+    if(!details.open) return;
+    const version=++generation;
+    status.textContent='Plaatsen vergelijken…';
+    loaded??=load();
+    const res=await loaded;
+    if(version!==generation) return;
+    const index=Number(select.value);
+    const rows=res.flatMap((entry,k)=>{
+      if(entry.status!=='fulfilled') return [];
+      const {place,result}=entry.value;
+      const i=result.metrics.findIndex(d=>d.i===index);
+      return i<0?[]:[{place,day:result.metrics[i],cells:result.rows[i].slice(1),order:k}];
+    });
+    table.hidden=rows.length===0;
+    body.replaceChildren(...rows.map(entry=>{
+      const row=document.createElement('tr');
+      [entry.place,...entry.cells].forEach((value,i)=>{
+        const cell=document.createElement(i===0?'th':'td');if(i===0)cell.scope='row';
+        cell.textContent=value;row.append(cell);
+      });
+      return row;
+    }));
+    const missing=SUMMARY_PLACES.filter(place=>!rows.some(r=>r.place===place));
+    const text=regionHighlights(rows);
+    status.textContent=(text || (rows.length>=2?'Op deze dag zijn de verschillen tussen de beschikbare plaatsen beperkt.':''))+
+      (missing.length?(text||rows.length>=2?' ':'')+'Geen vergelijkingsdata voor '+missing.join(', ')+'.':'');
+    if(missing.length) loaded=undefined;
+  }
+  select.onchange=show;details.ontoggle=show;if(details.open)show();
+}
 function renderBiltSummary() {
   const card=$('biltsummary');
   card.hidden=true;
@@ -454,11 +583,20 @@ function renderBiltSummary() {
   const rt=$('summaryRun');
   rt.dateTime=run.toISOString();
   rt.textContent='ECMWF · '+new Intl.DateTimeFormat('nl-NL',{month:'short',day:'numeric',hour:'2-digit',hourCycle:'h23',minute:'2-digit',timeZone:'UTC'}).format(run)+' UTC';
-  $('summaryCopy').textContent=analysis.text;
-  $('summaryFacts').replaceChildren(...analysis.facts.map(([key,value])=>{
-    const row=document.createElement('div'), label=document.createElement('dt'), detail=document.createElement('dd');
-    label.textContent=key;detail.textContent=value;row.append(label,detail);return row;
+  $('summaryCopy').replaceChildren(...analysis.sections.map(([head, copy])=>{
+    const p=document.createElement('p'), title=document.createElement('strong');
+    title.textContent=head+': ';p.append(title,copy);return p;
   }));
+  $('summaryRows').replaceChildren(...analysis.rows.map(values=>{
+    const row=document.createElement('tr');
+    values.forEach((value,i)=>{
+      const cell=document.createElement(i===0?'th':'td');
+      if(i===0) cell.scope='row';
+      cell.textContent=value;row.append(cell);
+    });
+    return row;
+  }));
+  setupBiltRegions(analysis,today);
   card.hidden=false;
 }
 
