@@ -4549,6 +4549,7 @@ function l5SluitJaar() {
   if (l5Periode === "seizoen") document.getElementById("l5-filter-seizoen").style.display = "flex";
   if (l5Periode === "maand") document.getElementById("l5-filter-maand").style.display = "flex";
   if (l5Periode === "decade") document.getElementById("l5-filter-decade").style.display = "flex";
+  l5Toon();
 }
 
 function l5PeriodeRijen(rec) {
@@ -4573,6 +4574,25 @@ function l5PeriodeRijen(rec) {
   const stand = rec.tussenstanden?.[l5Periode];
   if (stand && geselecteerd(stand.label)) rijen.push(stand);
   return rijen;
+}
+
+function l5LopendZonjaar() {
+  const stand = l5Data?.records.SQ?.tussenstanden?.jaar;
+  return stand?.label === String(knmiDatumDelen().jaar) && Number.isFinite(stand.waarde) ? stand : null;
+}
+
+function l5ToonZonstand(periodeStand) {
+  const vak = document.getElementById("l5-zonstand");
+  const jaar = l5LopendZonjaar();
+  vak.hidden = !jaar || (l5Param !== "SQ" && !l5JaarModus);
+  if (vak.hidden) return;
+  const uren = waarde => waarde.toLocaleString("nl-NL", {minimumFractionDigits:1, maximumFractionDigits:1});
+  vak.querySelector("strong").textContent = jaar.label + " (lopend) · " + uren(jaar.waarde) + " zonuren";
+  vak.querySelector("small").textContent = "Sinds 1 januari · voorlopig t/m " + fmtDatum(jaar.tm);
+  const periode = vak.querySelector("span");
+  periode.hidden = !periodeStand || l5Periode === "jaar" || l5JaarModus;
+  if (!periode.hidden) periode.textContent = periodeStand.label + " (lopend) · " + uren(periodeStand.waarde) +
+    " zonuren t/m " + fmtDatum(periodeStand.tm);
 }
 
 function l5Toon() {
@@ -4601,6 +4621,8 @@ function l5Toon() {
     else if (l5Periode === "maand" && maand) rijen = rec[sleutel + "_per"]?.[maand] || [];
     else rijen = rec[sleutel] || [];
   }
+
+  l5ToonZonstand(l5Param === "SQ" ? rijen.find(r => r.tm) : null);
 
   // Titel updaten
   const paramLabels = { TX: "Max temp TX", TN: "Min temp TN", TG: "Gem temp TG", RH: "Neerslag RH", SQ: "Zonuren SQ" };
@@ -4667,7 +4689,9 @@ function l5Toon() {
 
 function l5VulJaar() {
   if (!l5Data || !l5Data.jaaroverzicht) return;
-  const data = l5Data.jaaroverzicht.slice();
+  l5ToonZonstand();
+  const zonjaar = l5LopendZonjaar();
+  const data = l5Data.jaaroverzicht.filter(r => String(r.jaar) !== zonjaar?.label);
   const k = l5JaarSort.kolom;
   data.sort(function(a, b) {
     const va = a[k] != null ? a[k] : -9999;
@@ -4675,16 +4699,23 @@ function l5VulJaar() {
     return l5JaarSort.asc ? va - vb : vb - va;
   });
 
+  // Plaats de voorlopige jaarsom boven de afgesloten jaren, ook na sorteren.
+  if (zonjaar) {
+    const bestaand = l5Data.jaaroverzicht.find(r => String(r.jaar) === zonjaar.label);
+    data.unshift({...bestaand, jaar:zonjaar.label, sq_som:zonjaar.waarde});
+  }
   const tbody = document.getElementById("l5-jaar-body");
   tbody.innerHTML = "";
   data.forEach(function(r) {
     const tr = document.createElement("tr");
     tr.style.borderBottom = "1px solid var(--rand)";
+    const lopend = r.jaar === zonjaar?.label;
+    if (lopend) tr.dataset.tussenstand = "";
     function cel(v, kleur, extra) {
       return "<td style='padding:6px 12px;text-align:right;color:" + (kleur||"var(--tekst)") + ";" + (extra||"") + "'>" + (v != null ? v : "–") + "</td>";
     }
     tr.innerHTML =
-      "<td style='padding:6px 12px;text-align:left;font-weight:600;color:var(--tekst);'>" + r.jaar + "</td>" +
+      "<td style='padding:6px 12px;text-align:left;font-weight:600;color:var(--tekst);'>" + r.jaar + (lopend ? " (lopend)" : "") + "</td>" +
       cel(r.tg_gem != null ? r.tg_gem + " °C" : null, "#f59e0b") +
       cel(r.tx_gem != null ? r.tx_gem + " °C" : null, "#ef4444") +
       cel(r.tn_gem != null ? r.tn_gem + " °C" : null, "#60a5fa") +
@@ -4693,7 +4724,7 @@ function l5VulJaar() {
       cel(r.vorst_dagen, r.vorst_dagen > 60 ? "#60a5fa" : "var(--tekst)") +
       cel(r.rh_som != null ? r.rh_som + " mm" : null, r.rh_som > 1000 ? "#60a5fa" : "var(--tekst)") +
       cel(r.neerslagdagen) +
-      cel(r.sq_som != null ? r.sq_som + " u" : null, r.sq_som > 2000 ? "#fbbf24" : "var(--tekst)");
+      cel(r.sq_som != null ? r.sq_som + " u" + (lopend ? " t/m " + fmtDatum(zonjaar.tm) : "") : null, r.sq_som > 2000 ? "#fbbf24" : "var(--tekst)");
     tbody.appendChild(tr);
   });
 }
@@ -5758,6 +5789,11 @@ function wdRenderSeizoen(c) {
       <div class="records-periode" id="l5-periode-lbl"></div>
     </div>
 
+    <aside id="l5-zonstand" hidden aria-label="Lopende zonurenstand" style="border-left:3px solid var(--accent);padding:10px 14px;margin-bottom:16px;background:var(--kaart);color:var(--tekst);">
+      <strong style="display:block;"></strong>
+      <small style="display:block;color:var(--tekst2);"></small>
+      <span></span>
+    </aside>
     <!-- Records tabel -->
     <div id="l5-records-sectie">
       <div class="richting-tabs" id="l5-richting-tabs">
