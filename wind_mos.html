@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wind en windstoten · Speciale MOS/MIX · Weerlab</title>
+<script src="/weerlab-native-only.js?v=20261027-audit2"></script>
+<script src="mosmix-wind.js"></script>
+<style>
+:root{color-scheme:light dark;--bg:#f4f7fa;--card:white;--ink:#172e42;--muted:#526878;--line:#cbd9df;--accent:#085e6b;--active:#d6efeb;--sea:#ddecf0;--land:#fcfaf2;--focus:#bc5700;font-family:"DM Sans",system-ui,sans-serif}
+@media(prefers-color-scheme:dark){:root{--bg:#101c29;--card:#192938;--ink:#edf5fb;--muted:#b3c5d3;--line:#415666;--accent:#84ddce;--active:#254c50;--sea:#163443;--land:#263c49;--focus:#ffbd66}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}main{max-width:1170px;margin:auto;padding:18px}h1{font-size:clamp(23px,3vw,34px);line-height:1.12;letter-spacing:-.03em;margin:0}h2{font-size:1.05rem;margin:0 0 .65rem}p{line-height:1.5}.sub,small,.muted{color:var(--muted)}.sub{margin:.4rem 0 1rem;font-size:.88rem}nav,.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:12px}
+a,button,select{font:inherit}nav a,.toolbar button,select{border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);padding:7px 10px;font-size:.83rem}nav a{text-decoration:none}button,select{cursor:pointer}nav [aria-current],button[aria-pressed=true]{background:var(--active);border-color:var(--accent);color:var(--accent);font-weight:700}
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(310px,.95fr);gap:14px;align-items:start}.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}.mapbox{background:var(--sea);border-radius:8px;overflow:hidden}#kaart{width:100%;height:min(57vh,610px);min-height:320px;display:block}.land{fill:var(--land);stroke:var(--line);stroke-width:1}.station{cursor:pointer}.station rect{stroke:#fff;stroke-width:1.5}.station.selected rect,.station:focus rect{stroke:var(--focus);stroke-width:4}.station text{fill:white;font:bold 16px system-ui;pointer-events:none}.toolbar label{font-size:.84rem;font-weight:600}.panel-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.hero{padding:16px 0;border-bottom:1px solid var(--line)}.hero strong{display:block;font-size:1.85rem;letter-spacing:-.035em;margin:4px 0;color:var(--accent)}table{font-size:.84rem;width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:8px 3px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}th{font-size:.76rem;color:var(--muted)}tr.selected{background:var(--active)}details{font-size:.86rem}summary{cursor:pointer;font-weight:650}button:focus-visible,a:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.warning{color:#ab4d00}.legend{margin:.7rem 0 0;font-size:.79rem;color:var(--muted)}@media(max-width:750px){main{padding:10px}.grid{grid-template-columns:1fr}.panel{margin-bottom:4px}#kaart{height:48vh}.toolbar{margin-bottom:8px}}
+</style></head>
+<body><main>
+<h1>Wind en windstoten</h1><p class="sub" id="status" role="status">Windverwachting laden…</p>
+<nav aria-label="Speciale MOS/MIX"><a href="beta_temperaturen.html#grondtemp">Minimum 10 cm</a><a href="beta_temperaturen.html#tn">Minimum 2 m</a><a href="beta_temperaturen.html#tx">Maximum 2 m</a><a href="beta_temperaturen.html#mist">Mist en zicht</a><a aria-current="page" href="#wind">Wind en windstoten</a><a href="beta_temperaturen.html#mos">MOS &amp; controle</a></nav>
+<section id="content" class="grid" hidden style="display:none">
+<div class="panel">
+<div class="toolbar"><label for="day">Dag</label><select id="day"></select></div>
+<div class="toolbar" id="parts" aria-label="Dagdeel"></div>
+<div class="toolbar" id="layers" aria-label="Kaartlaag"><button value="bft">Windkracht en richting</button><button value="stoot">Windstoten</button></div>
+<div class="mapbox"><svg id="kaart" viewBox="0 0 570 650" aria-label="Windverwachting op Nederlandse stations"><g id="land"></g><g id="points"></g></svg></div>
+<p class="legend" id="legend"></p>
+</div>
+<aside><section class="panel"><div class="panel-heading"><h2>Stationsverwachting</h2><select aria-label="Station" id="station"></select></div><div class="hero" id="summary"></div>
+<table><thead><tr><th>Dagdeel</th><th>Vanuit</th><th>Bft</th><th>Stoot km/u</th></tr></thead><tbody id="rows"></tbody></table>
+</section>
+<section class="panel"><h2>Controle met KNMI-metingen</h2><p class="sub" id="quality"></p><table><thead><tr><th>Gem. absolute fout</th><th>Weerlab</th><th>DWD MOSMIX</th></tr></thead><tbody id="scores"></tbody></table><p class="legend">Scores voor het gekozen dagdeel, over alle getoetste termijnen. Alleen gepaarde verwachtingen met een bruikbare meting tellen mee.</p></section>
+<details class="panel"><summary>Hoe berekent Weerlab de wind?</summary><p>De basis is de uurverwachting van DWD MOSMIX. Per station leert Weerlab correcties uit eerdere verschillen met KNMI-metingen. Dagdeel, verwachtingstermijn, windrichting en beschikbare windsnelheden van HARMONIE en ICON-D2 tellen mee. Een correctie wordt per grootheid gebruikt als ze de fout in een latere kalibratieperiode verkleint.</p><p>De windkracht komt uit de gemiddelde snelheid op 10 meter, omgerekend naar Beaufort. Voor de herkomstrichting wegen de winderigste uren het zwaarst. Bij windstilte of sterk wisselende richtingen verschijnt geen kompasrichting. De windstoot is de hoogste verwachte vlaag binnen het dagdeel. Alle tijden zijn Nederlands.</p></details></aside></section>
+</main><script>
+const $ = id => document.getElementById(id);
+const wind = MosmixWind;
+const hours = {nacht:'00–06',ochtend:'06–12',middag:'12–18',avond:'18–24'};
+const title = s => s[0].toUpperCase()+s.slice(1);
+const localDate = t => wind.day(Date.parse(t));
+const format = (t,opt) => new Date(t).toLocaleString('nl-NL',{timeZone:'Europe/Amsterdam',...opt});
+const showDay = t => format(t,{weekday:'short',day:'numeric',month:'short'});
+const ns='http://www.w3.org/2000/svg';
+function svg(tag,attrs,parent){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);parent.append(e);return e}
+function xy(lon,lat){return [(lon-3.24)*139,(53.67-lat)*213]}
+function cell(row,value){row.insertCell().textContent=value}
+function option(select,text,value){select.add(new Option(text,value))}
+let data, period, station, layer='bft';
+const from = v => v.richting===null ? (v.bft===0?'Stil':'Veranderlijk') : wind.compass(v.richting);
+const periodsToday = () => data.perioden.filter(p=>localDate(p.start)===$('day').value);
+function selectPeriod(p){period=p;$('day').value=localDate(p.start);draw()}
+function draw(){
+ const today=periodsToday(), info=data.stations[station], v=period.waarden[station];
+ $('parts').replaceChildren(); for(const p of today){const b=document.createElement('button');b.textContent=title(p.dagdeel)+' '+hours[p.dagdeel];b.setAttribute('aria-pressed',String(p===period));b.onclick=()=>selectPeriod(p);$('parts').append(b)}
+ for(const b of $('layers').children)b.setAttribute('aria-pressed',String(b.value===layer));
+ $('legend').textContent=layer==='bft'?'De letters geven aan waar de wind vandaan komt. Het getal is de gemiddelde windkracht in Bft.':'Hoogste verwachte windstoot per dagdeel in km/u.';
+ $('points').replaceChildren();
+ for(const [id,s] of Object.entries(data.stations)){
+   const value=period.waarden[id];if(!value)continue;
+   const val=value[layer], [x,y]=xy(s.lon,s.lat);
+   const desc=s.naam+' · '+from(value)+' · '+value.bft+' Bft · stoot '+(value.stoot??'—')+' km/u';
+   const g=svg('g',{transform:'translate('+x+' '+y+')',class:'station'+(id===station?' selected':''),role:'button',tabindex:'0','aria-label':desc},$('points'));
+   svg('title',{},g).textContent=desc;
+   const strength=layer==='bft'?val:val===null?null:val/12;
+   const fill=strength===null?'#667684':strength<3?'#367870':strength<5?'#206477':strength<7?'#554b8e':strength<9?'#9a4e21':'#9e2949';
+   const width=layer==='bft'?60:36;
+   svg('rect',{x:-width/2,y:-13,width,height:26,rx:7,fill},g);
+   svg('text',{'text-anchor':'middle',y:6},g).textContent=layer==='bft'?(value.richting===null?(value.bft===0?'Stil':'Var'):wind.compass(value.richting))+' '+val:(val??'—');
+   g.onclick=()=>{station=id;$('station').value=id;draw()};g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();g.onclick();$('station').focus()}};
+ }
+ $('summary').replaceChildren();
+ const label=document.createElement('small');label.textContent=info.naam+' · '+showDay(period.start)+' · '+period.dagdeel+' '+hours[period.dagdeel]+' uur';
+ const strong=document.createElement('strong');strong.textContent=v?(v.richting===null?from(v):'Uit '+from(v))+' · '+v.bft+' Bft':'Geen verwachting';
+ const gust=document.createElement('span');gust.textContent=v?.stoot!=null?'Hoogste windstoot '+v.stoot+' km/u':'Windstoot onbekend';
+ $('summary').append(label,strong,gust);$('rows').replaceChildren();
+ for(const p of today){const val=p.waarden[station],r=$('rows').insertRow();if(p===period)r.className='selected';for(const item of [title(p.dagdeel),val?from(val):'—',val?.bft??'—',val?.stoot??'—'])cell(r,item)}
+ const report=data.verificatie;$('quality').textContent=report.vanaf+' t/m '+report.tot+' · '+report.stations+' stations · chronologisch getoetst';
+ $('scores').replaceChildren();const scores=report.per_dagdeel[period.dagdeel]||{};
+ for(const [key,name,unit] of [['speed','Windsnelheid',' m/s'],['direction','Windrichting','°'],['gust','Windstoot',' km/u']]){
+   const r=$('scores').insertRow();cell(r,name);for(const src of ['mos','dwd'])cell(r,scores[key]?scores[key][src].toLocaleString('nl-NL')+unit:'—');
+ }
+}
+async function load(){
+ const local=/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+ async function json(url){const r=await fetch(url,{cache:'no-cache'});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
+ const [forecast,geo]=await Promise.all([json((local?'wgt/':'https://data.weerlab.nl/')+'wgt_wind.json'),json('nl_provincies.geojson')]);
+ data=forecast;
+ for(const f of geo.features){const geom=f.geometry;const polygons=geom.type==='Polygon'?[geom.coordinates]:geom.coordinates;
+   for(const poly of polygons){const d=poly.map(ring=>ring.map(([lon,lat],i)=>(i?'L':'M')+xy(lon,lat).map(x=>x.toFixed(1)).join(' ')).join('')+'Z').join('');svg('path',{d,class:'land','fill-rule':'evenodd'},$('land'))}
+ }
+ const now=Date.now();period=data.perioden.find(p=>Date.parse(p.einde)>now);
+ if(!period)throw Error('alle dagdelen zijn verstreken');
+ const stale=now-Date.parse(data.run)>86400000;
+ $('status').textContent=(stale?'Verouderde verwachting · ':'')+'MOS/MIX-run '+format(data.run,{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+' uur · Nederlandse tijd';
+ if(stale)$('status').classList.add('warning');
+ for(const day of new Set(data.perioden.map(p=>localDate(p.start))))option($('day'),showDay(day+'T12:00Z'),day);
+ for(const [id,s] of Object.entries(data.stations).sort((a,b)=>a[1].naam.localeCompare(b[1].naam)))option($('station'),s.naam,id);
+ station=data.stations['260']?'260':$('station').value;$('station').value=station;
+ $('station').onchange=e=>{station=e.target.value;draw()};
+ $('day').onchange=()=>{const today=periodsToday();selectPeriod(today.find(p=>p.dagdeel===period.dagdeel)||today[0])};
+ for(const b of $('layers').children)b.onclick=()=>{layer=b.value;draw()};
+ selectPeriod(period);$('content').hidden=false;$('content').style.removeProperty('display');
+}
+if(window.parent!==window&&/\/beta_temperaturen(?:\.html)?$/.test(new URL(document.referrer||location.href).pathname)){
+ for(const a of document.querySelectorAll('nav a:not([aria-current])'))a.onclick=e=>{e.preventDefault();parent.location.hash=a.hash};
+}
+load().catch(e=>{$('status').textContent='Windverwachting kon niet worden geladen ('+e.message+').';});
+</script></body></html>

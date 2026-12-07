@@ -44,6 +44,8 @@
     ['grondtemp','Gras · 10 cm'],
     ['tn','Minimum'],
     ['tx','Maximum'],
+    ['mist','Mist en zicht'],
+    ['wind','Wind en windstoten'],
     ['mos','MOS & controle'],
   ]);
   const movedTemperatureTabs = {"rijnmond":"temperatuur-rijnmond.html","neerslag":"neerslag-rijnmond.html"};
