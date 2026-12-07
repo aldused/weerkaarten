@@ -222,6 +222,32 @@ def top_n(series: pd.Series, n: int = TOP_N, ascending: bool = False) -> list:
     return [{"label": str(lbl), "waarde": round(float(v), 1)} for lbl, v in s.head(n).items()]
 
 
+def tussenstanden(dag: pd.Series, is_som: bool, vandaag: pd.Timestamp) -> dict:
+    """Stand vanaf de eerste periodedag tot en met de laatste beschikbare L5-dag."""
+    maand = vandaag.to_period("M")
+    seizoen = vandaag.to_period("Q-NOV")
+    startdag = 1 if vandaag.day <= 10 else 11 if vandaag.day <= 20 else 21
+    einddag = {1: 10, 11: 20, 21: vandaag.days_in_month}[startdag]
+    perioden = {
+        "decade": (vandaag.replace(day=startdag), vandaag.replace(day=einddag),
+                   f"{decade_label(vandaag.month, vandaag.day)} {vandaag.year}"),
+        "maand": (maand.start_time, maand.end_time.normalize(), f"{MAANDEN_NL[vandaag.month]} {vandaag.year}"),
+        "seizoen": (seizoen.start_time, seizoen.end_time.normalize(), seizoen_jaar(vandaag)),
+        "jaar": (vandaag.replace(month=1, day=1), vandaag.replace(month=12, day=31), str(vandaag.year)),
+    }
+    standen = {}
+    for periode, (start, einde, label) in perioden.items():
+        dagen = dag.loc[start:vandaag].dropna()
+        if dagen.empty:
+            continue
+        tm = dagen.index[-1]
+        if tm == einde or len(dagen) != (tm - start).days + 1:
+            continue
+        waarde = dagen.sum() if is_som else dagen.mean()
+        standen[periode] = {"label": label, "waarde": float(np.round(waarde, 1)), "tm": tm.date().isoformat()}
+    return standen
+
+
 # ── Records per parameter ─────────────────────────────────────────────────────
 
 def bereken_records(dag: pd.Series, param: str) -> dict:
@@ -334,6 +360,11 @@ def bereken_records(dag: pd.Series, param: str) -> dict:
     records["hoogste_jaar"] = top_n(jaar, TOP_N, ascending=False)
     records["laagste_jaar"] = top_n(jaar, TOP_N, ascending=True)
 
+    # Bewaar iedere complete periode één keer. Hoog/laag en de periodefilters
+    # delen dezelfde reeks. De oudere toplijsten blijven leesbaar voor bestaande pagina’s.
+    records["perioden"] = {naam: serie.to_dict() for naam, serie in (
+        ("decade", deca), ("maand", maand), ("seizoen", sei), ("jaar", jaar))}
+    records["tussenstanden"] = tussenstanden(dag, is_som, pd.Timestamp.now("UTC").tz_localize(None).normalize())
     return records
 
 

@@ -21,6 +21,22 @@ class PeriodTests(unittest.TestCase):
         self.assertEqual(len(complete_days(winter,'season')),91)
         self.assertEqual(len(complete_days(winter.iloc[1:],'season')),0)
 
+    def test_l5_full_decades_and_unranked_partial_period(self):
+        days = self.series('1990-12-01', '2026-12-05')
+        records = l5.bereken_records(days, 'SQ')
+        decades = records['perioden']['decade']
+        self.assertEqual(sum(label.startswith('dec I ') for label in decades), 36)
+        self.assertNotIn('dec I 2026', decades)
+        self.assertEqual(decades['dec I 2025'], 10.0)
+        today = pd.Timestamp('2026-12-07')
+        partial = l5.tussenstanden(days, True, today)
+        self.assertEqual(partial['decade'], {'label':'dec I 2026', 'tm':'2026-12-05', 'waarde':5.0})
+        self.assertEqual(partial['seizoen']['label'], 'Winter 2027')
+        self.assertEqual(l5.tussenstanden(days, False, today)['maand']['waarde'], 1.0)
+        gap = days.drop(pd.Timestamp('2026-12-02'))
+        self.assertNotIn('maand', l5.tussenstanden(gap, True, today))
+        self.assertNotIn('decade', l5.tussenstanden(days, True, pd.Timestamp('2026-11-30')))
+
     def test_partial_dry_month_cannot_top_rankings(self):
         s=self.series('2024-01-01','2024-02-10');s.loc['2024-02-01':]=0
         records=l5.bereken_records(s,'RH')

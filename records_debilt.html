@@ -553,7 +553,7 @@
 <link rel="stylesheet" href="klimaat.css?v=20260908-2">
 <script src="klimaat.js?v=20260914-1"></script>
 <link rel="stylesheet" href="records-ui.css?v=20260914-1">
-<script defer src="records-ui.js?v=20261207-maandjaren"></script>
+<script defer src="records-ui.js?v=20261207-l5-alle-jaren"></script>
 <script src="record-stations.js?v=20261103-year-records"></script>
 <script src="record-minimum-time.js?v=20261127"></script>
 <link rel="stylesheet" href="records-archive.css?v=20261007-2">
@@ -4551,6 +4551,30 @@ function l5SluitJaar() {
   if (l5Periode === "decade") document.getElementById("l5-filter-decade").style.display = "flex";
 }
 
+function l5PeriodeRijen(rec) {
+  const reeks = rec.perioden[l5Periode];
+  const maand = l5Periode === "maand" ? document.getElementById("l5-sel-maand").value :
+    document.getElementById("l5-sel-dec-maand").value;
+  const decade = document.getElementById("l5-sel-dec-dec").value;
+  const seizoen = document.getElementById("l5-sel-seizoen").value;
+  function geselecteerd(label) {
+    const [naam, nummer] = label.split(" ");
+    if (l5Periode === "maand") return !maand || naam === NL_MAANDEN_LANG[maand];
+    if (l5Periode === "seizoen") return naam.toLowerCase() === seizoen;
+    if (l5Periode === "decade") {
+      return (!maand || naam === NL_MAANDEN_LANG[maand].slice(0, 3)) &&
+        (!decade || nummer === ["", "I", "II", "III"][decade]);
+    }
+    return true;
+  }
+  const rijen = Object.entries(reeks).filter(([label]) => geselecteerd(label))
+    .map(([label, waarde]) => ({label, waarde}));
+  rijen.sort((a, b) => l5Richting === "hoog" ? b.waarde - a.waarde : a.waarde - b.waarde);
+  const stand = rec.tussenstanden?.[l5Periode];
+  if (stand && geselecteerd(stand.label)) rijen.push(stand);
+  return rijen;
+}
+
 function l5Toon() {
   if (!l5Data) return;
   document.getElementById("gegenereerd-lbl").textContent = "L5 bijgewerkt: " + l5Data.meta.gegenereerd;
@@ -4560,38 +4584,23 @@ function l5Toon() {
   const rec = l5Data.records[l5Param];
   if (!rec) return;
 
-  // Bepaal de juiste key
-  let sleutel;
-  if (l5Periode === "dag")     sleutel = l5Richting === "hoog" ? "hoogste_dag"    : "laagste_dag";
-  else if (l5Periode === "decade") {
-    const m = document.getElementById("l5-sel-dec-maand").value;
-    if (m) {
-      const perMnd = rec[l5Richting === "hoog" ? "hoogste_decade_per" : "laagste_decade_per"];
-      const d = document.getElementById("l5-sel-dec-dec").value || "all";
-      sleutel = "_decade_per_" + m + "_" + d;
-      rec[sleutel] = (perMnd && perMnd[m] && perMnd[m][d]) || [];
-    } else {
-      sleutel = l5Richting === "hoog" ? "hoogste_decade" : "laagste_decade";
-    }
+  const volledigeReeks = !!rec.perioden?.[l5Periode];
+  document.getElementById("l5-tabel").toggleAttribute("data-alle-jaren", volledigeReeks);
+  const richting = l5Richting === "hoog" ? "hoogste" : "laagste";
+  let rijen;
+  if (volledigeReeks) {
+    rijen = l5PeriodeRijen(rec);
+  } else {
+    // De dagweergave en oudere L5-bestanden gebruiken de voorbewerkte toplijsten.
+    const maand = document.getElementById("l5-sel-maand").value;
+    const decMaand = document.getElementById("l5-sel-dec-maand").value;
+    const dec = document.getElementById("l5-sel-dec-dec").value || "all";
+    const periode = l5Periode === "seizoen" ? document.getElementById("l5-sel-seizoen").value : l5Periode;
+    const sleutel = richting + "_" + periode;
+    if (l5Periode === "decade" && decMaand) rijen = rec[sleutel + "_per"]?.[decMaand]?.[dec] || [];
+    else if (l5Periode === "maand" && maand) rijen = rec[sleutel + "_per"]?.[maand] || [];
+    else rijen = rec[sleutel] || [];
   }
-  else if (l5Periode === "maand") {
-    const m = document.getElementById("l5-sel-maand").value;
-    if (m) {
-      const perMnd = rec[l5Richting === "hoog" ? "hoogste_maand_per" : "laagste_maand_per"];
-      const rijenMnd = (perMnd && perMnd[m]) || [];
-      sleutel = "_maand_per_" + m;
-      rec[sleutel] = rijenMnd;
-    } else {
-      sleutel = l5Richting === "hoog" ? "hoogste_maand" : "laagste_maand";
-    }
-  }
-  else if (l5Periode === "jaar")   sleutel = l5Richting === "hoog" ? "hoogste_jaar"   : "laagste_jaar";
-  else if (l5Periode === "seizoen") {
-    const s = document.getElementById("l5-sel-seizoen").value;
-    sleutel = l5Richting === "hoog" ? ("hoogste_" + s) : ("laagste_" + s);
-  }
-
-  const rijen = rec[sleutel] || [];
 
   // Titel updaten
   const paramLabels = { TX: "Max temp TX", TN: "Min temp TN", TG: "Gem temp TG", RH: "Neerslag RH", SQ: "Zonuren SQ" };
@@ -4638,18 +4647,22 @@ function l5Toon() {
   if (l5Param === "SQ") waardeKleur = l5Richting === "hoog" ? "#fbbf24" : "#94a3b8";
   else if (l5Param === "RH") waardeKleur = l5Richting === "hoog" ? "#60a5fa" : "#f59e0b";
 
+  const fragment = document.createDocumentFragment();
   rijen.forEach(function(r, i) {
     const tr = document.createElement("tr");
+    if (r.tm) tr.dataset.tussenstand = "";
+    const peildatum = r.tm ? " · voorlopig t/m " + fmtDatum(r.tm) : "";
     // Medaille kleuren voor top 3
     const kleuren = ["#ffd700","#c0c0c0","#cd7f32"];
     const rankStijl = i < 3 ? ("color:" + kleuren[i] + ";font-weight:700;") : "color:var(--tekst2);";
     tr.innerHTML =
-      "<td style='" + rankStijl + "'>" + (i + 1) + "</td>" +
-      "<td style='color:var(--tekst);'>" + r.label + "</td>" +
+      "<td style='" + rankStijl + "'>" + (r.tm ? "—" : i + 1) + "</td>" +
+      "<td style='color:var(--tekst);'>" + r.label + peildatum + "</td>" +
       "<td style='text-align:right;font-weight:600;color:" + waardeKleur + ";'>" +
         r.waarde + " " + eenheid + "</td>";
-    tbody.appendChild(tr);
+    fragment.appendChild(tr);
   });
+  tbody.appendChild(fragment);
 }
 
 function l5VulJaar() {
@@ -5720,7 +5733,7 @@ function wdRenderSeizoen(c) {
           <option value="11">November</option><option value="12">December</option>
         </select>
         <select id="l5-sel-dec-dec" onchange="l5Toon()">
-          <option value="">Hele maand</option>
+          <option value="">Alle drie de decades</option>
           <option value="1">1e decade (1–10)</option>
           <option value="2">2e decade (11–20)</option>
           <option value="3">3e decade (21–31)</option>
@@ -5800,7 +5813,7 @@ function wdRenderSeizoen(c) {
     <div style="margin-top:20px;font-size:0.75em;color:var(--tekst2);padding:12px 16px;background:var(--kaart);border-radius:10px;border:1px solid var(--rand);">
       <strong style="color:var(--tekst);">L5 Gemiddelde</strong> — Dagelijks gemiddelde van de 5 officiële KNMI-hoofdstations:
       <strong style="color:var(--accent);">De Bilt · Den Helder · Eelde · Vlissingen · Maastricht</strong>.
-      Minimaal 3 stations vereist per dag. Ranglijsten van decades, maanden, seizoenen en jaren bevatten uitsluitend complete perioden. TX/TN/TG in &deg;C, RH in mm, SQ in uur.
+      Minimaal 3 stations vereist per dag. Alleen complete perioden krijgen een rangnummer. De lopende periode toont de tussenstand tot en met de laatste beschikbare meetdag. TX/TN/TG in &deg;C, RH in mm, SQ in uur.
       <span id="l5-meta-periode" style="margin-left:8px;color:var(--tekst2);"></span>
     </div>
   </div>

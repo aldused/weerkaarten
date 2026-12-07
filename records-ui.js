@@ -198,14 +198,14 @@
     function apply() {
       const q=input.value.trim().toLocaleLowerCase('nl');
       const found=rows.filter(row=>row.textContent.toLocaleLowerCase('nl').includes(q));
-      const maand=table.hasAttribute('data-maand-jaren');
+      const alleJaren=table.matches('[data-maand-jaren],[data-alle-jaren]');
       const allOption=limit.options[2];
-      const allLabel=maand?'Alle jaren':'Alle geladen rijen';
+      const allLabel=alleJaren?'Alle jaren':'Alle geladen rijen';
       if(allOption.textContent!==allLabel)allOption.textContent=allLabel;
-      const ranked=maand?found.filter(row=>!row.hasAttribute('data-tussenstand')):found;
+      const ranked=alleJaren?found.filter(row=>!row.hasAttribute('data-tussenstand')):found;
       const max=limit.value==='all'?ranked.length:Number(limit.value);
       const shown=new Set(ranked.slice(0,max));
-      if(maand)for(const row of found)if(row.hasAttribute('data-tussenstand'))shown.add(row);
+      if(alleJaren)for(const row of found)if(row.hasAttribute('data-tussenstand'))shown.add(row);
       rows.forEach(row=>{row.hidden=!shown.has(row);});
       const visible=getComputedStyle(table).display!=='none';
       tools.hidden=!visible;empty.hidden=!visible||found.length>0;
