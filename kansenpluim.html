@@ -187,8 +187,8 @@ body.wide main{max-width:none}
   <p class="note">Temperatuur, neerslag, zon, windkracht en zwaarste windstoot zijn de middelste uitkomsten van de 50 ECMWF-ensembleleden. Windkracht gaat over het daggemiddelde, los van windstoten. De vorstkans is het aandeel met een dagminimum onder 0 °C.</p>
 
   <details class="summary-regions" id="summaryRegions">
-    <summary>Noord naar zuid: Eelde, De Bilt en Maastricht</summary>
-    <p class="note">Drie plaatsen als ijkpunten, niet als verwachting voor de hele regio.</p>
+    <summary>Noord naar zuid: Eelde, De Bilt, Rotterdam en Maastricht</summary>
+    <p class="note">Vier plaatsen als ijkpunten, niet als verwachting voor de hele regio.</p>
     <label class="summary-region-date">Vergelijk dezelfde dag <select id="summaryRegionDay"></select></label>
     <p id="summaryRegionStatus" class="summary-region-status" role="status"></p>
     <div class="scroll summary-table">
@@ -402,7 +402,7 @@ const LOCAL = /^(localhost|127\.|\[::1\])/.test(location.hostname) && !new URLSe
 const BASE = LOCAL ? 'kansenpluim/data/' : 'https://data.weerlab.nl/kansenpluim/', PLACES_URL = 'temperature-places.json';
 let RUN_BASE = '';
 const CELL_URL = n => `${RUN_BASE}cel/${n}.json`;
-const HOME = 'De Bilt', RECENT_KEY = 'wl-kansen-recent';
+const HOME = 'De Bilt', ROTTERDAM = 'Rotterdam', RECENT_KEY = 'wl-kansen-recent';
 const C = {wi:'#0f766e', wiD:'#115e59', tx:'#e07000', txD:'#9a4a00', tn:'#1d4ed8', tnD:'#173a9e', med:'#cc00cc', hres:'#cc0000', grid:'#e3e8ef', axis:'#94a3b8', muted:'#64748b', text:'#0f172a', rr:'#0369a1', zo:'#e6b800', zoD:'#8a6d00'};
 const RR_CL = [[0.3,2,'#bfe3f7','0,3–2 mm'],[2,5,'#7cc3ec','2–5 mm'],[5,10,'#3a93d6','5–10 mm'],[10,20,'#1f5fb0','10–20 mm'],[20,1e9,'#0b2a6b','≥ 20 mm']];
 const WET = 0.3;
@@ -503,7 +503,7 @@ function biltSummary(cell, days, today) {
 }
 // SUMMARY_END
 
-const SUMMARY_PLACES=['Eelde','De Bilt','Maastricht'];
+const SUMMARY_PLACES=['Eelde',HOME,ROTTERDAM,'Maastricht'];
 function regionHighlights(rows) {
   const num=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:1});
   if(rows.length<2) return '';
@@ -522,7 +522,7 @@ function regionHighlights(rows) {
     focus('frost',10,(a,b,f)=>'In '+a.place+' is de kans op een dagminimum onder nul met '+f.format(2*a.day.frost)+'% het grootst.')
   ].filter(Boolean).join(' ');
 }
-function setupBiltRegions(current,today) {
+function setupBiltRegions(current,today,selectedName) {
   const details=$('summaryRegions'),select=$('summaryRegionDay'),status=$('summaryRegionStatus'),table=$('summaryRegionTable'),body=$('summaryRegionRows');
   select.replaceChildren(...current.metrics.map((d,i)=>new Option(current.rows[i][0],String(d.i))));
   table.hidden=true;
@@ -536,7 +536,7 @@ function setupBiltRegions(current,today) {
       cell=await fetch(CELL_URL(key)).then(r=>{if(!r.ok)throw new Error(r.status);return r.json();});
       cellCache.set(key,cell);
     }
-    const result=place===HOME?current:biltSummary(cell,D.days,today);
+    const result=place===selectedName?current:biltSummary(cell,D.days,today);
     if(!result)throw new Error('Onvoldoende gegevens uit deze run');
     return {place,result};
   }));
@@ -574,12 +574,13 @@ function setupBiltRegions(current,today) {
 function renderBiltSummary() {
   const card=$('biltsummary');
   card.hidden=true;
-  if (st?.name !== HOME || !D?.run || !Array.isArray(D.days)) return;
+  if (![HOME,ROTTERDAM].includes(st?.name) || !D?.run || !Array.isArray(D.days)) return;
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const run=new Date(D.run);
   if (!Number.isFinite(run.getTime()) || Date.now()-run.getTime()>36*60*60*1000) return;
   const analysis=biltSummary(st,D.days,today);
   if (!analysis) return;
+  $('summaryTitle').textContent=st.name+' in het kort';
   const rt=$('summaryRun');
   rt.dateTime=run.toISOString();
   rt.textContent='ECMWF · '+new Intl.DateTimeFormat('nl-NL',{month:'short',day:'numeric',hour:'2-digit',hourCycle:'h23',minute:'2-digit',timeZone:'UTC'}).format(run)+' UTC';
@@ -596,7 +597,7 @@ function renderBiltSummary() {
     });
     return row;
   }));
-  setupBiltRegions(analysis,today);
+  setupBiltRegions(analysis,today,st.name);
   card.hidden=false;
 }
 
@@ -1126,7 +1127,9 @@ function nearestPlace(lat, lon) {
   return best;
 }
 function km(a, b, c, d) { const r = Math.PI / 180; return 6371 * Math.acos(Math.min(1, Math.sin(a * r) * Math.sin(c * r) + Math.cos(a * r) * Math.cos(c * r) * Math.cos((b - d) * r))); }
+let placeRequest = 0;
 async function choose(p, remember = true) {
+  const request = ++placeRequest;
   closeHits(); $('q').value = ''; $('q').blur();
   $('biltsummary').hidden = true;
   const name = cellOf(p);
@@ -1134,7 +1137,8 @@ async function choose(p, remember = true) {
   $('place').innerHTML = `<b>${p.name}</b><span>laden…</span>`;
   let c = cellCache.get(name);
   if (!c) { try { c = await fetch(CELL_URL(name)).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }); cellCache.set(name, c); }
-    catch (e) { $('place').innerHTML = `<b>${p.name}</b><span style="color:#cc0000">gegevens niet geladen</span>`; return; } }
+    catch (e) { if (request === placeRequest) $('place').innerHTML = `<b>${p.name}</b><span style="color:#cc0000">gegevens niet geladen</span>`; return; } }
+  if (request !== placeRequest) return;
   st = Object.assign({}, c, {name: p.name, plat: p.lat, plon: p.lon});
   const toBf = r => r == null ? null : r.map(v => v == null ? null : bft(v));
   st.bf = c.fx ? c.fx.map(toBf) : null; st.bf4 = c.fx4 ? c.fx4.map(r => r.map(toBf)) : null;
@@ -1146,7 +1150,7 @@ async function choose(p, remember = true) {
 }
 function drawQuick() {
   const r = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').filter(x => x !== HOME);
-  $('quick').innerHTML = [HOME, ...r].map(n => `<button class="chip" data-n="${n}" aria-pressed="${st && st.name === n}">${n}</button>`).join('');
+  $('quick').innerHTML = [...new Set([HOME, ROTTERDAM, ...r])].map(n => `<button class="chip" data-n="${n}" aria-pressed="${st && st.name === n}">${n}</button>`).join('');
 }
 const byName = n => PL.find(p => p.name === n) || PL.find(p => p._n === norm(n));
 
