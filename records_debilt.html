@@ -4433,15 +4433,20 @@ function l5WisselParam(p) {
     const el = document.getElementById("l5-ptab-" + x);
     if (el) el.classList.toggle("actief", x === p);
   });
-  // Laagste niet beschikbaar voor RH/SQ bij dag (te veel 0-waarden)
-  const laagBtn = document.querySelector("#l5-richting-tabs .rtab:last-child");
-  if ((p === "RH" || p === "SQ") && l5Periode === "dag") {
-    if (l5Richting === "laag") { l5Richting = "hoog"; document.querySelector("#l5-richting-tabs .rtab").classList.add("actief"); laagBtn.classList.remove("actief"); }
-    laagBtn.style.opacity = "0.3"; laagBtn.style.pointerEvents = "none";
-  } else {
-    laagBtn.style.opacity = ""; laagBtn.style.pointerEvents = "";
-  }
+  l5WerkRichtingBij();
   l5Toon();
+}
+
+function l5WerkRichtingBij() {
+  const dagZonderMinimum = l5Periode === "dag" && ["RH", "SQ"].includes(l5Param);
+  const laagBtn = document.querySelector("#l5-richting-tabs .rtab:last-child");
+  if (dagZonderMinimum && l5Richting === "laag") {
+    l5Richting = "hoog";
+    document.querySelector("#l5-richting-tabs .rtab").classList.add("actief");
+    laagBtn.classList.remove("actief");
+  }
+  laagBtn.style.opacity = dagZonderMinimum ? "0.3" : "";
+  laagBtn.style.pointerEvents = dagZonderMinimum ? "none" : "";
 }
 
 function l5WisselPeriode(p) {
@@ -4453,6 +4458,7 @@ function l5WisselPeriode(p) {
   document.getElementById("l5-filter-seizoen").style.display = p === "seizoen" ? "flex" : "none";
   document.getElementById("l5-filter-maand").style.display = p === "maand" ? "flex" : "none";
   document.getElementById("l5-filter-decade").style.display = p === "decade" ? "flex" : "none";
+  l5WerkRichtingBij();
   l5Toon();
 }
 
