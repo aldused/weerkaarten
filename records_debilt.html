@@ -1882,6 +1882,8 @@ function werkLopendeKlimaattellingBij(stObj, datum) {
   const maanden = stObj?.maanddetail?.[jaar];
   if (!jaarData || !maanden) return;
   const dagen = Object.values(maanden).flatMap(m => m.dagen || []);
+  const zonuren = dagen.map(d => d.sq).filter(Number.isFinite);
+  if (zonuren.length) jaarData.sq_totaal = Math.round(zonuren.reduce((som, uren) => som + uren, 0) * 10) / 10;
   jaarData.zachte_dagen = dagen.filter(d => d.tx != null && d.tx >= 15).length;
   jaarData.warme_dagen = dagen.filter(d => d.tx != null && d.tx >= 20).length;
   jaarData.zomerse_dagen = dagen.filter(d => d.tx != null && d.tx >= 25).length;
@@ -1998,22 +2000,25 @@ function actueleTxVoorStation(stObj, payload) {
   if (!obs || !Array.isArray(obs.historie)) return null;
   const vandaag = knmiIsoDatum(new Date());
   let tx = null;
+  let tn = null;
   let laatsteTijd = null;
   for (const meting of obs.historie) {
     if (!meting?.t || knmiIsoDatum(meting.t) !== vandaag || !Number.isFinite(meting.ta)) continue;
     if (tx === null || meting.ta > tx) tx = meting.ta;
+    if (tn === null || meting.ta < tn) tn = meting.ta;
     if (laatsteTijd === null || meting.t > laatsteTijd) laatsteTijd = meting.t;
   }
   if (tx === null || !laatsteTijd) return null;
   // Verouderde waarnemingen niet als live record presenteren.
   if (Date.now() - new Date(laatsteTijd).getTime() > 45 * 60 * 1000) return null;
-  return { datum: vandaag, tx, bijgewerkt: payload.bijgewerkt || laatsteTijd };
+  return { datum: vandaag, tx, tn, bijgewerkt: payload.bijgewerkt || laatsteTijd };
 }
 
 function resetLiveRecordCaches() {
   natDagCache = null;
   natDagTag = "";
   jaarDataCache = null;
+  if (typeof kdCache !== "undefined") kdCache = null;
   wdCache = null;
   wdCacheTag = "";
   wdStationCache = null;
@@ -2051,6 +2056,15 @@ function pasActueleTxToe(payload) {
     if (!actueel) continue;
     if (verwijderOnveiligeLopendeRecords(stObj, actueel.datum)) gewijzigd = true;
     if (voegLopendeTxToe(stObj, actueel.datum, actueel.tx, actueel.bijgewerkt)) gewijzigd = true;
+    const { jaar, maand, dag } = knmiDatumDelen(actueel.datum);
+    const rij = stObj.maanddetail[jaar][maand].dagen.find(d => +d.dag === dag);
+    if (rij.tn == null || actueel.tn < rij.tn) {
+      rij.tn = actueel.tn;
+      delete rij.tn_vak;
+      voegLopendRecordAanPeriodesToe(stObj, actueel.datum, "tn_laag", rij.tn);
+      werkLopendeKlimaattellingBij(stObj, actueel.datum);
+      gewijzigd = true;
+    }
   }
   if (gewijzigd) resetLiveRecordCaches();
   return gewijzigd;
@@ -2080,6 +2094,7 @@ function hertekenNaActueleTx() {
   if (!data) return;
   updateBijgewerktLabel();
   if (huidigeHoofdtab === "dagrecordsjaar") renderDagrecordsJaar();
+  else if (huidigeHoofdtab === "koudedagen" && typeof kdRender === "function") kdRender();
   else if (huidigeHoofdtab === "warmedagen") wdRender();
   else if (huidigeHoofdtab === "jaaroverzicht") tekenJaarGrafiek();
   else if (huidigeHoofdtab === "maandoverzicht") toonMaandoverzicht();
@@ -4347,10 +4362,10 @@ async function verversRecordBronnen() {
     if (document.getElementById('sel-station').value !== selected || fresh.some(x => !x)) return;
     multiData = GROEPEN[selected] ? fresh : null;
     data = fresh[0];
-    natDagCache = null;
+    if (actueelRecordsPayload) pasActueleTxToe(actueelRecordsPayload);
+    resetLiveRecordCaches();
     hertekenNaActueleTx();
     if (huidigeHoofdtab === 'maandranking') { toonMaandranking(); toonTussenstand(); }
-    if (huidigeHoofdtab === 'koudedagen') kdRender();
   } finally { recordsRefreshBusy = false; }
 }
 window.setInterval(verversRecordBronnen,5*60*1000);
