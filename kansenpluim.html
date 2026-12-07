@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kansenpluim · Weerlab</title>
+<link rel="stylesheet" href="weerlab_design_tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--wl-color-background);color:var(--wl-color-text);font:var(--wl-text-body-md)}
+main{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;margin-bottom:14px}
+h1{font:700 26px/1.15 var(--wl-font-sans);margin:0;color:var(--wl-color-primary)}
+.sub{color:var(--wl-color-text-muted);font:var(--wl-text-body-sm);margin-top:4px}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+select,input[type=number]{font:var(--wl-text-label-md);padding:7px 10px;border:1px solid var(--wl-color-border-strong);border-radius:var(--wl-radius-md);background:#fff;color:inherit}
+input[type=number]{width:74px}
+.card{background:var(--wl-color-surface);border:1px solid var(--wl-color-border);border-radius:var(--wl-radius-lg);box-shadow:var(--wl-shadow-1);padding:16px 16px 12px;margin:0 0 14px}
+.card h2{font:var(--wl-text-headline-md);margin:0 0 2px;color:var(--wl-color-primary)}
+.card .hint{color:var(--wl-color-text-muted);font:var(--wl-text-body-sm);margin:0 0 10px}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.seg{display:inline-flex;border:1px solid var(--wl-color-border-strong);border-radius:var(--wl-radius-md);overflow:hidden}
+.seg button{font:var(--wl-text-label-md);border:0;background:#fff;color:var(--wl-color-text);padding:7px 12px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--wl-color-border-strong)}
+.seg button[aria-pressed=true]{background:var(--wl-color-primary);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:var(--wl-text-label-md);border:1px solid var(--wl-color-border-strong);background:#fff;border-radius:var(--wl-radius-full);padding:5px 11px;cursor:pointer;color:var(--wl-color-text)}
+.chip[aria-pressed=true]{background:var(--wl-color-primary-soft);border-color:var(--wl-color-secondary);color:var(--wl-color-secondary)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+svg{display:block;font-family:var(--wl-font-sans)}
+svg text{fill:var(--wl-color-text)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font:var(--wl-text-body-sm);color:var(--wl-color-text-muted);margin-top:6px}
+.legend i{display:inline-block;width:18px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:5px}
+.legend i.l{height:0;border-top:3px solid;border-radius:0;vertical-align:3px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:820px){.grid2{grid-template-columns:1fr}}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:4px 0 10px}
+.stat{background:var(--wl-color-surface-muted);border:1px solid var(--wl-color-border);border-radius:var(--wl-radius-md);padding:7px 9px}
+.stat b{display:block;font:700 18px/1.2 var(--wl-font-sans)}
+.stat span{font:var(--wl-text-body-sm);color:var(--wl-color-text-muted)}
+.note{font:var(--wl-text-body-sm);color:var(--wl-color-text-muted);line-height:1.55}
+.note b{color:var(--wl-color-text)}
+.col-hit{cursor:pointer}
+.days{display:grid;grid-template-columns:repeat(var(--n,14),minmax(52px,1fr));gap:5px;min-width:calc(var(--n,14) * 57px)}
+.day{border:1px solid var(--wl-color-border);border-radius:var(--wl-radius-md);padding:8px 4px 7px;text-align:center;cursor:pointer;background:#fff}
+.day.we{background:var(--wl-color-surface-muted)}
+.day[aria-pressed=true]{border-color:var(--wl-color-secondary);box-shadow:0 0 0 2px #bfdbfe}
+.day .dn{font:700 13px/1.2 var(--wl-font-sans)}.day .dd{font:var(--wl-text-body-sm);color:var(--wl-color-text-muted)}
+.day .mx{font:700 21px/1.1 var(--wl-font-sans);color:#9a4a00;margin-top:6px}
+.day .mn{font:700 17px/1.1 var(--wl-font-sans);color:#173a9e;margin-top:2px}
+.day .rg{font:var(--wl-text-body-sm);color:var(--wl-color-text-muted);white-space:nowrap}
+.day .fr{display:inline-block;margin-top:5px;font:600 11px/1 var(--wl-font-sans);padding:3px 6px;border-radius:9999px;background:#dbeafe;color:#1e3a8a}
+.day .fr.no{visibility:hidden}
+.day .cert{height:4px;border-radius:2px;background:#e3e8ef;margin:7px 6px 0;overflow:hidden}.day .cert i{display:block;height:100%;background:#0b3a8a}
+.day .cl{font:10px/1.2 var(--wl-font-sans);color:var(--wl-color-text-muted);margin-top:3px}
+.day .zol{margin-top:6px;font:var(--wl-text-body-sm);color:#8a6d00;line-height:1.25}
+.day .zol b{font:700 14px/1.1 var(--wl-font-sans)}
+.day .rrl{margin-top:6px;font:var(--wl-text-body-sm);color:#0369a1;line-height:1.25;min-height:30px}
+.day .rrl b{font:700 14px/1.1 var(--wl-font-sans)}
+.howto{display:flex;gap:14px;align-items:center;margin-top:8px;font:var(--wl-text-body-sm);color:var(--wl-color-text-muted)}
+.howto ul{margin:0;padding-left:16px;columns:2;column-gap:28px}.howto li{margin:2px 0}
+@media(max-width:700px){.howto ul{columns:1}}
+.finder{display:flex;flex-direction:column;gap:6px;align-items:flex-end;min-width:min(360px,100%)}
+.searchbox{position:relative;display:flex;width:100%}
+.searchbox input{flex:1;font:var(--wl-text-label-md);padding:9px 12px;border:1px solid var(--wl-color-border-strong);border-radius:var(--wl-radius-md) 0 0 var(--wl-radius-md);background:#fff;color:inherit;min-width:0}
+.searchbox input:focus{outline:2px solid #93c5fd;outline-offset:-1px}
+.searchbox #geo{border:1px solid var(--wl-color-border-strong);border-left:0;background:#fff;border-radius:0 var(--wl-radius-md) var(--wl-radius-md) 0;padding:0 12px;font-size:17px;cursor:pointer;color:var(--wl-color-secondary)}
+#hits{position:absolute;top:100%;left:0;right:0;z-index:10;margin:4px 0 0;padding:4px;list-style:none;background:#fff;border:1px solid var(--wl-color-border-strong);border-radius:var(--wl-radius-md);box-shadow:var(--wl-shadow-3);max-height:340px;overflow:auto}
+#hits li{padding:7px 10px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
+#hits li small{color:var(--wl-color-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hits li[aria-selected=true],#hits li:hover{background:var(--wl-color-primary-soft)}
+#hits li.none{color:var(--wl-color-text-muted);cursor:default;background:none}
+#quick{justify-content:flex-end}#quick .chip{padding:3px 10px;font-size:12px}
+.place{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:0 0 12px}
+.place b{font:700 20px/1.2 var(--wl-font-sans);color:var(--wl-color-primary)}
+.place span{font:var(--wl-text-body-sm);color:var(--wl-color-text-muted)}
+@media(max-width:700px){.finder{align-items:stretch;width:100%}#quick{justify-content:flex-start}}
+.err{padding:24px;color:var(--wl-color-danger)}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>Kansenpluim</h1>
+    <div class="sub" id="runinfo">ECMWF-ensemble · laden…</div>
+  </div>
+  <div class="finder">
+    <div class="searchbox" role="combobox" aria-expanded="false" aria-owns="hits" aria-haspopup="listbox">
+      <input id="q" type="search" placeholder="Zoek een plaats…" autocomplete="off" aria-label="Zoek een plaats" aria-controls="hits">
+      <button id="geo" type="button" title="Gebruik mijn locatie" aria-label="Gebruik mijn locatie">◎</button>
+      <ul id="hits" role="listbox" hidden></ul>
+    </div>
+    <div class="chips" id="quick"></div>
+  </div>
+</header>
+<div class="place" id="place"></div>
+
+<section class="card">
+  <h2>In één oogopslag</h2>
+  <p class="hint">Per dag de meest waarschijnlijke hoogste en laagste temperatuur, uren zon en kans op neerslag, met daaronder wat 8 van de 10 berekeningen geven. Hoe voller de balk onderaan, hoe zekerder de temperatuurverwachting.</p>
+  <div class="scroll"><div class="days" id="overview"></div></div>
+</section>
+
+<section class="card">
+  <div class="row">
+    <div>
+      <h2>Pluim dagmaximum en dagminimum</h2>
+      <p class="hint">Hoogste (oranje) en laagste (blauw) temperatuur per dag volgens 51 berekeningen. Klik op een dag voor details.</p>
+    </div>
+    <label class="chip" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="showMembers"> alle berekeningen tonen</label>
+  </div>
+  <div class="scroll"><svg id="plume"></svg></div>
+  <div class="howto">
+    <svg width="150" height="62" viewBox="0 0 150 62" aria-hidden="true">
+      <rect x="20" y="6" width="12" height="50" rx="3" fill="#e07000" fill-opacity=".22"/>
+      <rect x="20" y="18" width="12" height="24" rx="3" fill="#e07000" fill-opacity=".6"/>
+      <line x1="17" x2="35" y1="30" y2="30" stroke="#cc00cc" stroke-width="3"/>
+      <circle cx="26" cy="22" r="4" fill="#fff" stroke="#cc0000" stroke-width="2.2"/>
+      <path d="M38 6h6M38 56h6M44 6v50" stroke="#94a3b8" fill="none"/><text x="48" y="34" font-size="11" fill="#64748b">8 van de 10</text>
+      <path d="M6 18h-2v24h2" stroke="#94a3b8" fill="none"/>
+    </svg>
+    <ul>
+      <li><b>Lichte balk</b>: 8 van de 10 berekeningen vallen hierbinnen</li>
+      <li><b>Donker deel</b>: de middelste helft van de berekeningen</li>
+      <li><b style="color:#cc00cc">Paarse streep</b>: middelste waarde (mediaan), het getal onder de grafiek</li>
+      <li><b style="color:#cc0000">Rood rondje</b>: de hoofdberekening van ECMWF (HRES)</li>
+    </ul>
+  </div>
+</section>
+
+<section class="card">
+  <div class="row">
+    <div>
+      <h2>Zon per dag</h2>
+      <p class="hint">Aantal uren zon per dag volgens 51 berekeningen. De grijze streep is het maximaal mogelijke (zon de hele dag op). Klik op een dag voor details per dagdeel.</p>
+    </div>
+  </div>
+  <div class="scroll"><svg id="sun"></svg></div>
+  <div class="legend">
+    <span><i style="background:rgba(230,184,0,.3)"></i>8 van de 10 berekeningen</span>
+    <span><i style="background:rgba(230,184,0,.75)"></i>middelste helft</span>
+    <span><i class="l" style="border-color:#cc00cc"></i>meest waarschijnlijk</span>
+    <span><i class="l" style="border-color:#cc0000"></i>HRES</span>
+    <span><i class="l" style="border-color:#94a3b8;border-top-style:dashed"></i>maximaal mogelijk</span>
+  </div>
+</section>
+
+<section class="card">
+  <div class="row">
+    <div>
+      <h2>Neerslag per dag</h2>
+      <p class="hint">Hoeveel procent van de berekeningen neerslag geeft, verdeeld naar hoeveelheid (dagsom 00–24 UT). Het getal boven de balk is de kans op neerslag (≥ 0,3 mm).</p>
+    </div>
+  </div>
+  <div class="scroll"><svg id="rain"></svg></div>
+  <div class="legend" id="rainLegend"></div>
+</section>
+
+<section class="card">
+  <div class="row">
+    <div>
+      <h2>Kans per graad / per uur zon</h2>
+      <p class="hint">Hoeveel procent van de berekeningen op elke temperatuur (of elk aantal uren zon) uitkomt. Hoe donkerder, hoe waarschijnlijker. Rood kader = hoofdberekening HRES.</p>
+    </div>
+    <div class="seg" id="matrixVar">
+      <button data-v="tx" aria-pressed="true">Maximum</button>
+      <button data-v="tn" aria-pressed="false">Minimum</button>
+      <button data-v="zo" aria-pressed="false">Zon</button>
+    </div>
+  </div>
+  <div class="scroll"><svg id="matrix"></svg></div>
+</section>
+
+<section class="card">
+  <div class="row">
+    <div>
+      <h2>Kans op vorst, kou, neerslag of zon</h2>
+      <p class="hint">Kies een drempel of vul zelf een temperatuur in.</p>
+    </div>
+    <div class="ctl">
+      <select id="thVar">
+        <option value="tn<">minimum lager dan</option>
+        <option value="tn>=">minimum minstens</option>
+        <option value="tx<">maximum lager dan</option>
+        <option value="tx>=">maximum minstens</option>
+        <option value="rr>=">neerslag minstens</option>
+        <option value="zo>=">zon minstens</option>
+        <option value="zo<">zon minder dan</option>
+      </select>
+      <input id="thVal" type="number" step="0.5" value="0"> <span class="sub" style="margin:0" id="thUnit">°C</span>
+    </div>
+  </div>
+  <div class="chips" id="presets"></div>
+  <div class="scroll" style="margin-top:10px"><svg id="thresh"></svg></div>
+</section>
+
+<section class="card" id="detail">
+  <h2 id="detTitle">Dagdetail</h2>
+  <p class="hint">Verdeling van de 51 leden. Staven = kans per graad. De donkere lijn (rechteras) = kans op die temperatuur <i>of hoger</i> (maximum) / <i>of lager</i> (minimum).</p>
+  <div class="grid2">
+    <div><div class="stats" id="statTx"></div><svg id="histTx"></svg></div>
+    <div><div class="stats" id="statTn"></div><svg id="histTn"></svg></div>
+  </div>
+  <div class="grid2" style="margin-top:14px">
+    <div><div class="stats" id="statRr"></div><svg id="histRr"></svg></div>
+    <div><p class="hint" style="margin:0 0 6px"><b>Neerslag per dagdeel</b> · kans op ≥ 0,3 mm (Nederlandse tijd)</p><svg id="partsRr"></svg></div>
+  </div>
+  <div class="grid2" style="margin-top:14px">
+    <div><div class="stats" id="statZo"></div><svg id="histZo"></svg></div>
+    <div><p class="hint" style="margin:0 0 6px"><b>Zon per dagdeel</b> · hoe groot deel van de tijd de zon schijnt (Nederlandse tijd)</p><svg id="partsZo"></svg><div class="legend" id="zoLegend"></div></div>
+  </div>
+</section>
+
+<section class="card note">
+  <b>Hoe lees je dit?</b> Elk van de 51 berekeningen (50 ensembleleden + de operationele HRES-run van ECMWF) geeft per dag één waarde.
+  De kans is het aandeel berekeningen dat in een klasse valt; één berekening ≈ 2%. Dagen lopen van 00 tot 24 uur UT (KNMI-definitie).<br><br>
+  <b>Temperatuur</b> komt uit de ECMWF-velden <b>mx2t/mn2t</b>: de hoogste en laagste waarde binnen elk 3- of 6-uursvenster, dus de echte middagpiek en nachtdip worden niet gemist.
+  <b>Neerslag</b> is de som van <b>tp</b> per dag en per 6 uur.
+  <b>Zon</b> levert ECMWF niet per berekening; die is afgeleid uit de globale straling (<b>ssrd</b>) ten opzichte van een heldere hemel,
+  met een verband dat is geijkt op zes jaar KNMI-uurmetingen van straling én zonneschijn (10 stations). Op onafhankelijke stations wijkt de dagsom
+  daarmee gemiddeld 0,5 uur af (winter 0,3 uur) als de straling klopt.<br><br>
+  Alles is ruwe modeluitvoer op de ECMWF-gridcel (0,25°, ±25 km) waarin de plaats ligt, zonder statistische correctie. Aan de kust en in heldere,
+  windstille nachten kan het minimum enkele graden afwijken van wat een station meet.
+</section>
+</main>
+
+<script>
+// Live: R2 (data.weerlab.nl). Lokaal: eigen kopie in kansenpluim/data (R2 geeft localhost geen CORS); ?r2=1 forceert R2.
+const LOCAL = /^(localhost|127\.|\[::1\])/.test(location.hostname) && !new URLSearchParams(location.search).has('r2');
+const BASE = LOCAL ? 'kansenpluim/data/' : 'https://data.weerlab.nl/kansenpluim/', PLACES_URL = 'temperature-places.json';
+let RUN_BASE = '';
+const CELL_URL = n => `${RUN_BASE}cel/${n}.json`;
+const HOME = 'De Bilt', RECENT_KEY = 'wl-kansen-recent';
+const C = {tx:'#e07000', txD:'#9a4a00', tn:'#1d4ed8', tnD:'#173a9e', med:'#cc00cc', hres:'#cc0000', grid:'#e3e8ef', axis:'#94a3b8', muted:'#64748b', text:'#0f172a', rr:'#0369a1', zo:'#e6b800', zoD:'#8a6d00'};
+const RR_CL = [[0.3,2,'#bfe3f7','0,3–2 mm'],[2,5,'#7cc3ec','2–5 mm'],[5,10,'#3a93d6','5–10 mm'],[10,20,'#1f5fb0','10–20 mm'],[20,1e9,'#0b2a6b','≥ 20 mm']];
+const WET = 0.3;
+const DAG = ['zo','ma','di','wo','do','vr','za'];
+const MND = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
+const PRESETS = [
+  ['vorst','tn<',0], ['matige vorst','tn<',-5], ['strenge vorst','tn<',-10], ['ijsdag','tx<',0],
+  ['max < 5°','tx<',5], ['max ≥ 10°','tx>=',10], ['max ≥ 15°','tx>=',15], ['min ≥ 5°','tn>=',5],
+  ['neerslag ≥ 1 mm','rr>=',1], ['≥ 5 mm','rr>=',5], ['≥ 10 mm','rr>=',10], ['≥ 20 mm','rr>=',20],
+  ['somber (< ½ u zon)','zo<',0.5], ['zon ≥ 1 u','zo>=',1], ['zon ≥ 3 u','zo>=',3], ['zon ≥ 5 u','zo>=',5]
+];
+let D, st, sel = 0, mVar = 'tx', th = {op:'tn<', v:0};
+
+const $ = id => document.getElementById(id);
+const el = (tag, attrs = {}, txt) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]); if (txt != null) e.textContent = txt; return e; };
+const fmt = (v, d = 0) => v == null || isNaN(v) ? '–' : v.toFixed(d).replace('.', ',').replace(/^-0(,0)?$/, '0');
+const pct = p => p == null ? '–' : (p < 0.5 && p > 0 ? '<1' : Math.round(p)) + '%';
+const dayLbl = s => { const d = new Date(s + 'T12:00:00Z'); return [DAG[d.getUTCDay()], d.getUTCDate() + ' ' + MND[d.getUTCMonth()]]; };
+const vals = (k, di) => st[k].map(r => r[di]).filter(v => v != null);
+const q = (a, p) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), i = (s.length - 1) * p, lo = Math.floor(i);
+  return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo); };
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const cls = v => Math.round(v + 1e-9);   // 7,5 → 8 ; -7,5 → -7 (klasse = [k-0,5, k+0,5))
+function prob(op, v, di) {
+  const k = op.slice(0, 2), a = vals(k, di); if (!a.length) return null;
+  const n = a.filter(x => op.endsWith('>=') ? x >= v : x < v).length; return 100 * n / a.length;
+}
+function clear(svg, w, h) { svg.innerHTML = ''; svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.setAttribute('width', w); svg.style.maxWidth = '100%'; svg.style.height = 'auto'; svg.style.minWidth = Math.min(w, 640) + 'px'; }
+function pathOf(pts) { let d = '', pen = false; for (const [x, y] of pts) { if (y == null || isNaN(y)) { pen = false; continue; } d += (pen ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1); pen = true; } return d; }
+function band(xs, lo, hi) { const pts = xs.map((x, i) => [x, lo[i], hi[i]]).filter(p => p[1] != null);
+  return pts.length ? 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[2].toFixed(1)).join('L') + 'L' + pts.reverse().map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z' : ''; }
+
+// ---------- overzicht ----------
+function certainty(i) {
+  const s = ['tx', 'tn'].map(k => { const a = vals(k, i); return q(a, .9) - q(a, .1); });
+  const sp = (s[0] + s[1]) / 2;
+  return {f: Math.max(.08, Math.min(1, 1 - (sp - 1.5) / 7)), t: sp < 2.5 ? 'vrij zeker' : sp < 5 ? 'redelijk' : 'onzeker'};
+}
+function drawOverview() {
+  $('overview').style.setProperty('--n', D.days.length);
+  $('overview').innerHTML = D.days.map((d, i) => {
+    const [a, b] = dayLbl(d), wd = new Date(d + 'T12:00:00Z').getUTCDay(), tx = vals('tx', i), tn = vals('tn', i);
+    const fr = prob('tn<', 0, i), c = certainty(i);
+    return `<div class="day${wd === 0 || wd === 6 ? ' we' : ''}" data-i="${i}" role="button" tabindex="0" aria-pressed="${i === sel}">
+      <div class="dn">${a}</div><div class="dd">${b}</div>
+      <div class="mx">${fmt(q(tx, .5))}°</div><div class="rg">${fmt(q(tx, .1))} tot ${fmt(q(tx, .9))}°</div>
+      <div class="mn">${fmt(q(tn, .5))}°</div><div class="rg">${fmt(q(tn, .1))} tot ${fmt(q(tn, .9))}°</div>
+      <div class="zol">${st.zo ? zoLine(i) : ''}</div>
+      <div class="rrl">${st.rr ? rrLine(i) : ''}</div>
+      <span class="fr${fr >= 5 ? '' : ' no'}">vorst ${pct(fr)}</span>
+      <div class="cert"><i style="width:${(c.f * 100).toFixed(0)}%"></i></div><div class="cl">${c.t}</div></div>`;
+  }).join('');
+}
+
+// ---------- pluim (kaarsjes per dag) ----------
+function drawPlume() {
+  const svg = $('plume'), N = D.days.length, W = 1140, H = 380, L = 44, R = 12, T = 14, B = 58, showM = $('showMembers').checked;
+  clear(svg, W, H);
+  const all = showM ? [...st.tx.flat(), ...st.tn.flat()].filter(v => v != null)
+    : D.days.flatMap((_, i) => [q(vals('tx', i), .9), q(vals('tn', i), .1), st.tx[0][i], st.tn[0][i]]).filter(v => v != null);
+  const lo = Math.floor((Math.min(...all) - 1) / 2) * 2, hi = Math.ceil((Math.max(...all) + 1) / 2) * 2;
+  const cw = (W - L - R) / N, X = i => L + cw * (i + .5), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  D.days.forEach((d, i) => { const wd = new Date(d + 'T12:00:00Z').getUTCDay();
+    if (wd === 0 || wd === 6) svg.append(el('rect', {x: L + cw * i, y: T, width: cw, height: H - T - B, fill: '#f8fafc'}));
+    if (i === sel) svg.append(el('rect', {x: L + cw * i + 1, y: T, width: cw - 2, height: H - T - B, fill: '#eff6ff', stroke: '#bfdbfe'})); });
+  const step = (hi - lo) > 24 ? 4 : 2;
+  for (let v = lo; v <= hi; v += step) {
+    svg.append(el('line', {x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: v === 0 ? '#64748b' : C.grid, 'stroke-width': v === 0 ? 1.2 : 1}));
+    svg.append(el('text', {x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', 'font-size': 12, fill: v === 0 ? C.text : C.muted, 'font-weight': v === 0 ? 700 : 400}, v + '°'));
+  }
+  if (lo < 0) svg.append(el('text', {x: W - R - 4, y: Y(0) + 14, 'text-anchor': 'end', 'font-size': 11, fill: C.muted}, 'vriespunt'));
+  const off = cw * .15, bw = Math.min(16, cw * .2);
+  for (const k of ['tx', 'tn']) {
+    const col = C[k], dk = k === 'tx' ? C.txD : C.tnD, xo = i => X(i) + (k === 'tx' ? -off : off);
+    // dunne trendlijn door de medianen
+    svg.append(el('path', {d: pathOf(D.days.map((_, i) => [xo(i), (v => v == null ? null : Y(v))(q(vals(k, i), .5))])), fill: 'none', stroke: dk, 'stroke-width': 1.3, 'stroke-opacity': .45}));
+    D.days.forEach((_, i) => {
+      const a = vals(k, i); if (!a.length) return; const x = xo(i);
+      const p10 = q(a, .1), p25 = q(a, .25), p50 = q(a, .5), p75 = q(a, .75), p90 = q(a, .9);
+      svg.append(el('rect', {x: x - bw / 2, y: Y(p90), width: bw, height: Math.max(2, Y(p10) - Y(p90)), rx: 3, fill: col, 'fill-opacity': .22}));
+      svg.append(el('rect', {x: x - bw / 2, y: Y(p75), width: bw, height: Math.max(2, Y(p25) - Y(p75)), rx: 3, fill: col, 'fill-opacity': .6}));
+      if (showM) st[k].forEach((r, m) => { if (r[i] == null) return;
+        svg.append(el('circle', {cx: x + ((m * 37) % 51 / 51 - .5) * bw * 1.6, cy: Y(r[i]), r: 1.7, fill: dk, 'fill-opacity': .55})); });
+      svg.append(el('line', {x1: x - bw / 2 - 3, x2: x + bw / 2 + 3, y1: Y(p50), y2: Y(p50), stroke: C.med, 'stroke-width': 3}));
+      const h = st[k][0][i]; if (h != null) svg.append(el('circle', {cx: x, cy: Y(h), r: 4, fill: '#fff', stroke: C.hres, 'stroke-width': 2.2}));
+    });
+  }
+  D.days.forEach((d, i) => { const [a, b] = dayLbl(d), x = X(i);
+    svg.append(el('text', {x, y: H - B + 16, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700}, a));
+    svg.append(el('text', {x, y: H - B + 30, 'text-anchor': 'middle', 'font-size': 11, fill: C.muted}, b));
+    const mx = q(vals('tx', i), .5), mn = q(vals('tn', i), .5);
+    const t = el('text', {x, y: H - B + 49, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 700});
+    t.append(el('tspan', {fill: C.txD}, fmt(mx) + '°')); t.append(el('tspan', {fill: C.muted}, ' / ')); t.append(el('tspan', {fill: C.tnD}, fmt(mn) + '°'));
+    svg.append(t);
+    const hit = el('rect', {x: L + cw * i, y: T, width: cw, height: H - T, fill: 'transparent', class: 'col-hit'});
+    hit.append(el('title', {}, `${a} ${b}\nhoogste: waarschijnlijk ${fmt(mx, 1)}°, 8 van 10 tussen ${fmt(q(vals('tx', i), .1), 1)}° en ${fmt(q(vals('tx', i), .9), 1)}°\nlaagste: waarschijnlijk ${fmt(mn, 1)}°, 8 van 10 tussen ${fmt(q(vals('tn', i), .1), 1)}° en ${fmt(q(vals('tn', i), .9), 1)}°`));
+    hit.onclick = () => selectDay(i);
+    svg.append(hit);
+  });
+}
+function selectDay(i) { sel = i; render(); $('detail').scrollIntoView({behavior: 'smooth', block: 'nearest'}); }
+
+// ---------- kansmatrix ----------
+function drawMatrix() {
+  const svg = $('matrix'), k = mVar, N = D.days.length;
+  const all = st[k].flat().filter(v => v != null), cmin = cls(Math.min(...all)), cmax = cls(Math.max(...all));
+  const rows = []; for (let c = cmax; c >= cmin; c--) rows.push(c);
+  const L = 44, T = 40, cw = (1140 - L - 8) / N, rh = rows.length > 26 ? 15 : 19, W = 1140, H = T + rh * rows.length + 8;
+  clear(svg, W, H);
+  const base = k === 'tx' ? [224, 112, 0] : k === 'zo' ? [214, 160, 0] : [29, 78, 216], U = k === 'zo' ? ' u' : '°';
+  D.days.forEach((d, i) => { const [a, b] = dayLbl(d), x = L + cw * (i + .5);
+    svg.append(el('text', {x, y: 15, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: i === sel ? C.tn : null}, a));
+    svg.append(el('text', {x, y: 30, 'text-anchor': 'middle', 'font-size': 11, fill: C.muted}, b)); });
+  rows.forEach((c, r) => svg.append(el('text', {x: L - 6, y: T + rh * r + rh / 2 + 4, 'text-anchor': 'end', 'font-size': 11, fill: c === 0 ? C.text : C.muted, 'font-weight': c === 0 ? 700 : 400}, c + U)));
+  D.days.forEach((_, i) => {
+    const a = vals(k, i), n = a.length; if (!n) return;
+    const cnt = {}; a.forEach(v => cnt[cls(v)] = (cnt[cls(v)] || 0) + 1);
+    rows.forEach((c, r) => { const p = 100 * (cnt[c] || 0) / n, x = L + cw * i, y = T + rh * r;
+      const alpha = p ? .08 + .92 * Math.min(1, p / 50) : 0;
+      svg.append(el('rect', {x: x + .5, y: y + .5, width: cw - 1, height: rh - 1, rx: 2, fill: p ? `rgba(${base},${alpha})` : '#fafbfc'}));
+      if (p >= 4) svg.append(el('text', {x: x + cw / 2, y: y + rh / 2 + 4, 'text-anchor': 'middle', 'font-size': rh > 16 ? 11 : 10, 'font-weight': p >= 20 ? 700 : 400, fill: alpha > .55 ? '#fff' : '#0f172a'}, Math.round(p)));
+      const g = el('rect', {x, y, width: cw, height: rh, fill: 'transparent'}); g.append(el('title', {}, `${dayLbl(D.days[i]).join(' ')} · ${k === 'tx' ? 'maximum ' + c + ' °C' : k === 'zo' ? 'zon ' + c + ' uur' : 'minimum ' + c + ' °C'}: ${fmt(p, 1)}% (${cnt[c] || 0}/${n})`)); svg.append(g);
+    });
+    const h = st[k][0][i]; if (h != null) { const r = rows.indexOf(cls(h)); if (r >= 0) svg.append(el('rect', {x: L + cw * i + 1.5, y: T + rh * r + 1.5, width: cw - 3, height: rh - 3, rx: 2, fill: 'none', stroke: C.hres, 'stroke-width': 2})); }
+    const md = q(a, .5), yM = T + (cmax + .5 - md) * rh; svg.append(el('path', {d: `M${L + cw * i + 1} ${yM - 5}L${L + cw * i + 7} ${yM}L${L + cw * i + 1} ${yM + 5}Z`, fill: C.med}));
+  });
+  if (sel != null) svg.append(el('rect', {x: L + cw * sel, y: 2, width: cw, height: H - 4, fill: 'none', stroke: '#93c5fd', 'stroke-width': 1.5, rx: 4}));
+}
+
+// ---------- drempel ----------
+function drawThresh() {
+  const svg = $('thresh'), N = D.days.length, W = 1140, H = 190, L = 44, T = 24, B = 40, cw = (W - L - 8) / N;
+  clear(svg, W, H);
+  const k = th.op.slice(0, 2), col = k === 'tx' ? C.tx : k === 'rr' ? C.rr : k === 'zo' ? C.zo : C.tn, Y = p => T + (100 - p) / 100 * (H - T - B);
+  [0, 25, 50, 75, 100].forEach(p => { svg.append(el('line', {x1: L, x2: W - 8, y1: Y(p), y2: Y(p), stroke: C.grid}));
+    svg.append(el('text', {x: L - 6, y: Y(p) + 4, 'text-anchor': 'end', 'font-size': 11, fill: C.muted}, p + '%')); });
+  D.days.forEach((d, i) => { const p = prob(th.op, th.v, i), x = L + cw * i, [a, b] = dayLbl(d);
+    if (p != null) { svg.append(el('rect', {x: x + cw * .18, y: Y(p), width: cw * .64, height: Y(0) - Y(p), rx: 3, fill: col, 'fill-opacity': .25 + .65 * p / 100}));
+      svg.append(el('text', {x: x + cw / 2, y: Y(p) - 5, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700}, pct(p)));
+      const h = st[k][0][i]; if (h != null && (th.op.endsWith('>=') ? h >= th.v : h < th.v)) svg.append(el('circle', {cx: x + cw / 2, cy: Y(0) - 7, r: 3.5, fill: C.hres})); }
+    svg.append(el('text', {x: x + cw / 2, y: H - B + 16, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700}, a));
+    svg.append(el('text', {x: x + cw / 2, y: H - B + 30, 'text-anchor': 'middle', 'font-size': 11, fill: C.muted}, b)); });
+  svg.append(el('text', {x: W - 8, y: 13, 'text-anchor': 'end', 'font-size': 11, fill: C.muted}, '● rode stip = ook de hoofdberekening (HRES) haalt de drempel'));
+  document.querySelectorAll('#presets .chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.op === th.op && +b.dataset.v === th.v));
+  $('thUnit').textContent = k === 'rr' ? 'mm' : k === 'zo' ? 'uur' : '°C';
+}
+
+// ---------- dagdetail ----------
+function drawHist(k) {
+  const svg = $(k === 'tx' ? 'histTx' : 'histTn'), a = vals(k, sel), n = a.length, W = 540, H = 250, L = 38, R = 38, T = 14, B = 34;
+  clear(svg, W, H); svg.style.minWidth = '0';
+  const st$ = $(k === 'tx' ? 'statTx' : 'statTn'), col = C[k], colD = k === 'tx' ? C.txD : C.tnD;
+  if (!n) { st$.innerHTML = ''; return; }
+  st$.innerHTML = [[k === 'tx' ? 'Hoogste' : 'Laagste', fmt(q(a, .5), 1) + '°', 'meest waarschijnlijk'], ['8 van 10', fmt(q(a, .1), 0) + ' tot ' + fmt(q(a, .9), 0) + '°', 'berekeningen'],
+    ['HRES', fmt(st[k][0][sel], 1) + '°', 'hoofdberekening'], ['Onzekerheid', fmt(q(a, .9) - q(a, .1), 1) + '°', 'verschil laag–hoog']]
+    .map(([t, v, s]) => `<div class="stat"><span>${t}</span><b style="color:${colD}">${v}</b><span>${s}</span></div>`).join('');
+  const cnt = {}; a.forEach(v => cnt[cls(v)] = (cnt[cls(v)] || 0) + 1);
+  const c0 = Math.min(...Object.keys(cnt).map(Number)) - 1, c1 = Math.max(...Object.keys(cnt).map(Number)) + 1, nc = c1 - c0 + 1;
+  const bw = (W - L - R) / nc, X = c => L + bw * (c - c0), pm = Math.max(...Object.values(cnt)) / n * 100, top = Math.min(100, Math.ceil(pm / 10) * 10 + 10);
+  const Y = p => T + (top - p) / top * (H - T - B), Yc = p => T + (100 - p) / 100 * (H - T - B);
+  for (let p = 0; p <= top; p += top > 50 ? 20 : 10) { svg.append(el('line', {x1: L, x2: W - R, y1: Y(p), y2: Y(p), stroke: C.grid}));
+    svg.append(el('text', {x: L - 5, y: Y(p) + 4, 'text-anchor': 'end', 'font-size': 10, fill: C.muted}, p + '%')); }
+  [0, 50, 100].forEach(p => svg.append(el('text', {x: W - R + 5, y: Yc(p) + 4, 'font-size': 10, fill: C.text}, p + '%')));
+  const lblEvery = nc > 18 ? 2 : 1;
+  for (let c = c0; c <= c1; c++) { const p = 100 * (cnt[c] || 0) / n, x = X(c);
+    if (p) { svg.append(el('rect', {x: x + bw * .1, y: Y(p), width: bw * .8, height: Y(0) - Y(p), rx: 2, fill: col, 'fill-opacity': .75}));
+      if (bw > 20 || p >= 8) svg.append(el('text', {x: x + bw / 2, y: Y(p) - 4, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700}, Math.round(p))); }
+    if ((c - c0) % lblEvery === 0) svg.append(el('text', {x: x + bw / 2, y: H - B + 15, 'text-anchor': 'middle', 'font-size': 11, fill: c === 0 ? C.text : C.muted, 'font-weight': c === 0 ? 700 : 400}, c + '°'));
+    if (st[k][0][sel] != null && cls(st[k][0][sel]) === c) svg.append(el('text', {x: x + bw / 2, y: H - B + 29, 'text-anchor': 'middle', 'font-size': 10, fill: C.hres, 'font-weight': 700}, 'HRES')); }
+  // overschrijdingslijn: max → P(≥ klasse), min → P(≤ klasse)
+  const pts = []; for (let c = c0; c <= c1; c++) { const p = 100 * a.filter(v => k === 'tx' ? v >= c - .5 : v < c + .5).length / n; pts.push([X(c) + bw / 2, Yc(p)]); }
+  svg.append(el('path', {d: pathOf(pts), fill: 'none', stroke: C.text, 'stroke-width': 1.6, 'stroke-dasharray': '1 0'}));
+  pts.forEach(([x, y]) => svg.append(el('circle', {cx: x, cy: y, r: 2.4, fill: C.text})));
+  svg.append(el('line', {x1: L, x2: W - R, y1: Y(0), y2: Y(0), stroke: C.axis}));
+}
+
+
+// ---------- neerslag ----------
+function rrLine(i) {
+  const a = vals('rr', i); if (!a.length) return '';
+  const p = prob('rr>=', WET, i);
+  if (p < 5) return '<b>droog</b>';
+  const p90 = q(a, .9);
+  return `<b>${pct(p)}</b> neerslag<br>${p90 >= WET ? 'tot ' + fmt(p90, p90 < 10 ? 1 : 0) + ' mm' : '&nbsp;'}`;
+}
+function drawRain() {
+  const svg = $('rain'); if (!st.rr) { svg.innerHTML = ''; return; }
+  const N = D.days.length, W = 1140, H = 230, L = 44, T = 22, B = 60, cw = (W - L - 8) / N, Y = p => T + (100 - p) / 100 * (H - T - B);
+  clear(svg, W, H);
+  [0, 25, 50, 75, 100].forEach(p => { svg.append(el('line', {x1: L, x2: W - 8, y1: Y(p), y2: Y(p), stroke: C.grid}));
+    svg.append(el('text', {x: L - 6, y: Y(p) + 4, 'text-anchor': 'end', 'font-size': 11, fill: C.muted}, p + '%')); });
+  D.days.forEach((d, i) => {
+    const a = vals('rr', i), n = a.length, x = L + cw * i, [dn, dd] = dayLbl(d), wd = new Date(d + 'T12:00:00Z').getUTCDay();
+    if (i === sel) svg.append(el('rect', {x: x + 1, y: T, width: cw - 2, height: H - T - B, fill: '#eff6ff', stroke: '#bfdbfe'}));
+    if (!n) return;
+    let acc = 0;
+    RR_CL.forEach(([lo, hi, col, lbl]) => { const c = a.filter(v => v >= lo && v < hi).length; if (!c) return;
+      const p = 100 * c / n, r = el('rect', {x: x + cw * .2, y: Y(acc + p), width: cw * .6, height: Y(acc) - Y(acc + p), fill: col});
+      r.append(el('title', {}, `${dn} ${dd} · ${lbl}: ${fmt(p, 0)}% (${c}/${n})`)); svg.append(r); acc += p; });
+    svg.append(el('rect', {x: x + cw * .2, y: Y(100), width: cw * .6, height: Y(acc) - Y(100), fill: 'none', stroke: '#cbd5e1', 'stroke-dasharray': '2 2'}));
+    svg.append(el('text', {x: x + cw / 2, y: Y(acc) - 5, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: C.rr}, pct(acc)));
+    svg.append(el('text', {x: x + cw / 2, y: H - B + 16, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700}, dn));
+    svg.append(el('text', {x: x + cw / 2, y: H - B + 30, 'text-anchor': 'middle', 'font-size': 11, fill: C.muted}, dd));
+    const h = st.rr[0][i];
+    svg.append(el('text', {x: x + cw / 2, y: H - B + 48, 'text-anchor': 'middle', 'font-size': 11, fill: C.hres, 'font-weight': 700}, h == null ? '' : (h < 0.05 ? '0' : fmt(h, h < 10 ? 1 : 0))));
+    const hit = el('rect', {x, y: T, width: cw, height: H - T, fill: 'transparent', class: 'col-hit'}); hit.onclick = () => selectDay(i); svg.append(hit);
+  });
+  svg.append(el('text', {x: L - 6, y: H - B + 48, 'text-anchor': 'end', 'font-size': 10, fill: C.hres, 'font-weight': 700}, 'HRES'));
+  $('rainLegend').innerHTML = RR_CL.map(([, , c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('') + '<span><i style="border:1px dashed #cbd5e1;background:#fff"></i>droog (&lt; 0,3 mm)</span>' + '<span style="color:#cc0000">rode getallen = hoofdberekening HRES in mm</span>';
+}
+function drawRainDetail() {
+  const sv = $('histRr'), sp = $('partsRr'), box = $('statRr');
+  if (!st.rr) { sv.innerHTML = sp.innerHTML = box.innerHTML = ''; return; }
+  const a = vals('rr', sel), n = a.length; if (!n) { box.innerHTML = ''; sv.innerHTML = sp.innerHTML = ''; return; }
+  const wet = a.filter(v => v >= WET), h = st.rr[0][sel];
+  box.innerHTML = [['Neerslag', pct(100 * wet.length / n), 'kans ≥ 0,3 mm'], ['Als het nat is', wet.length ? fmt(q(wet, .5), 1) + ' mm' : '–', 'middelste waarde'],
+    ['Veel', fmt(q(a, .9), 1) + ' mm', '1 op 10 meer dan'], ['HRES', h == null ? '–' : fmt(h, 1) + ' mm', 'hoofdberekening']]
+    .map(([t, v, s]) => `<div class="stat"><span>${t}</span><b style="color:${C.rr}">${v}</b><span>${s}</span></div>`).join('');
+  // kans per hoeveelheidsklasse
+  const W = 540, H = 200, L = 38, T = 18, B = 34; clear(sv, W, H); sv.style.minWidth = '0';
+  const cls = [[0, WET, '#e2e8f0', 'droog'], ...RR_CL.map(([lo, hi, c, l]) => [lo, hi, c, l.replace(' mm', '')])], bw = (W - L - 8) / cls.length;
+  const Y = p => T + (100 - p) / 100 * (H - T - B);
+  [0, 50, 100].forEach(p => { sv.append(el('line', {x1: L, x2: W - 8, y1: Y(p), y2: Y(p), stroke: C.grid})); sv.append(el('text', {x: L - 5, y: Y(p) + 4, 'text-anchor': 'end', 'font-size': 10, fill: C.muted}, p + '%')); });
+  cls.forEach(([lo, hi, c, l], j) => { const p = 100 * a.filter(v => v >= lo && v < hi).length / n, x = L + bw * j;
+    if (p) { sv.append(el('rect', {x: x + bw * .15, y: Y(p), width: bw * .7, height: Y(0) - Y(p), rx: 2, fill: c, stroke: j ? 'none' : '#94a3b8'}));
+      sv.append(el('text', {x: x + bw / 2, y: Y(p) - 4, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700}, Math.round(p) + '%')); }
+    sv.append(el('text', {x: x + bw / 2, y: H - B + 15, 'text-anchor': 'middle', 'font-size': 11, fill: C.muted}, l));
+    if (h != null && h >= lo && h < hi) sv.append(el('text', {x: x + bw / 2, y: H - B + 29, 'text-anchor': 'middle', 'font-size': 10, fill: C.hres, 'font-weight': 700}, 'HRES')); });
+  // dagdelen (UT-blokken → NL-tijd = UT+1 in de winter, UT+2 in de zomer)
+  const nlOff = new Intl.DateTimeFormat('nl-NL', {timeZone: 'Europe/Amsterdam', hour: 'numeric', hourCycle: 'h23'}).format(new Date(D.days[sel] + 'T12:00:00Z')) - 12;
+  const names = ['nacht', 'ochtend', 'middag', 'avond'], W2 = 540, H2 = 200; clear(sp, W2, H2); sp.style.minWidth = '0';
+  const Y2 = p => T + (100 - p) / 100 * (H2 - T - B), bw2 = (W2 - L - 8) / 4;
+  [0, 50, 100].forEach(p => { sp.append(el('line', {x1: L, x2: W2 - 8, y1: Y2(p), y2: Y2(p), stroke: C.grid})); sp.append(el('text', {x: L - 5, y: Y2(p) + 4, 'text-anchor': 'end', 'font-size': 10, fill: C.muted}, p + '%')); });
+  for (let b = 0; b < 4; b++) {
+    const vs = st.rr6.map(r => r[sel] ? r[sel][b] : null).filter(v => v != null), p = vs.length ? 100 * vs.filter(v => v >= WET).length / vs.length : null, x = L + bw2 * b;
+    if (p != null) { sp.append(el('rect', {x: x + bw2 * .2, y: Y2(p), width: bw2 * .6, height: Y2(0) - Y2(p), rx: 3, fill: C.rr, 'fill-opacity': .25 + .65 * p / 100}));
+      sp.append(el('text', {x: x + bw2 / 2, y: Y2(p) - 5, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 700, fill: C.rr}, pct(p))); }
+    const h0 = (6 * b + nlOff) % 24, h1 = (6 * b + 6 + nlOff) % 24;
+    sp.append(el('text', {x: x + bw2 / 2, y: H2 - B + 15, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700}, names[b]));
+    sp.append(el('text', {x: x + bw2 / 2, y: H2 - B + 29, 'text-anchor': 'middle', 'font-size': 11, fill: C.muted}, `${h0}–${h1} uur`));
+  }
+}
+
+// ---------- zon ----------
+const fmtH = h => h == null ? '–' : h < 0.05 ? '0' : fmt(h, h < 10 ? 1 : 0);
+function zoLine(i) {
+  const a = vals('zo', i); if (!a.length) return '';
+  const m = q(a, .5);
+  return `<b>${fmtH(m)} u</b> zon<br>${fmtH(q(a, .1))}–${fmtH(q(a, .9))} u`;
+}
+function drawSun() {
+  const svg = $('sun'); if (!st.zo) { svg.innerHTML = ''; return; }
+  const N = D.days.length, W = 1140, H = 250, L = 44, R = 12, T = 14, B = 58, cw = (W - L - R) / N;
+  clear(svg, W, H);
+  const top = Math.ceil(Math.max(...st.zmax, ...st.zo.flat().filter(v => v != null)) + .5);
+  const Y = v => T + (top - v) / top * (H - T - B), X = i => L + cw * (i + .5), bw = Math.min(22, cw * .34);
+  for (let v = 0; v <= top; v += top > 10 ? 2 : 1) { svg.append(el('line', {x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: C.grid}));
+    svg.append(el('text', {x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', 'font-size': 11, fill: C.muted}, v + ' u')); }
+  D.days.forEach((d, i) => {
+    const a = vals('zo', i), x = X(i), [dn, dd] = dayLbl(d), wd = new Date(d + 'T12:00:00Z').getUTCDay();
+    if (wd === 0 || wd === 6) svg.append(el('rect', {x: L + cw * i, y: T, width: cw, height: H - T - B, fill: '#f8fafc'}));
+    if (i === sel) svg.append(el('rect', {x: L + cw * i + 1, y: T, width: cw - 2, height: H - T - B, fill: '#eff6ff', stroke: '#bfdbfe'}));
+    svg.append(el('line', {x1: x - cw * .38, x2: x + cw * .38, y1: Y(st.zmax[i]), y2: Y(st.zmax[i]), stroke: '#94a3b8', 'stroke-width': 1.5, 'stroke-dasharray': '4 3'}));
+    if (a.length) {
+      const p10 = q(a, .1), p25 = q(a, .25), p50 = q(a, .5), p75 = q(a, .75), p90 = q(a, .9);
+      svg.append(el('rect', {x: x - bw / 2, y: Y(p90), width: bw, height: Math.max(2, Y(p10) - Y(p90)), rx: 3, fill: C.zo, 'fill-opacity': .3}));
+      svg.append(el('rect', {x: x - bw / 2, y: Y(p75), width: bw, height: Math.max(2, Y(p25) - Y(p75)), rx: 3, fill: C.zo, 'fill-opacity': .75}));
+      svg.append(el('line', {x1: x - bw / 2 - 3, x2: x + bw / 2 + 3, y1: Y(p50), y2: Y(p50), stroke: C.med, 'stroke-width': 3}));
+      const h = st.zo[0][i]; if (h != null) svg.append(el('circle', {cx: x, cy: Y(h), r: 4, fill: '#fff', stroke: C.hres, 'stroke-width': 2.2}));
+      svg.append(el('text', {x, y: H - B + 49, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 700, fill: C.zoD}, fmtH(p50) + ' u'));
+    }
+    svg.append(el('text', {x, y: H - B + 16, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700}, dn));
+    svg.append(el('text', {x, y: H - B + 30, 'text-anchor': 'middle', 'font-size': 11, fill: C.muted}, dd));
+    const hit = el('rect', {x: L + cw * i, y: T, width: cw, height: H - T, fill: 'transparent', class: 'col-hit'});
+    hit.append(el('title', {}, a.length ? `${dn} ${dd}\nzon: waarschijnlijk ${fmtH(q(a, .5))} u, 8 van 10 tussen ${fmtH(q(a, .1))} en ${fmtH(q(a, .9))} u\nmaximaal mogelijk ${fmt(st.zmax[i], 1)} u` : ''));
+    hit.onclick = () => selectDay(i); svg.append(hit);
+  });
+}
+const ZO_CL = [[0, .1, '#cbd5e1', 'somber (< 10%)'], [.1, .5, '#f6e08a', 'af en toe zon (10–50%)'], [.5, .8, '#f0c419', 'vrij zonnig (50–80%)'], [.8, 1.01, '#d99a00', 'zonnig (≥ 80%)']];
+function drawSunDetail() {
+  const box = $('statZo'), sv = $('histZo'), sp = $('partsZo');
+  if (!st.zo) { box.innerHTML = sv.innerHTML = sp.innerHTML = ''; return; }
+  const a = vals('zo', sel), n = a.length; if (!n) { box.innerHTML = sv.innerHTML = sp.innerHTML = ''; return; }
+  const h = st.zo[0][sel], mx = st.zmax[sel];
+  box.innerHTML = [['Zon', fmtH(q(a, .5)) + ' u', 'meest waarschijnlijk'], ['8 van 10', fmtH(q(a, .1)) + ' tot ' + fmtH(q(a, .9)) + ' u', 'berekeningen'],
+    ['Kans ≥ 1 uur', pct(prob('zo>=', 1, sel)), 'van ' + fmt(mx, 1) + ' u mogelijk'], ['HRES', fmtH(h) + ' u', 'hoofdberekening']]
+    .map(([t, v, s]) => `<div class="stat"><span>${t}</span><b style="color:${C.zoD}">${v}</b><span>${s}</span></div>`).join('');
+  // verdeling per half uur
+  const W = 540, H = 200, L = 38, T = 18, B = 34, top = Math.ceil(mx * 2) / 2, nb = Math.max(2, Math.round(top * 2));
+  clear(sv, W, H); sv.style.minWidth = '0';
+  const bw = (W - L - 8) / nb, cnt = new Array(nb).fill(0); a.forEach(v => cnt[Math.min(nb - 1, Math.floor(v * 2 + 1e-9))]++);
+  const pm = Math.max(...cnt) / n * 100, ymax = Math.min(100, Math.ceil(pm / 10) * 10 + 10), Y = p => T + (ymax - p) / ymax * (H - T - B);
+  for (let p = 0; p <= ymax; p += ymax > 50 ? 20 : 10) { sv.append(el('line', {x1: L, x2: W - 8, y1: Y(p), y2: Y(p), stroke: C.grid})); sv.append(el('text', {x: L - 5, y: Y(p) + 4, 'text-anchor': 'end', 'font-size': 10, fill: C.muted}, p + '%')); }
+  cnt.forEach((c, j) => { const p = 100 * c / n, x = L + bw * j;
+    if (p) { sv.append(el('rect', {x: x + bw * .1, y: Y(p), width: bw * .8, height: Y(0) - Y(p), rx: 2, fill: C.zo, 'fill-opacity': .85}));
+      if (bw > 18 || p >= 10) sv.append(el('text', {x: x + bw / 2, y: Y(p) - 4, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700}, Math.round(p))); }
+    if (j % (nb > 16 ? 2 : 1) === 0) sv.append(el('text', {x: x, y: H - B + 15, 'text-anchor': 'middle', 'font-size': 10, fill: C.muted}, fmt(j / 2, j % 2 ? 1 : 0)));
+    if (h != null && Math.min(nb - 1, Math.floor(h * 2 + 1e-9)) === j) sv.append(el('text', {x: x + bw / 2, y: H - B + 29, 'text-anchor': 'middle', 'font-size': 10, fill: C.hres, 'font-weight': 700}, 'HRES')); });
+  sv.append(el('text', {x: W - 8, y: H - B + 15, 'text-anchor': 'end', 'font-size': 10, fill: C.muted}, 'uur'));
+  // per venster: gestapelde kans somber/af en toe/vrij zonnig/zonnig
+  const wins = st.zw[sel], nlOff = new Intl.DateTimeFormat('nl-NL', {timeZone: 'Europe/Amsterdam', hour: 'numeric', hourCycle: 'h23'}).format(new Date(D.days[sel] + 'T12:00:00Z')) - 12;
+  const W2 = 540, H2 = 200, Y2 = p => T + (100 - p) / 100 * (H2 - T - B); clear(sp, W2, H2); sp.style.minWidth = '0';
+  [0, 50, 100].forEach(p => { sp.append(el('line', {x1: L, x2: W2 - 8, y1: Y2(p), y2: Y2(p), stroke: C.grid})); sp.append(el('text', {x: L - 5, y: Y2(p) + 4, 'text-anchor': 'end', 'font-size': 10, fill: C.muted}, p + '%')); });
+  const d0 = Date.parse(D.days[sel] + 'T00:00:00Z');
+  // minuten zon boven horizon per venster (zelfde 5-min-raster als de berekening); < 30 min = te kort om te tonen
+  const shown = wins.map(([u0, u1], k) => { let dmin = 0; for (let t = d0 + u0 * 3600e3 + 150e3; t < d0 + u1 * 3600e3; t += 300e3) if (sunElev(st.lat, st.lon, t) > 0) dmin += 5; return {u0, u1, k, dmin}; }).filter(w => w.dmin >= 30);
+  const bw2 = (W2 - L - 8) / Math.max(1, shown.length);
+  shown.forEach(({u0, u1, k, dmin}, j) => {
+    const fr = st.zm.map(r => r[sel] ? r[sel][k] : null).filter(v => v != null).map(m => dmin ? m / dmin : 0), nn = fr.length, x = L + bw2 * j;
+    let acc = 0;
+    ZO_CL.forEach(([lo, hi, col, lbl]) => { const c = fr.filter(f => f >= lo && f < hi).length; if (!c) return; const p = 100 * c / nn;
+      const r = el('rect', {x: x + bw2 * .2, y: Y2(acc + p), width: bw2 * .6, height: Y2(acc) - Y2(acc + p), fill: col}); r.append(el('title', {}, `${lbl}: ${Math.round(p)}%`)); sp.append(r); acc += p; });
+    const sunny = 100 * fr.filter(f => f >= .5).length / nn;
+    sp.append(el('text', {x: x + bw2 / 2, y: T - 4, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: C.zoD}, pct(sunny)));
+    const medm = q(st.zm.map(r => r[sel] ? r[sel][k] : null).filter(v => v != null), .5);
+    sp.append(el('text', {x: x + bw2 / 2, y: H2 - B + 15, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700}, `${(u0 + nlOff) % 24}–${(u1 + nlOff) % 24} u`));
+    sp.append(el('text', {x: x + bw2 / 2, y: H2 - B + 29, 'text-anchor': 'middle', 'font-size': 10, fill: C.muted}, `±${Math.round(medm)} van ${dmin} min`));
+  });
+  $('zoLegend').innerHTML = ZO_CL.map(([, , c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('') + '<span style="color:#8a6d00">getal boven = kans op minstens half zonnig</span>';
+}
+function sunElev(lat, lon, tms) {   // zelfde NOAA-benadering als zon.py
+  const n = tms / 86400e3 + 2440587.5 - 2451545.0, rad = Math.PI / 180;
+  const L = ((280.460 + 0.9856474 * n) % 360) * rad, g = ((357.528 + 0.9856003 * n) % 360) * rad;
+  const lam = L + 1.915 * rad * Math.sin(g) + 0.020 * rad * Math.sin(2 * g), eps = (23.439 - 0.0000004 * n) * rad;
+  const dec = Math.asin(Math.sin(eps) * Math.sin(lam)), ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam));
+  const gmst = (18.697374558 + 24.06570982441908 * n) % 24, ha = (gmst * 15 + lon) * rad - ra, la = lat * rad;
+  return Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(ha)) / rad;
+}
+
+function render() {
+  const [a, b] = dayLbl(D.days[sel]);
+  $('detTitle').textContent = `Dagdetail · ${a} ${b} · ${st.name}`;
+  drawOverview(); drawPlume(); drawSun(); drawRain(); drawMatrix(); drawThresh(); drawHist('tx'); drawHist('tn'); drawRainDetail(); drawSunDetail();
+}
+
+// ---------- plaatszoeker ----------
+let PL = [], cellCache = new Map(), hitIdx = -1, hits = [];
+const norm = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[’'`]/g, '').replace(/[-\s]+/g, ' ').trim();
+const cellOf = p => `${(Math.round(p.lat * 4) / 4).toFixed(2)}_${(Math.round(p.lon * 4) / 4).toFixed(2)}`;
+function search(t) {
+  const n = norm(t); if (!n) return [];
+  const sc = [];
+  for (const p of PL) {
+    const i = p._n.indexOf(n), j = p._a ? p._a.indexOf(n) : -1;
+    if (i < 0 && j < 0) continue;
+    const score = (i === 0 || j === 0 ? 0 : p._n.includes(' ' + n) ? 1 : 2) * 1e6 + (p._n === n ? -1e6 : 0) + (p.rank ?? 9999);
+    sc.push([score, p]);
+  }
+  return sc.sort((x, y) => x[0] - y[0]).slice(0, 10).map(x => x[1]);
+}
+function showHits(list) {
+  hits = list; hitIdx = list.length ? 0 : -1;
+  const ul = $('hits');
+  ul.innerHTML = list.length ? list.map((p, i) => `<li role="option" data-i="${i}" aria-selected="${i === hitIdx}">${p.name}<small>${p.area || ''}</small></li>`).join('')
+    : `<li class="none">Geen plaats gevonden</li>`;
+  ul.hidden = !$('q').value.trim(); ul.parentElement.setAttribute('aria-expanded', !ul.hidden);
+}
+function closeHits() { $('hits').hidden = true; $('hits').parentElement.setAttribute('aria-expanded', 'false'); }
+function nearestPlace(lat, lon) {
+  let best = null, bd = 1e9;
+  for (const p of PL) { const d = (p.lat - lat) ** 2 + ((p.lon - lon) * Math.cos(lat * Math.PI / 180)) ** 2; if (d < bd) { bd = d; best = p; } }
+  return best;
+}
+function km(a, b, c, d) { const r = Math.PI / 180; return 6371 * Math.acos(Math.min(1, Math.sin(a * r) * Math.sin(c * r) + Math.cos(a * r) * Math.cos(c * r) * Math.cos((b - d) * r))); }
+async function choose(p, remember = true) {
+  closeHits(); $('q').value = ''; $('q').blur();
+  const name = cellOf(p);
+  if (!D.cells.includes(name)) { $('place').innerHTML = `<b>${p.name}</b><span>valt buiten het gebied</span>`; return; }
+  $('place').innerHTML = `<b>${p.name}</b><span>laden…</span>`;
+  let c = cellCache.get(name);
+  if (!c) { try { c = await fetch(CELL_URL(name)).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }); cellCache.set(name, c); }
+    catch (e) { $('place').innerHTML = `<b>${p.name}</b><span style="color:#cc0000">gegevens niet geladen</span>`; return; } }
+  st = Object.assign({}, c, {name: p.name, plat: p.lat, plon: p.lon});
+  $('place').innerHTML = `<b>${p.name}</b><span>${p.area || ''}</span><span>· ECMWF-gridcel ${fmt(c.lat, 2)}° N ${fmt(c.lon, 2)}° O, ${Math.round(km(p.lat, p.lon, c.lat, c.lon))} km van het centrum</span>`;
+  const u = new URL(location); if (p.name === HOME) u.searchParams.delete('plaats'); else u.searchParams.set('plaats', p.name); history.replaceState(null, '', u);
+  if (remember && p.name !== HOME) { const r = [p.name, ...JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').filter(x => x !== p.name)].slice(0, 5); localStorage.setItem(RECENT_KEY, JSON.stringify(r)); }
+  drawQuick(); render();
+}
+function drawQuick() {
+  const r = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').filter(x => x !== HOME);
+  $('quick').innerHTML = [HOME, ...r].map(n => `<button class="chip" data-n="${n}" aria-pressed="${st && st.name === n}">${n}</button>`).join('');
+}
+const byName = n => PL.find(p => p.name === n) || PL.find(p => p._n === norm(n));
+
+async function init() {
+  const json = r => { if (!r.ok) throw new Error(r.status + ' ' + r.url); return r.json(); };
+  try {
+    const cur = await fetch(BASE + 'current.json', {cache: 'no-cache'}).then(json);
+    RUN_BASE = `${BASE}${cur.folder}/`;
+    [D, PL] = await Promise.all([fetch(RUN_BASE + 'index.json').then(json), fetch(PLACES_URL).then(json).then(j => j.places)]);
+  }
+  catch (e) { document.querySelector('main').insertAdjacentHTML('afterbegin', `<div class="err">Data niet geladen (${e.message}).</div>`); return; }
+  PL.forEach(p => { p._n = norm(p.name); p._a = p.alias ? norm(p.alias) : ''; });
+  const r = new Date(D.run.replace('Z', ':00Z'));
+  $('runinfo').textContent = `ECMWF-ensemble, run ${r.getUTCDate()} ${MND[r.getUTCMonth()]} ${String(r.getUTCHours()).padStart(2, '0')} UTC · 50 leden + HRES · ${D.days.length} dagen`;
+  const q = $('q');
+  q.oninput = () => showHits(search(q.value));
+  q.onkeydown = e => {
+    if ($('hits').hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); hitIdx = (hitIdx + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length;
+      $('hits').querySelectorAll('li').forEach((li, i) => li.setAttribute('aria-selected', i === hitIdx)); $('hits').children[hitIdx]?.scrollIntoView({block: 'nearest'}); }
+    else if (e.key === 'Enter' && hits[hitIdx]) { e.preventDefault(); choose(hits[hitIdx]); }
+    else if (e.key === 'Escape') closeHits();
+  };
+  $('hits').onmousedown = e => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); choose(hits[+li.dataset.i]); } };
+  q.onblur = () => setTimeout(closeHits, 150);
+  $('quick').onclick = e => { const b = e.target.closest('.chip'); if (b) { const p = byName(b.dataset.n); if (p) choose(p, false); } };
+  $('geo').onclick = () => { if (!navigator.geolocation) return;
+    $('geo').textContent = '…';
+    navigator.geolocation.getCurrentPosition(pos => { $('geo').textContent = '◎'; const p = nearestPlace(pos.coords.latitude, pos.coords.longitude); if (p) choose(p); },
+      () => { $('geo').textContent = '◎'; $('place').insertAdjacentHTML('beforeend', '<span style="color:#cc0000">· locatie niet beschikbaar</span>'); }, {timeout: 10000}); };
+  $('matrixVar').onclick = e => { const b = e.target.closest('button'); if (!b) return; mVar = b.dataset.v;
+    $('matrixVar').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawMatrix(); };
+  $('presets').innerHTML = PRESETS.map(([t, op, v]) => `<button class="chip" data-op="${op}" data-v="${v}">${t}</button>`).join('');
+  $('presets').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; th = {op: b.dataset.op, v: +b.dataset.v}; $('thVar').value = th.op; $('thVal').value = th.v; if (st) drawThresh(); };
+  const upd = () => { th = {op: $('thVar').value, v: parseFloat($('thVal').value) || 0}; if (st) drawThresh(); };
+  $('thVar').onchange = upd; $('thVal').oninput = upd;
+  $('showMembers').onchange = () => st && drawPlume();
+  $('overview').onclick = e => { const d = e.target.closest('.day'); if (d) selectDay(+d.dataset.i); };
+  $('overview').onkeydown = e => { const d = e.target.closest('.day'); if (d && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectDay(+d.dataset.i); } };
+  // Altijd openen op De Bilt, tenzij een deeplink ?plaats= iets anders vraagt.
+  const want = new URLSearchParams(location.search).get('plaats');
+  await choose((want && byName(want)) || byName(HOME), false);
+}
+init();
+</script>
+</body>
+</html>
