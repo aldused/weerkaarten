@@ -119,6 +119,20 @@ body.wide main{max-width:none}
 .dtab .stats{margin-bottom:12px}
 .dtab[hidden]{display:none}
 .stat span:last-child{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Analysekaart gebruikt dezelfde tokens als de grafieken. */
+.summary:not([hidden]){display:block}
+.summary{padding:18px 20px 16px;border:1px solid var(--wl-color-border);border-top:3px solid var(--wl-color-secondary);background:linear-gradient(115deg,var(--wl-color-primary-soft),var(--wl-color-surface) 62%);margin-bottom:14px}
+.summary h2{margin:0;color:var(--wl-color-primary)}
+.summary-kicker{display:block;color:var(--wl-color-secondary);font:var(--wl-text-label-md);text-transform:uppercase;letter-spacing:.11em;margin:0 0 4px}
+.summary-run{background:var(--wl-color-surface);border:1px solid var(--wl-color-border);border-radius:var(--wl-radius-full);padding:4px 10px;font:var(--wl-text-body-sm);color:var(--wl-color-text-muted)}
+.summary-copy{max-width:76ch;line-height:1.55;margin:9px 0 13px}
+.summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.summary-grid>div{border:1px solid var(--wl-color-border);border-radius:var(--wl-radius-md);background:var(--wl-color-surface);padding:7px 10px;min-width:0}
+.summary-grid dt{font:var(--wl-text-label-md);color:var(--wl-color-text-muted)}
+.summary-grid dd{margin:2px 0 0;font-weight:700}
+.summary .note{margin:9px 0 0}
+@media(max-width:560px){.summary{padding:14px 12px}.summary-grid{grid-template-columns:1fr}.summary-grid>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 10px}.summary-grid dd{margin:0}}
 </style>
 </head>
 <body>
@@ -142,6 +156,17 @@ body.wide main{max-width:none}
   </div>
 </header>
 <div class="place" id="place"></div>
+
+<section class="card summary" id="biltsummary" aria-labelledby="summaryTitle" hidden>
+  <div class="row">
+    <div><span class="summary-kicker">Pluimduiding</span><h2 id="summaryTitle">De Bilt in het kort</h2></div>
+    <time class="summary-run" id="summaryRun"></time>
+  </div>
+  <p class="summary-copy" id="summaryCopy"></p>
+  <dl class="summary-grid" id="summaryFacts"></dl>
+  <p class="note">Automatische duiding van de 50 ECMWF-ensembleleden, zonder de afzonderlijke hoofdberekening. Vooruitblik vanaf de eerstvolgende volledige dag.</p>
+</section>
+
 
 <section class="card">
   <h2>In één oogopslag</h2>
@@ -383,6 +408,59 @@ function clear(svg, w, h) { svg.innerHTML = ''; svg.setAttribute('viewBox', `0 0
 function pathOf(pts) { let d = '', pen = false; for (const [x, y] of pts) { if (y == null || isNaN(y)) { pen = false; continue; } d += (pen ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1); pen = true; } return d; }
 function band(xs, lo, hi) { const pts = xs.map((x, i) => [x, lo[i], hi[i]]).filter(p => p[1] != null);
   return pts.length ? 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[2].toFixed(1)).join('L') + 'L' + pts.reverse().map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z' : ''; }
+
+
+// Samenvatting komt uit dezelfde, versievaste run en gridcel als de grafieken.
+// SUMMARY_BEGIN
+function biltSummary(cell, days, today) {
+  const members = (key, i) => {
+    const rows = cell[key];
+    return Array.isArray(rows) && rows.length === 51 ? rows.slice(1).map(r => r?.[i]).filter(Number.isFinite) : [];
+  };
+  const nfmt = (v, d = 0) => new Intl.NumberFormat('nl-NL', {maximumFractionDigits:d}).format(v);
+  const label = (day, length = 'short') => new Intl.DateTimeFormat('nl-NL', {weekday:length, day:'numeric', month:length, timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
+  const name = day => new Intl.DateTimeFormat('nl-NL', {weekday:'long', timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
+  const cap = s => s[0].toUpperCase()+s.slice(1);
+  const ds = days.map((date, i) => {
+    if (i === 0 || date <= today || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    const t = members('tx',i), r = members('rr',i), f = members('tn',i);
+    if ([t,r,f].some(a=>a.length!==50)) return null;
+    return {date, i, max:q(t,.5), spread:q(t,.9)-q(t,.1), rain:q(r,.5), wet:r.filter(v=>v>=5).length, frost:f.filter(v=>v<0).length};
+  }).filter(Boolean).slice(0, 9);
+  if (ds.length < 3) return null;
+  const near=ds.slice(0,5), warm=near.reduce((a,b)=>a.max>=b.max?a:b), wet=near.reduce((a,b)=>a.rain>=b.rain?a:b);
+  const later=ds.slice(5), frost=(later.length ? later : near).reduce((a,b)=>a.frost>=b.frost?a:b);
+  const spread=later.find(d=>d.spread>=4);
+  const warmer=warm.i>near[0].i && warm.max-near[0].max>=2;
+  const cooler=near.find(d=>d.i>warm.i && warm.max-d.max>=2);
+  const s1=(warmer ? cap(name(near[0].date))+' wordt het ongeveer '+nfmt(near[0].max)+' °C. '+cap(name(warm.date))+' loopt het op naar zo’n '+nfmt(warm.max)+' °C.' : 'De komende dagen ligt het maximum rond '+nfmt(Math.min(...near.map(d=>d.max)))+' tot '+nfmt(warm.max)+' °C.') + (cooler ? ' '+cap(name(cooler.date))+' wordt het weer koeler.' : '');
+  const s2=wet.wet>=10 ? cap(name(wet.date))+' springt eruit voor regen: '+wet.wet+' van de 50 berekeningen geven minstens 5 mm.' : wet.rain>=0.5 ? 'De grootste neerslagsom in de eerste dagen valt op '+name(wet.date)+': rond '+nfmt(wet.rain,1)+' mm in het midden van de berekeningen.' : 'De meeste berekeningen houden de eerstkomende dagen grotendeels droog.';
+  const s3=(spread ? 'Vanaf '+name(spread.date)+' lopen de temperaturen in de berekeningen flink uiteen.' : '')+(frost.frost>=10 ? ' Voor '+label(frost.date,'long')+' geeft '+nfmt(2*frost.frost)+'% van de berekeningen vorst.' : '');
+  return {text:[s1,s2,s3.trim()].filter(Boolean).join(' '),
+    facts:[['Hoogste dagmaximum',nfmt(warm.max,1)+' °C · '+label(warm.date)],
+      ['Kans op ≥ 5 mm',nfmt(2*wet.wet)+'% · '+label(wet.date)],
+      ['Kans op vorst',nfmt(2*frost.frost)+'% · '+label(frost.date)]]};
+}
+// SUMMARY_END
+function renderBiltSummary() {
+  const card=$('biltsummary');
+  card.hidden=true;
+  if (st?.name !== HOME || !D?.run || !Array.isArray(D.days)) return;
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const run=new Date(D.run);
+  if (!Number.isFinite(run.getTime()) || Date.now()-run.getTime()>36*60*60*1000) return;
+  const analysis=biltSummary(st,D.days,today);
+  if (!analysis) return;
+  const rt=$('summaryRun');
+  rt.dateTime=run.toISOString();
+  rt.textContent='ECMWF · '+new Intl.DateTimeFormat('nl-NL',{month:'short',day:'numeric',hour:'2-digit',hourCycle:'h23',minute:'2-digit',timeZone:'UTC'}).format(run)+' UTC';
+  $('summaryCopy').textContent=analysis.text;
+  $('summaryFacts').replaceChildren(...analysis.facts.map(([key,value])=>{
+    const row=document.createElement('div'), label=document.createElement('dt'), detail=document.createElement('dd');
+    label.textContent=key;detail.textContent=value;row.append(label,detail);return row;
+  }));
+  card.hidden=false;
+}
 
 // ---------- overzicht ----------
 function certainty(i) {
@@ -912,6 +990,7 @@ function nearestPlace(lat, lon) {
 function km(a, b, c, d) { const r = Math.PI / 180; return 6371 * Math.acos(Math.min(1, Math.sin(a * r) * Math.sin(c * r) + Math.cos(a * r) * Math.cos(c * r) * Math.cos((b - d) * r))); }
 async function choose(p, remember = true) {
   closeHits(); $('q').value = ''; $('q').blur();
+  $('biltsummary').hidden = true;
   const name = cellOf(p);
   if (!D.cells.includes(name)) { $('place').innerHTML = `<b>${p.name}</b><span>valt buiten het gebied</span>`; return; }
   $('place').innerHTML = `<b>${p.name}</b><span>laden…</span>`;
@@ -925,7 +1004,7 @@ async function choose(p, remember = true) {
   $('place').innerHTML = `<b>${p.name}</b><span>${p.area || ''}</span><span>· ECMWF-gridcel ${fmt(c.lat, 2)}° N ${fmt(c.lon, 2)}° O, ${Math.round(km(p.lat, p.lon, c.lat, c.lon))} km van het centrum</span>`;
   const u = new URL(location); if (p.name === HOME) u.searchParams.delete('plaats'); else u.searchParams.set('plaats', p.name); history.replaceState(null, '', u);
   if (remember && p.name !== HOME) { const r = [p.name, ...JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').filter(x => x !== p.name)].slice(0, 5); localStorage.setItem(RECENT_KEY, JSON.stringify(r)); }
-  drawQuick(); render();
+  drawQuick(); render(); renderBiltSummary();
 }
 function drawQuick() {
   const r = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').filter(x => x !== HOME);
