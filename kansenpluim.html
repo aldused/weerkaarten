@@ -57,6 +57,9 @@ svg text{fill:var(--wl-color-text)}
 .day .zol b{font:700 14px/1.1 var(--wl-font-sans)}
 .day .rrl{margin-top:6px;font:var(--wl-text-body-sm);color:#0369a1;line-height:1.25;min-height:30px}
 .day .rrl b{font:700 14px/1.1 var(--wl-font-sans)}
+.day .wil{margin-top:6px;font:var(--wl-text-body-sm);color:#115e59;line-height:1.25}
+.day .wil b{font:700 14px/1.1 var(--wl-font-sans)}
+.arr{display:inline-block;font-weight:700;line-height:1}
 .howto{display:flex;gap:14px;align-items:center;margin-top:8px;font:var(--wl-text-body-sm);color:var(--wl-color-text-muted)}
 .howto ul{margin:0;padding-left:16px;columns:2;column-gap:28px}.howto li{margin:2px 0}
 @media(max-width:700px){.howto ul{columns:1}}
@@ -98,7 +101,7 @@ svg text{fill:var(--wl-color-text)}
 
 <section class="card">
   <h2>In één oogopslag</h2>
-  <p class="hint">Per dag de meest waarschijnlijke hoogste en laagste temperatuur, uren zon en kans op neerslag, met daaronder wat 8 van de 10 berekeningen geven. Hoe voller de balk onderaan, hoe zekerder de temperatuurverwachting.</p>
+  <p class="hint">Per dag de meest waarschijnlijke hoogste en laagste temperatuur, uren zon, kans op neerslag en de wind (windkracht in Beaufort met richting, zwaarste windstoot in km/u), met daaronder wat 8 van de 10 berekeningen geven. Hoe voller de balk onderaan, hoe zekerder de temperatuurverwachting.</p>
   <div class="scroll"><div class="days" id="overview"></div></div>
 </section>
 
@@ -160,13 +163,42 @@ svg text{fill:var(--wl-color-text)}
 <section class="card">
   <div class="row">
     <div>
-      <h2>Kans per graad / per uur zon</h2>
-      <p class="hint">Hoeveel procent van de berekeningen op elke temperatuur (of elk aantal uren zon) uitkomt. Hoe donkerder, hoe waarschijnlijker. Rood kader = hoofdberekening HRES.</p>
+      <h2>Wind per dag</h2>
+      <p class="hint">Hoogste windkracht van de dag (Beaufort) volgens 51 berekeningen, verdeeld naar kracht. Boven de balk de meest waarschijnlijke windkracht en windrichting (pijl = waar de wind naartoe waait).</p>
+    </div>
+  </div>
+  <div class="scroll"><svg id="wind"></svg></div>
+  <div class="legend" id="windLegend"></div>
+</section>
+
+<section class="card">
+  <div class="row">
+    <div>
+      <h2>Windstoten per dag</h2>
+      <p class="hint">Zwaarste windstoot van de dag in km/u volgens 51 berekeningen. Stippellijnen bij 60, 75 en 100 km/u.</p>
+    </div>
+  </div>
+  <div class="scroll"><svg id="gust"></svg></div>
+  <div class="legend">
+    <span><i style="background:rgba(15,118,110,.25)"></i>8 van de 10 berekeningen</span>
+    <span><i style="background:rgba(15,118,110,.7)"></i>middelste helft</span>
+    <span><i class="l" style="border-color:#cc00cc"></i>meest waarschijnlijk</span>
+    <span><i class="l" style="border-color:#cc0000"></i>HRES</span>
+  </div>
+</section>
+
+<section class="card">
+  <div class="row">
+    <div>
+      <h2>Kans per graad, uur zon of windkracht</h2>
+      <p class="hint">Hoeveel procent van de berekeningen op elke temperatuur, elk aantal uren zon, elke windkracht (Beaufort) of windstoot (per 10 km/u) uitkomt. Hoe donkerder, hoe waarschijnlijker. Rood kader = hoofdberekening HRES.</p>
     </div>
     <div class="seg" id="matrixVar">
       <button data-v="tx" aria-pressed="true">Maximum</button>
       <button data-v="tn" aria-pressed="false">Minimum</button>
       <button data-v="zo" aria-pressed="false">Zon</button>
+      <button data-v="bf" aria-pressed="false">Wind</button>
+      <button data-v="gx" aria-pressed="false">Stoten</button>
     </div>
   </div>
   <div class="scroll"><svg id="matrix"></svg></div>
@@ -175,7 +207,7 @@ svg text{fill:var(--wl-color-text)}
 <section class="card">
   <div class="row">
     <div>
-      <h2>Kans op vorst, kou, neerslag of zon</h2>
+      <h2>Kans op vorst, kou, neerslag, zon of wind</h2>
       <p class="hint">Kies een drempel of vul zelf een temperatuur in.</p>
     </div>
     <div class="ctl">
@@ -187,6 +219,8 @@ svg text{fill:var(--wl-color-text)}
         <option value="rr>=">neerslag minstens</option>
         <option value="zo>=">zon minstens</option>
         <option value="zo<">zon minder dan</option>
+        <option value="bf>=">windkracht minstens</option>
+        <option value="gx>=">windstoot minstens</option>
       </select>
       <input id="thVal" type="number" step="0.5" value="0"> <span class="sub" style="margin:0" id="thUnit">°C</span>
     </div>
@@ -210,6 +244,14 @@ svg text{fill:var(--wl-color-text)}
     <div><div class="stats" id="statZo"></div><svg id="histZo"></svg></div>
     <div><p class="hint" style="margin:0 0 6px"><b>Zon per dagdeel</b> · hoe groot deel van de tijd de zon schijnt (Nederlandse tijd)</p><svg id="partsZo"></svg><div class="legend" id="zoLegend"></div></div>
   </div>
+  <div class="grid2" style="margin-top:14px">
+    <div><div class="stats" id="statBf"></div><svg id="histBf"></svg></div>
+    <div><p class="hint" style="margin:0 0 6px"><b>Wind per dagdeel</b> · hoogste windkracht (Nederlandse tijd)</p><svg id="partsBf"></svg><div class="legend" id="bfLegend"></div></div>
+  </div>
+  <div class="grid2" style="margin-top:14px">
+    <div><div class="stats" id="statGx"></div><svg id="histGx"></svg></div>
+    <div></div>
+  </div>
 </section>
 
 <section class="card note">
@@ -220,6 +262,10 @@ svg text{fill:var(--wl-color-text)}
   <b>Zon</b> levert ECMWF niet per berekening; die is afgeleid uit de globale straling (<b>ssrd</b>) ten opzichte van een heldere hemel,
   met een verband dat is geijkt op zes jaar KNMI-uurmetingen van straling én zonneschijn (10 stations). Op onafhankelijke stations wijkt de dagsom
   daarmee gemiddeld 0,5 uur af (winter 0,3 uur) als de straling klopt.<br><br>
+  <b>Wind</b> is de hoogste windsnelheid op 10 meter op de modeltijdstippen van de dag (elke 3 uur, na zes dagen elke 6 uur), omgerekend naar Beaufort;
+  een kortere piek tussen twee tijdstippen kan daardoor iets hoger uitvallen. De richting is die van de gemiddelde wind over de dag.
+  <b>Windstoten</b> komen uit het ECMWF-veld voor de zwaarste windstoot (<b>10fg</b>). In de eerste vier dagen levert ECMWF Open Data daarvan alleen
+  het laatste uur van elk 3-uursblok, waardoor de zwaarste stoot van de dag soms iets wordt onderschat; daarna is het de zwaarste stoot per 3 of 6 uur.<br><br>
   Alles is ruwe modeluitvoer op de ECMWF-gridcel (0,25°, ±25 km) waarin de plaats ligt, zonder statistische correctie. Aan de kust en in heldere,
   windstille nachten kan het minimum enkele graden afwijken van wat een station meet.
 </section>
@@ -232,16 +278,23 @@ const BASE = LOCAL ? 'kansenpluim/data/' : 'https://data.weerlab.nl/kansenpluim/
 let RUN_BASE = '';
 const CELL_URL = n => `${RUN_BASE}cel/${n}.json`;
 const HOME = 'De Bilt', RECENT_KEY = 'wl-kansen-recent';
-const C = {tx:'#e07000', txD:'#9a4a00', tn:'#1d4ed8', tnD:'#173a9e', med:'#cc00cc', hres:'#cc0000', grid:'#e3e8ef', axis:'#94a3b8', muted:'#64748b', text:'#0f172a', rr:'#0369a1', zo:'#e6b800', zoD:'#8a6d00'};
+const C = {wi:'#0f766e', wiD:'#115e59', tx:'#e07000', txD:'#9a4a00', tn:'#1d4ed8', tnD:'#173a9e', med:'#cc00cc', hres:'#cc0000', grid:'#e3e8ef', axis:'#94a3b8', muted:'#64748b', text:'#0f172a', rr:'#0369a1', zo:'#e6b800', zoD:'#8a6d00'};
 const RR_CL = [[0.3,2,'#bfe3f7','0,3–2 mm'],[2,5,'#7cc3ec','2–5 mm'],[5,10,'#3a93d6','5–10 mm'],[10,20,'#1f5fb0','10–20 mm'],[20,1e9,'#0b2a6b','≥ 20 mm']];
 const WET = 0.3;
+const BFT = [0.3, 1.6, 3.4, 5.5, 8.0, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7];   // ondergrens m/s van Bft 1..12
+const bft = v => { let b = 0; while (b < 12 && v >= BFT[b]) b++; return b; };
+const BF_CL = [[0, 3, '#dff5f2', 'Bft 0–3'], [4, 4, '#a7e3db', 'Bft 4'], [5, 5, '#5cc4b6', 'Bft 5'], [6, 6, '#14938a', 'Bft 6'], [7, 7, '#f0a020', 'Bft 7'], [8, 12, '#c62828', 'Bft 8 of meer']];
+const RICHT = ['N', 'NNO', 'NO', 'ONO', 'O', 'OZO', 'ZO', 'ZZO', 'Z', 'ZZW', 'ZW', 'WZW', 'W', 'WNW', 'NW', 'NNW'];
+const BIN = {tx: 1, tn: 1, zo: 1, bf: 1, gx: 10}, UNIT = {tx: '°', tn: '°', zo: ' u', bf: '', gx: ''};
 const DAG = ['zo','ma','di','wo','do','vr','za'];
 const MND = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
 const PRESETS = [
   ['vorst','tn<',0], ['matige vorst','tn<',-5], ['strenge vorst','tn<',-10], ['ijsdag','tx<',0],
   ['max < 5°','tx<',5], ['max ≥ 10°','tx>=',10], ['max ≥ 15°','tx>=',15], ['min ≥ 5°','tn>=',5],
   ['neerslag ≥ 1 mm','rr>=',1], ['≥ 5 mm','rr>=',5], ['≥ 10 mm','rr>=',10], ['≥ 20 mm','rr>=',20],
-  ['somber (< ½ u zon)','zo<',0.5], ['zon ≥ 1 u','zo>=',1], ['zon ≥ 3 u','zo>=',3], ['zon ≥ 5 u','zo>=',5]
+  ['somber (< ½ u zon)','zo<',0.5], ['zon ≥ 1 u','zo>=',1], ['zon ≥ 3 u','zo>=',3], ['zon ≥ 5 u','zo>=',5],
+  ['wind ≥ 5 Bft','bf>=',5], ['≥ 6 Bft','bf>=',6], ['≥ 7 Bft','bf>=',7], ['≥ 8 Bft','bf>=',8],
+  ['stoten ≥ 60 km/u','gx>=',60], ['≥ 75 km/u','gx>=',75], ['≥ 100 km/u','gx>=',100]
 ];
 let D, st, sel = 0, mVar = 'tx', th = {op:'tn<', v:0};
 
@@ -282,6 +335,7 @@ function drawOverview() {
       <div class="mn">${fmt(q(tn, .5))}°</div><div class="rg">${fmt(q(tn, .1))} tot ${fmt(q(tn, .9))}°</div>
       <div class="zol">${st.zo ? zoLine(i) : ''}</div>
       <div class="rrl">${st.rr ? rrLine(i) : ''}</div>
+      <div class="wil">${st.bf ? windLine(i) : ''}</div>
       <span class="fr${fr >= 5 ? '' : ' no'}">vorst ${pct(fr)}</span>
       <div class="cert"><i style="width:${(c.f * 100).toFixed(0)}%"></i></div><div class="cl">${c.t}</div></div>`;
   }).join('');
@@ -337,26 +391,29 @@ function selectDay(i) { sel = i; render(); $('detail').scrollIntoView({behavior:
 
 // ---------- kansmatrix ----------
 function drawMatrix() {
-  const svg = $('matrix'), k = mVar, N = D.days.length;
-  const all = st[k].flat().filter(v => v != null), cmin = cls(Math.min(...all)), cmax = cls(Math.max(...all));
+  const svg = $('matrix'), k = st[mVar] ? mVar : 'tx', N = D.days.length, bn = BIN[k];
+  const all = st[k].flat().filter(v => v != null).map(v => v / bn), cmin = cls(Math.min(...all)), cmax = cls(Math.max(...all));
   const rows = []; for (let c = cmax; c >= cmin; c--) rows.push(c);
   const L = 44, T = 40, cw = (1140 - L - 8) / N, rh = rows.length > 26 ? 15 : 19, W = 1140, H = T + rh * rows.length + 8;
   clear(svg, W, H);
-  const base = k === 'tx' ? [224, 112, 0] : k === 'zo' ? [214, 160, 0] : [29, 78, 216], U = k === 'zo' ? ' u' : '°';
+  const base = k === 'tx' ? [224, 112, 0] : k === 'zo' ? [214, 160, 0] : k === 'bf' || k === 'gx' ? [15, 118, 110] : [29, 78, 216], U = UNIT[k];
+  const rowLbl = c => k === 'bf' ? 'Bft ' + c : k === 'gx' ? String(c * bn) : c + U;
+  const what = c => k === 'tx' ? 'maximum ' + c + ' °C' : k === 'zo' ? 'zon ' + c + ' uur' : k === 'bf' ? 'windkracht ' + c + ' Bft' : k === 'gx' ? 'windstoot ' + (c * bn - 5) + '–' + (c * bn + 5) + ' km/u' : 'minimum ' + c + ' °C';
+  if (k === 'gx') svg.append(el('text', {x: 4, y: 30, 'font-size': 10, fill: C.muted}, 'km/u'));
   D.days.forEach((d, i) => { const [a, b] = dayLbl(d), x = L + cw * (i + .5);
     svg.append(el('text', {x, y: 15, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: i === sel ? C.tn : null}, a));
     svg.append(el('text', {x, y: 30, 'text-anchor': 'middle', 'font-size': 11, fill: C.muted}, b)); });
-  rows.forEach((c, r) => svg.append(el('text', {x: L - 6, y: T + rh * r + rh / 2 + 4, 'text-anchor': 'end', 'font-size': 11, fill: c === 0 ? C.text : C.muted, 'font-weight': c === 0 ? 700 : 400}, c + U)));
+  rows.forEach((c, r) => svg.append(el('text', {x: L - 6, y: T + rh * r + rh / 2 + 4, 'text-anchor': 'end', 'font-size': 11, fill: c === 0 ? C.text : C.muted, 'font-weight': c === 0 && k !== 'bf' && k !== 'gx' ? 700 : 400}, rowLbl(c))));
   D.days.forEach((_, i) => {
-    const a = vals(k, i), n = a.length; if (!n) return;
+    const a = vals(k, i).map(v => v / bn), n = a.length; if (!n) return;
     const cnt = {}; a.forEach(v => cnt[cls(v)] = (cnt[cls(v)] || 0) + 1);
     rows.forEach((c, r) => { const p = 100 * (cnt[c] || 0) / n, x = L + cw * i, y = T + rh * r;
       const alpha = p ? .08 + .92 * Math.min(1, p / 50) : 0;
       svg.append(el('rect', {x: x + .5, y: y + .5, width: cw - 1, height: rh - 1, rx: 2, fill: p ? `rgba(${base},${alpha})` : '#fafbfc'}));
       if (p >= 4) svg.append(el('text', {x: x + cw / 2, y: y + rh / 2 + 4, 'text-anchor': 'middle', 'font-size': rh > 16 ? 11 : 10, 'font-weight': p >= 20 ? 700 : 400, fill: alpha > .55 ? '#fff' : '#0f172a'}, Math.round(p)));
-      const g = el('rect', {x, y, width: cw, height: rh, fill: 'transparent'}); g.append(el('title', {}, `${dayLbl(D.days[i]).join(' ')} · ${k === 'tx' ? 'maximum ' + c + ' °C' : k === 'zo' ? 'zon ' + c + ' uur' : 'minimum ' + c + ' °C'}: ${fmt(p, 1)}% (${cnt[c] || 0}/${n})`)); svg.append(g);
+      const g = el('rect', {x, y, width: cw, height: rh, fill: 'transparent'}); g.append(el('title', {}, `${dayLbl(D.days[i]).join(' ')} · ${what(c)}: ${fmt(p, 1)}% (${cnt[c] || 0}/${n})`)); svg.append(g);
     });
-    const h = st[k][0][i]; if (h != null) { const r = rows.indexOf(cls(h)); if (r >= 0) svg.append(el('rect', {x: L + cw * i + 1.5, y: T + rh * r + 1.5, width: cw - 3, height: rh - 3, rx: 2, fill: 'none', stroke: C.hres, 'stroke-width': 2})); }
+    const h = st[k][0][i]; if (h != null) { const r = rows.indexOf(cls(h / bn)); if (r >= 0) svg.append(el('rect', {x: L + cw * i + 1.5, y: T + rh * r + 1.5, width: cw - 3, height: rh - 3, rx: 2, fill: 'none', stroke: C.hres, 'stroke-width': 2})); }
     const md = q(a, .5), yM = T + (cmax + .5 - md) * rh; svg.append(el('path', {d: `M${L + cw * i + 1} ${yM - 5}L${L + cw * i + 7} ${yM}L${L + cw * i + 1} ${yM + 5}Z`, fill: C.med}));
   });
   if (sel != null) svg.append(el('rect', {x: L + cw * sel, y: 2, width: cw, height: H - 4, fill: 'none', stroke: '#93c5fd', 'stroke-width': 1.5, rx: 4}));
@@ -365,8 +422,9 @@ function drawMatrix() {
 // ---------- drempel ----------
 function drawThresh() {
   const svg = $('thresh'), N = D.days.length, W = 1140, H = 190, L = 44, T = 24, B = 40, cw = (W - L - 8) / N;
+  if (!st[th.op.slice(0, 2)]) { svg.innerHTML = ''; return; }
   clear(svg, W, H);
-  const k = th.op.slice(0, 2), col = k === 'tx' ? C.tx : k === 'rr' ? C.rr : k === 'zo' ? C.zo : C.tn, Y = p => T + (100 - p) / 100 * (H - T - B);
+  const k = th.op.slice(0, 2), col = k === 'tx' ? C.tx : k === 'rr' ? C.rr : k === 'zo' ? C.zo : k === 'bf' || k === 'gx' ? C.wi : C.tn, Y = p => T + (100 - p) / 100 * (H - T - B);
   [0, 25, 50, 75, 100].forEach(p => { svg.append(el('line', {x1: L, x2: W - 8, y1: Y(p), y2: Y(p), stroke: C.grid}));
     svg.append(el('text', {x: L - 6, y: Y(p) + 4, 'text-anchor': 'end', 'font-size': 11, fill: C.muted}, p + '%')); });
   D.days.forEach((d, i) => { const p = prob(th.op, th.v, i), x = L + cw * i, [a, b] = dayLbl(d);
@@ -377,7 +435,7 @@ function drawThresh() {
     svg.append(el('text', {x: x + cw / 2, y: H - B + 30, 'text-anchor': 'middle', 'font-size': 11, fill: C.muted}, b)); });
   svg.append(el('text', {x: W - 8, y: 13, 'text-anchor': 'end', 'font-size': 11, fill: C.muted}, '● rode stip = ook de hoofdberekening (HRES) haalt de drempel'));
   document.querySelectorAll('#presets .chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.op === th.op && +b.dataset.v === th.v));
-  $('thUnit').textContent = k === 'rr' ? 'mm' : k === 'zo' ? 'uur' : '°C';
+  $('thUnit').textContent = k === 'rr' ? 'mm' : k === 'zo' ? 'uur' : k === 'bf' ? 'Bft' : k === 'gx' ? 'km/u' : '°C';
 }
 
 // ---------- dagdetail ----------
@@ -553,6 +611,145 @@ function drawSunDetail() {
   });
   $('zoLegend').innerHTML = ZO_CL.map(([, , c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('') + '<span style="color:#8a6d00">getal boven = kans op minstens half zonnig</span>';
 }
+// ---------- wind ----------
+function dirOf(i) {   // gemiddelde richting over de leden (eenheidsvectoren), R = eensgezindheid 0..1
+  if (!st.fd) return null;
+  let x = 0, y = 0, n = 0;
+  st.fd.forEach(r => { const d = r[i]; if (d == null) return; x += Math.sin(d * Math.PI / 180); y += Math.cos(d * Math.PI / 180); n++; });
+  if (!n) return null;
+  const deg = (Math.atan2(x, y) * 180 / Math.PI + 360) % 360;
+  return {deg, R: Math.hypot(x, y) / n, name: RICHT[Math.round(deg / 22.5) % 16]};
+}
+// pijl wijst waar de wind naartoe waait: ↓ = noordenwind, gedraaid met de richting waar hij vandaan komt
+const arrow = deg => `<span class="arr" style="transform:rotate(${Math.round(deg)}deg)" aria-hidden="true">↓</span>`;
+const bfMed = i => { const a = vals('bf', i); return a.length ? Math.round(q(a, .5)) : null; };
+function windLine(i) {
+  const b = bfMed(i); if (b == null) return '';
+  const d = dirOf(i), g = st.gx ? vals('gx', i) : [];
+  const dir = d ? (d.R >= .5 ? `${arrow(d.deg)}${d.name}` : '<span title="richting wisselend">~</span>') : '';
+  return `<b>${dir}</b><br><b>${b}</b> Bft<br>${g.length ? 'stoot <b>' + Math.round(q(g, .5)) + '</b>' : '&nbsp;'}`;
+}
+function stackBf(svg, a, x, w, Y, title) {   // gestapelde Beaufort-klassen
+  let acc = 0; const n = a.length;
+  BF_CL.forEach(([lo, hi, col, lbl]) => { const c = a.filter(v => v >= lo && v <= hi).length; if (!c) return;
+    const p = 100 * c / n, r = el('rect', {x, y: Y(acc + p), width: w, height: Y(acc) - Y(acc + p), fill: col});
+    r.append(el('title', {}, `${title}${lbl}: ${fmt(p, 0)}% (${c}/${n})`)); svg.append(r); acc += p; });
+}
+function drawWind() {
+  const svg = $('wind'); if (!st.bf) { svg.innerHTML = ''; $('windLegend').innerHTML = ''; return; }
+  const N = D.days.length, W = 1140, H = 260, L = 44, T = 46, B = 60, cw = (W - L - 8) / N, Y = p => T + (100 - p) / 100 * (H - T - B);
+  clear(svg, W, H);
+  [0, 25, 50, 75, 100].forEach(p => { svg.append(el('line', {x1: L, x2: W - 8, y1: Y(p), y2: Y(p), stroke: C.grid}));
+    svg.append(el('text', {x: L - 6, y: Y(p) + 4, 'text-anchor': 'end', 'font-size': 11, fill: C.muted}, p + '%')); });
+  D.days.forEach((d, i) => {
+    const a = vals('bf', i), x = L + cw * i, [dn, dd] = dayLbl(d), cx = x + cw / 2;
+    if (i === sel) svg.append(el('rect', {x: x + 1, y: T, width: cw - 2, height: H - T - B, fill: '#eff6ff', stroke: '#bfdbfe'}));
+    if (!a.length) return;
+    stackBf(svg, a, x + cw * .2, cw * .6, Y, `${dn} ${dd} · `);
+    const dir = dirOf(i), b = bfMed(i);
+    if (dir && dir.R >= .5) { const g = el('g', {transform: `translate(${cx} ${T - 30}) rotate(${dir.deg.toFixed(0)})`});
+      g.append(el('path', {d: 'M0 -8V7M-4.5 2.5L0 7.5L4.5 2.5', fill: 'none', stroke: C.wiD, 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'})); svg.append(g); }
+    svg.append(el('text', {x: cx, y: T - 7, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: C.wiD}, (dir ? (dir.R >= .5 ? dir.name : '~') + ' ' : '') + b));
+    svg.append(el('text', {x: cx, y: H - B + 16, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700}, dn));
+    svg.append(el('text', {x: cx, y: H - B + 30, 'text-anchor': 'middle', 'font-size': 11, fill: C.muted}, dd));
+    const h = st.bf[0][i]; if (h != null) svg.append(el('text', {x: cx, y: H - B + 48, 'text-anchor': 'middle', 'font-size': 11, fill: C.hres, 'font-weight': 700}, h));
+    const hit = el('rect', {x, y: T, width: cw, height: H - T, fill: 'transparent', class: 'col-hit'});
+    hit.append(el('title', {}, `${dn} ${dd}\nwindkracht: waarschijnlijk ${b} Bft${dir ? ', ' + (dir.R >= .5 ? 'uit ' + dir.name : 'richting wisselend') : ''}\nkans ≥ 6 Bft: ${pct(prob('bf>=', 6, i))}`));
+    hit.onclick = () => selectDay(i); svg.append(hit);
+  });
+  svg.append(el('text', {x: L - 6, y: H - B + 48, 'text-anchor': 'end', 'font-size': 10, fill: C.hres, 'font-weight': 700}, 'HRES'));
+  svg.append(el('text', {x: L - 6, y: T - 22, 'text-anchor': 'end', 'font-size': 10, fill: C.muted}, 'Bft'));
+  $('windLegend').innerHTML = BF_CL.map(([, , c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('') + '<span>~ = richting wisselend</span><span style="color:#cc0000">rode getallen = hoofdberekening HRES in Bft</span>';
+}
+function drawGust() {
+  const svg = $('gust'); if (!st.gx) { svg.innerHTML = ''; return; }
+  const N = D.days.length, W = 1140, H = 250, L = 44, R = 12, T = 14, B = 58, cw = (W - L - R) / N;
+  clear(svg, W, H);
+  const all = D.days.flatMap((_, i) => [q(vals('gx', i), .9), st.gx[0][i]]).filter(v => v != null);
+  const top = Math.max(80, Math.ceil((Math.max(...all) + 5) / 20) * 20);
+  const Y = v => T + (top - v) / top * (H - T - B), X = i => L + cw * (i + .5), bw = Math.min(22, cw * .34);
+  D.days.forEach((d, i) => { const wd = new Date(d + 'T12:00:00Z').getUTCDay();
+    if (wd === 0 || wd === 6) svg.append(el('rect', {x: L + cw * i, y: T, width: cw, height: H - T - B, fill: '#f8fafc'}));
+    if (i === sel) svg.append(el('rect', {x: L + cw * i + 1, y: T, width: cw - 2, height: H - T - B, fill: '#eff6ff', stroke: '#bfdbfe'})); });
+  for (let v = 0; v <= top; v += 20) { svg.append(el('line', {x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: C.grid}));
+    svg.append(el('text', {x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', 'font-size': 11, fill: C.muted}, v)); }
+  svg.append(el('text', {x: L - 6, y: H - B + 16, 'text-anchor': 'end', 'font-size': 10, fill: C.muted}, 'km/u'));
+  [60, 75, 100].filter(v => v <= top).forEach(v => { svg.append(el('line', {x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: v >= 100 ? '#c62828' : v >= 75 ? '#f0a020' : C.axis, 'stroke-dasharray': '5 4', 'stroke-width': 1.3}));
+    svg.append(el('text', {x: W - R - 4, y: Y(v) - 4, 'text-anchor': 'end', 'font-size': 10, fill: C.muted}, v + ' km/u')); });
+  D.days.forEach((d, i) => {
+    const a = vals('gx', i), x = X(i), [dn, dd] = dayLbl(d);
+    if (a.length) {
+      const p10 = q(a, .1), p25 = q(a, .25), p50 = q(a, .5), p75 = q(a, .75), p90 = q(a, .9);
+      svg.append(el('rect', {x: x - bw / 2, y: Y(p90), width: bw, height: Math.max(2, Y(p10) - Y(p90)), rx: 3, fill: C.wi, 'fill-opacity': .25}));
+      svg.append(el('rect', {x: x - bw / 2, y: Y(p75), width: bw, height: Math.max(2, Y(p25) - Y(p75)), rx: 3, fill: C.wi, 'fill-opacity': .7}));
+      svg.append(el('line', {x1: x - bw / 2 - 3, x2: x + bw / 2 + 3, y1: Y(p50), y2: Y(p50), stroke: C.med, 'stroke-width': 3}));
+      const h = st.gx[0][i]; if (h != null) svg.append(el('circle', {cx: x, cy: Y(h), r: 4, fill: '#fff', stroke: C.hres, 'stroke-width': 2.2}));
+      svg.append(el('text', {x, y: H - B + 49, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 700, fill: C.wiD}, Math.round(p50)));
+    }
+    svg.append(el('text', {x, y: H - B + 16, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700}, dn));
+    svg.append(el('text', {x, y: H - B + 30, 'text-anchor': 'middle', 'font-size': 11, fill: C.muted}, dd));
+    const hit = el('rect', {x: L + cw * i, y: T, width: cw, height: H - T, fill: 'transparent', class: 'col-hit'});
+    hit.append(el('title', {}, a.length ? `${dn} ${dd}\nzwaarste windstoot: waarschijnlijk ${Math.round(q(a, .5))} km/u, 8 van 10 tussen ${Math.round(q(a, .1))} en ${Math.round(q(a, .9))} km/u\nkans ≥ 75 km/u: ${pct(prob('gx>=', 75, i))}` : ''));
+    hit.onclick = () => selectDay(i); svg.append(hit);
+  });
+}
+function drawWindDetail() {
+  const ids = ['statBf', 'histBf', 'partsBf', 'bfLegend', 'statGx', 'histGx'];
+  if (!st.bf) { ids.forEach(id => $(id).innerHTML = ''); return; }
+  const a = vals('bf', sel), n = a.length; if (!n) { ids.forEach(id => $(id).innerHTML = ''); return; }
+  const d = dirOf(sel), h = st.bf[0][sel];
+  $('statBf').innerHTML = [['Wind', 'Bft ' + bfMed(sel), 'meest waarschijnlijk'], ['Richting', d ? (d.R >= .5 ? arrow(d.deg) + ' ' + d.name : 'wisselend') : '–', d && d.R >= .5 ? 'waar de wind vandaan komt' : 'berekeningen oneens'],
+    ['Kans ≥ 6 Bft', pct(prob('bf>=', 6, sel)), 'krachtig of meer'], ['HRES', h == null ? '–' : 'Bft ' + h, 'hoofdberekening']]
+    .map(([t, v, s]) => `<div class="stat"><span>${t}</span><b style="color:${C.wiD}">${v}</b><span>${s}</span></div>`).join('');
+  // kans per windkracht
+  const sv = $('histBf'), W = 540, H = 200, L = 38, T = 18, B = 34; clear(sv, W, H); sv.style.minWidth = '0';
+  const b0 = Math.max(0, Math.min(...a) - 1), b1 = Math.min(12, Math.max(...a, h ?? 0) + 1), nb = b1 - b0 + 1, bw = (W - L - 8) / nb;
+  const cnt = new Array(13).fill(0); a.forEach(v => cnt[v]++);
+  const pm = Math.max(...cnt) / n * 100, ymax = Math.min(100, Math.ceil(pm / 10) * 10 + 10), Y = p => T + (ymax - p) / ymax * (H - T - B);
+  for (let p = 0; p <= ymax; p += ymax > 50 ? 20 : 10) { sv.append(el('line', {x1: L, x2: W - 8, y1: Y(p), y2: Y(p), stroke: C.grid})); sv.append(el('text', {x: L - 5, y: Y(p) + 4, 'text-anchor': 'end', 'font-size': 10, fill: C.muted}, p + '%')); }
+  for (let b = b0; b <= b1; b++) { const p = 100 * cnt[b] / n, x = L + bw * (b - b0), col = (BF_CL.find(([lo, hi]) => b >= lo && b <= hi) || BF_CL[0])[2];
+    if (p) { sv.append(el('rect', {x: x + bw * .12, y: Y(p), width: bw * .76, height: Y(0) - Y(p), rx: 2, fill: col, stroke: b <= 3 ? '#94a3b8' : 'none'}));
+      sv.append(el('text', {x: x + bw / 2, y: Y(p) - 4, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700}, Math.round(p) + '%')); }
+    sv.append(el('text', {x: x + bw / 2, y: H - B + 15, 'text-anchor': 'middle', 'font-size': 11, fill: C.muted}, 'Bft ' + b));
+    if (h === b) sv.append(el('text', {x: x + bw / 2, y: H - B + 29, 'text-anchor': 'middle', 'font-size': 10, fill: C.hres, 'font-weight': 700}, 'HRES')); }
+  // per dagdeel
+  const sp = $('partsBf'), nlOff = new Intl.DateTimeFormat('nl-NL', {timeZone: 'Europe/Amsterdam', hour: 'numeric', hourCycle: 'h23'}).format(new Date(D.days[sel] + 'T12:00:00Z')) - 12;
+  const names = ['nacht', 'ochtend', 'middag', 'avond'], W2 = 540, H2 = 200, T2 = 22, Y2 = p => T2 + (100 - p) / 100 * (H2 - T2 - B), bw2 = (W2 - L - 8) / 4;
+  clear(sp, W2, H2); sp.style.minWidth = '0';
+  [0, 50, 100].forEach(p => { sp.append(el('line', {x1: L, x2: W2 - 8, y1: Y2(p), y2: Y2(p), stroke: C.grid})); sp.append(el('text', {x: L - 5, y: Y2(p) + 4, 'text-anchor': 'end', 'font-size': 10, fill: C.muted}, p + '%')); });
+  for (let b = 0; b < 4; b++) {
+    const vs = st.bf4 ? st.bf4.map(r => r[sel] ? r[sel][b] : null).filter(v => v != null) : [], x = L + bw2 * b;
+    if (vs.length) { stackBf(sp, vs, x + bw2 * .2, bw2 * .6, Y2, names[b] + ' · ');
+      sp.append(el('text', {x: x + bw2 / 2, y: T2 - 6, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700, fill: C.wiD}, 'Bft ' + Math.round(q(vs, .5)))); }
+    sp.append(el('text', {x: x + bw2 / 2, y: H2 - B + 15, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700}, names[b]));
+    sp.append(el('text', {x: x + bw2 / 2, y: H2 - B + 29, 'text-anchor': 'middle', 'font-size': 11, fill: C.muted}, `${(6 * b + nlOff) % 24}–${(6 * b + 6 + nlOff) % 24} uur`));
+  }
+  $('bfLegend').innerHTML = BF_CL.map(([, , c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('') + '<span>getal boven = meest waarschijnlijke windkracht</span>';
+  // windstoten
+  const g = st.gx ? vals('gx', sel) : [], gh = st.gx ? st.gx[0][sel] : null;
+  if (!g.length) { $('statGx').innerHTML = $('histGx').innerHTML = ''; return; }
+  $('statGx').innerHTML = [['Zwaarste stoot', Math.round(q(g, .5)) + ' km/u', 'meest waarschijnlijk'], ['8 van 10', Math.round(q(g, .1)) + ' tot ' + Math.round(q(g, .9)) + ' km/u', 'berekeningen'],
+    ['Kans ≥ 75 km/u', pct(prob('gx>=', 75, sel)), '≥ 60 km/u: ' + pct(prob('gx>=', 60, sel))], ['HRES', gh == null ? '–' : gh + ' km/u', 'hoofdberekening']]
+    .map(([t, v, s]) => `<div class="stat"><span>${t}</span><b style="color:${C.wiD}">${v}</b><span>${s}</span></div>`).join('');
+  const sg = $('histGx'), H3 = 230, R3 = 38; clear(sg, W, H3); sg.style.minWidth = '0';
+  const c0 = Math.max(0, Math.floor(Math.min(...g) / 10) - 1), c1 = Math.floor(Math.max(...g, gh ?? 0) / 10) + 1, nc = c1 - c0 + 1, bw3 = (W - L - R3) / nc;
+  const gc = {}; g.forEach(v => { const c = Math.floor(v / 10); gc[c] = (gc[c] || 0) + 1; });
+  const gm = Math.max(...Object.values(gc)) / g.length * 100, top = Math.min(100, Math.ceil(gm / 10) * 10 + 10);
+  const T3 = 30, Yg = p => T3 + (top - p) / top * (H3 - T3 - B), Yc = p => T3 + (100 - p) / 100 * (H3 - T3 - B);
+  for (let p = 0; p <= top; p += top > 50 ? 20 : 10) { sg.append(el('line', {x1: L, x2: W - R3, y1: Yg(p), y2: Yg(p), stroke: C.grid})); sg.append(el('text', {x: L - 5, y: Yg(p) + 4, 'text-anchor': 'end', 'font-size': 10, fill: C.muted}, p + '%')); }
+  [0, 50, 100].forEach(p => sg.append(el('text', {x: W - R3 + 5, y: Yc(p) + 4, 'font-size': 10, fill: C.text}, p + '%')));
+  const pts = [];
+  for (let c = c0; c <= c1; c++) { const p = 100 * (gc[c] || 0) / g.length, x = L + bw3 * (c - c0);
+    if (p) { sg.append(el('rect', {x: x + bw3 * .1, y: Yg(p), width: bw3 * .8, height: Yg(0) - Yg(p), rx: 2, fill: c * 10 >= 100 ? '#c62828' : c * 10 >= 70 ? '#f0a020' : C.wi, 'fill-opacity': .8}));
+      if (bw3 > 20 || p >= 8) sg.append(el('text', {x: x + bw3 / 2, y: Yg(p) - 4, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700}, Math.round(p))); }
+    sg.append(el('text', {x, y: H3 - B + 15, 'text-anchor': 'middle', 'font-size': 10, fill: C.muted}, c * 10));
+    if (gh != null && Math.floor(gh / 10) === c) sg.append(el('text', {x: x + bw3 / 2, y: H3 - B + 29, 'text-anchor': 'middle', 'font-size': 10, fill: C.hres, 'font-weight': 700}, 'HRES'));
+    pts.push([x, Yc(100 * g.filter(v => v >= c * 10).length / g.length)]); }
+  sg.append(el('path', {d: pathOf(pts), fill: 'none', stroke: C.text, 'stroke-width': 1.6}));
+  pts.forEach(([x, y]) => sg.append(el('circle', {cx: x, cy: y, r: 2.4, fill: C.text})));
+  sg.append(el('text', {x: W - R3, y: H3 - B + 15, 'text-anchor': 'end', 'font-size': 10, fill: C.muted}, 'km/u'));
+  sg.append(el('text', {x: L, y: 12, 'font-size': 10, fill: C.muted}, 'Zwaarste windstoot · staven = kans per 10 km/u · lijn (rechteras) = kans op minstens die stoot'));
+}
 function sunElev(lat, lon, tms) {   // zelfde NOAA-benadering als zon.py
   const n = tms / 86400e3 + 2440587.5 - 2451545.0, rad = Math.PI / 180;
   const L = ((280.460 + 0.9856474 * n) % 360) * rad, g = ((357.528 + 0.9856003 * n) % 360) * rad;
@@ -565,7 +762,7 @@ function sunElev(lat, lon, tms) {   // zelfde NOAA-benadering als zon.py
 function render() {
   const [a, b] = dayLbl(D.days[sel]);
   $('detTitle').textContent = `Dagdetail · ${a} ${b} · ${st.name}`;
-  drawOverview(); drawPlume(); drawSun(); drawRain(); drawMatrix(); drawThresh(); drawHist('tx'); drawHist('tn'); drawRainDetail(); drawSunDetail();
+  drawOverview(); drawPlume(); drawSun(); drawRain(); drawWind(); drawGust(); drawMatrix(); drawThresh(); drawHist('tx'); drawHist('tn'); drawRainDetail(); drawSunDetail(); drawWindDetail();
 }
 
 // ---------- plaatszoeker ----------
@@ -606,6 +803,9 @@ async function choose(p, remember = true) {
   if (!c) { try { c = await fetch(CELL_URL(name)).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }); cellCache.set(name, c); }
     catch (e) { $('place').innerHTML = `<b>${p.name}</b><span style="color:#cc0000">gegevens niet geladen</span>`; return; } }
   st = Object.assign({}, c, {name: p.name, plat: p.lat, plon: p.lon});
+  const toBf = r => r == null ? null : r.map(v => v == null ? null : bft(v));
+  st.bf = c.fx ? c.fx.map(toBf) : null; st.bf4 = c.fx4 ? c.fx4.map(r => r.map(toBf)) : null;
+  if (!c.gx) st.gx = null;
   $('place').innerHTML = `<b>${p.name}</b><span>${p.area || ''}</span><span>· ECMWF-gridcel ${fmt(c.lat, 2)}° N ${fmt(c.lon, 2)}° O, ${Math.round(km(p.lat, p.lon, c.lat, c.lon))} km van het centrum</span>`;
   const u = new URL(location); if (p.name === HOME) u.searchParams.delete('plaats'); else u.searchParams.set('plaats', p.name); history.replaceState(null, '', u);
   if (remember && p.name !== HOME) { const r = [p.name, ...JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').filter(x => x !== p.name)].slice(0, 5); localStorage.setItem(RECENT_KEY, JSON.stringify(r)); }

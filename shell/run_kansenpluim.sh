@@ -58,9 +58,9 @@ CHECK
 echo "[$(ts)] gepubliceerd $latest"
 
 # Opruimen: oudste runs op R2 en lokaal.
-"$RCLONE" lsf "$REMOTE" --dirs-only | tr -d '/' | grep -E '^[0-9]{10}$' | sort -r | tail -n +$((KEEP_R2 + 1)) | while read -r old; do
+"$RCLONE" lsf "$REMOTE" --dirs-only | tr -d '/' | grep -E '^[0-9]{10}(-v[0-9]+)?$' | sort -r | tail -n +$((KEEP_R2 + 1)) | while read -r old; do
   "$RCLONE" purge "$REMOTE/$old" && echo "[$(ts)] R2 opgeruimd $old"
 done || true
-ls -1 "$DATA_DIR" | grep -E '^[0-9]{10}$' | sort -r | tail -n +$((KEEP_LOCAL + 1)) | while read -r old; do
+ls -1 "$DATA_DIR" | grep -E '^[0-9]{10}(-v[0-9]+)?$' | sort -r | tail -n +$((KEEP_LOCAL + 1)) | while read -r old; do
   rm -rf "${DATA_DIR:?}/$old"
 done || true

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kansen op temperatuur, neerslag en zon per ECMWF-gridcel boven Nederland.
+"""Kansen op temperatuur, neerslag, zon en wind per ECMWF-gridcel boven Nederland.
 
 Per ensemblelid (50 × enfo/pf + oper/fc, sinds cycle 50r1 tevens het controlelid)
 en per dag (00-24 UT, KNMI-definitie):
@@ -8,6 +8,11 @@ en per dag (00-24 UT, KNMI-definitie):
   rr     neerslagsom uit tp; rr6 = 00-06/06-12/12-18/18-24 UT
   zo     zonuren uit ssrd via zon.py (geijkt op KNMI-uurmetingen Q + SQ);
          zm = zonminuten per modelvenster zw (UT-uur binnen de dag), zmax = astronomisch mogelijk
+  fx     hoogste 10m-windsnelheid (m/s) van de momentane 10u/10v op de modelstappen binnen de dag
+         (3-uurlijks t/m +144 u, daarna 6-uurlijks); fg = daggemiddelde daarvan; fd = richting (°)
+         van de gemiddelde windvector; fx4 = hoogste wind per dagdeel 00-06/06-12/12-18/18-24 UT
+  gx     hoogste windstoot (km/u) uit 10fg/10fg3. Let op: t/m +90 u geeft 10fg alleen het
+         maximum van het laatste uur van elk 3-uursblok (8 van de 24 uur), daarna 3- en 6-uurmax.
 
 Alleen de benodigde GRIB-berichten worden opgehaald (open-data-index + enkelvoudige
 HTTP Range-requests, geen multipart). Bemonsterd op elke 0,25°-gridcel waar minstens
@@ -49,6 +54,8 @@ UA = {"User-Agent": "weerlab-kansen/1.0"}
 STEPS3 = list(range(3, 145, 3))
 STEPS6 = list(range(150, 361, 6))
 MEMBERS = list(range(51))  # 0 = oper/HRES
+SCHEMA = 3
+FOLDER = lambda run: f"{run:%Y%m%d%H}-v{SCHEMA}"   # nieuw schema -> nieuwe (onveranderlijke) runmap
 
 
 def cells():
@@ -100,6 +107,7 @@ def wanted(step):
     w = ({"mx2t3", "mn2t3"} if step <= 144 else {"mx2t6", "mn2t6"}) | {"ssrd"}
     if step % 6 == 0:
         w.add("tp")
+    w |= {"10u", "10v", "10fg3" if 90 < step <= 144 else "10fg"}
     return w
 
 
@@ -152,6 +160,10 @@ def decode(blob, pts):
                 res.append(("ss", num, end, vals / 1e4))        # J/m2 -> J/cm2, sinds run
             elif short == "tp":
                 res.append(("tp", num, end, vals * 1000.0))     # m -> mm, sinds run
+            elif short in ("10u", "10v"):
+                res.append((short[-1], num, end, vals))          # 'u'/'v' m/s, momentaan
+            elif short.startswith("10fg"):
+                res.append(("gu", num, end, vals * 3.6))         # max windstoot km/u over voorgaande periode
             else:
                 res.append((short[:2], num, end, vals - 273.15))
         finally:
@@ -165,6 +177,11 @@ def r1(a):
     if a.ndim == 1:
         return [None if np.isnan(v) else round(float(v), 1) for v in a]
     return [r1(x) for x in a]
+
+
+def ri(a):
+    """numpy-matrix (2D) -> gehele getallen, NaN -> None."""
+    return [[None if np.isnan(v) else int(round(float(v))) for v in row] for row in np.asarray(a, dtype=float)]
 
 
 def build_cell(ci, lat, lon, run, days, windows, win, sun):
@@ -182,6 +199,8 @@ def build_cell(ci, lat, lon, run, days, windows, win, sun):
     tx = np.full((nm, nd), np.nan); tn = np.full_like(tx, np.nan)
     rr = np.full_like(tx, np.nan); rr6 = np.full((nm, nd, 4), np.nan)
     zo = np.full_like(tx, np.nan)
+    fx = np.full_like(tx, np.nan); fg = np.full_like(tx, np.nan); fd = np.full_like(tx, np.nan)
+    gx = np.full_like(tx, np.nan); fx4 = np.full((nm, nd, 4), np.nan)
     zm, zw, zmax = [], [], []
     for di, (_, h0) in enumerate(days):
         ws = [w for w in windows if w[0] >= h0 and w[1] <= h0 + 24]
@@ -190,6 +209,22 @@ def build_cell(ci, lat, lon, run, days, windows, win, sun):
             xs = [stack("mx", w[1]) for w in ws]; ns = [stack("mn", w[1]) for w in ws]
             if all(x is not None for x in xs + ns):
                 tx[:, di] = np.max(xs, axis=0); tn[:, di] = np.min(ns, axis=0)
+        # wind: momentane 10u/10v op de stappen (h0, h0+24]; volledige dag vereist
+        hs = [w[1] for w in ws]
+        if sum(w[1] - w[0] for w in ws) == 24:
+            us = [stack("u", h) for h in hs]; vs = [stack("v", h) for h in hs]
+            gs = [stack("gu", h) for h in hs]
+            if all(x is not None for x in us + vs):
+                U, V = np.array(us).T, np.array(vs).T                          # (leden, stappen)
+                S = np.hypot(U, V)
+                fx[:, di] = S.max(axis=1); fg[:, di] = S.mean(axis=1)
+                fd[:, di] = (np.degrees(np.arctan2(-U.mean(axis=1), -V.mean(axis=1))) + 360) % 360
+                for b in range(4):
+                    sel = [k for k, h in enumerate(hs) if h0 + 6 * b < h <= h0 + 6 * (b + 1)]
+                    if sel:
+                        fx4[:, di, b] = S[:, sel].max(axis=1)
+            if all(x is not None for x in gs):
+                gx[:, di] = np.max(gs, axis=0)
         # neerslag (6-uursblokken)
         acc = [stack("tp", h0 + 6 * b) for b in range(5)]
         if all(a is not None for a in acc):
@@ -221,6 +256,9 @@ def build_cell(ci, lat, lon, run, days, windows, win, sun):
         "tx": r1(tx), "tn": r1(tn), "rr": r1(rr),
         "rr6": [[None if np.isnan(rr6[m, d, 0]) else r1(rr6[m, d]) for d in range(nd)] for m in range(nm)],
         "zo": r1(zo), "zm": zm_member, "zw": zw, "zmax": zmax,
+        "fx": r1(fx), "fg": r1(fg), "fd": ri(fd),
+        "fx4": [[None if np.isnan(fx4[m, d]).all() else r1(fx4[m, d]) for d in range(nd)] for m in range(nm)],
+        "gx": ri(gx),
     }
 
 
@@ -239,7 +277,7 @@ def main():
     run = (datetime.strptime(a.date, "%Y%m%d").replace(hour=a.time, tzinfo=timezone.utc)
            if a.date else latest_run())
     if a.check:
-        print(run.strftime("%Y%m%d%H"))
+        print(FOLDER(run))
         return
     pts = cells()
     print("run", run.isoformat(), "cellen", len(pts), "bron", a.source, flush=True)
@@ -269,14 +307,14 @@ def main():
     while (h0 := int((d - run).total_seconds() // 3600)) + 24 <= 360:
         days.append((d, h0)); d += timedelta(days=1)
 
-    folder = run.strftime("%Y%m%d%H")
+    folder = FOLDER(run)
     root = Path(a.out); out = root / folder; (out / "cel").mkdir(parents=True, exist_ok=True)
     for ci, (lat, lon) in enumerate(pts):
         doc = build_cell(ci, lat, lon, run, days, windows, win, sun)
         p = out / "cel" / f"{cell_name(lat, lon)}.json"
         tmp = p.with_suffix(".tmp"); tmp.write_text(json.dumps(doc, separators=(",", ":"), allow_nan=False)); tmp.replace(p)
     index = {
-        "schema": 2,
+        "schema": SCHEMA,
         "run": run.strftime("%Y-%m-%dT%H:%MZ"),
         "made": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
         "source": "ECMWF Open Data IFS 0,25° · enfo/pf 1-50 + oper/fc",
@@ -297,7 +335,7 @@ def validate(out, index):
         raise SystemExit(f"te weinig dagen: {len(index['days'])}")
     for name in index["cells"]:
         c = json.loads((out / "cel" / f"{name}.json").read_text())
-        for key in ("tx", "tn", "rr", "zo"):
+        for key in ("tx", "tn", "rr", "zo", "fx", "gx"):
             for d in range(len(index["days"])):
                 n = sum(1 for row in c[key] if row[d] is not None)
                 if n < 45:
