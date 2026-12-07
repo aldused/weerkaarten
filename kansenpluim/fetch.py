@@ -13,6 +13,7 @@ en per dag (00-24 UT, KNMI-definitie):
          van de gemiddelde windvector; fx4 = hoogste wind per dagdeel 00-06/06-12/12-18/18-24 UT
   gx     hoogste windstoot (km/u) uit 10fg/10fg3. Let op: t/m +90 u geeft 10fg alleen het
          maximum van het laatste uur van elk 3-uursblok (8 van de 24 uur), daarna 3- en 6-uurmax.
+         Die 1-uursstoten worden met GU1H vermenigvuldigd (zie daar), zodat de dagmax aansluit.
 
 Alleen de benodigde GRIB-berichten worden opgehaald (open-data-index + enkelvoudige
 HTTP Range-requests, geen multipart). Bemonsterd op elke 0,25°-gridcel waar minstens
@@ -54,7 +55,11 @@ UA = {"User-Agent": "weerlab-kansen/1.0"}
 STEPS3 = list(range(3, 145, 3))
 STEPS6 = list(range(150, 361, 6))
 MEMBERS = list(range(51))  # 0 = oper/HRES
-SCHEMA = 3
+SCHEMA = 4
+# Dagmax-stoot uit 8 van de 24 uur (10fg t/m +90 u) mist een deel van de pieken. KNMI-uurwaarden FX
+# (38 stations, 2021-2026, 85 495 stationsdagen): max(HH=3,6..24) × 1,05 geeft dezelfde overschrijdings-
+# frequentie als de echte dagmax bij 60/75/90/100 km/u (11,7/3,4/0,8/0,25% vs 11,3/3,4/0,9/0,29%).
+GU1H = 1.05
 FOLDER = lambda run: f"{run:%Y%m%d%H}-v{SCHEMA}"   # nieuw schema -> nieuwe (onveranderlijke) runmap
 
 
@@ -213,7 +218,7 @@ def build_cell(ci, lat, lon, run, days, windows, win, sun):
         hs = [w[1] for w in ws]
         if sum(w[1] - w[0] for w in ws) == 24:
             us = [stack("u", h) for h in hs]; vs = [stack("v", h) for h in hs]
-            gs = [stack("gu", h) for h in hs]
+            gs = [None if (g := stack("gu", h)) is None else g * (GU1H if h <= 90 else 1.0) for h in hs]
             if all(x is not None for x in us + vs):
                 U, V = np.array(us).T, np.array(vs).T                          # (leden, stappen)
                 S = np.hypot(U, V)

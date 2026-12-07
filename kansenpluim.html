@@ -34,7 +34,9 @@ svg text{fill:var(--wl-color-text)}
 .legend i.l{height:0;border-top:3px solid;border-radius:0;vertical-align:3px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media(max-width:820px){.grid2{grid-template-columns:1fr}}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:4px 0 10px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:4px 0 10px}
+.grid2>*{min-width:0}
+@media(max-width:560px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .stat{background:var(--wl-color-surface-muted);border:1px solid var(--wl-color-border);border-radius:var(--wl-radius-md);padding:7px 9px}
 .stat b{display:block;font:700 18px/1.2 var(--wl-font-sans)}
 .stat span{font:var(--wl-text-body-sm);color:var(--wl-color-text-muted)}
@@ -105,7 +107,7 @@ body.wide main{max-width:none}
 .sizer .seg button{padding:4px 10px;min-width:32px}
 .sizer output{min-width:44px;text-align:center;font:600 12px/1 var(--wl-font-sans);color:var(--wl-color-text)}
 @media(max-width:700px){.sizer{display:none}}
-#tip{position:fixed;z-index:50;pointer-events:none;max-width:300px;background:#fff;border:1px solid var(--wl-color-border-strong);border-radius:var(--wl-radius-md);box-shadow:var(--wl-shadow-3);padding:8px 11px;font:var(--wl-text-body-sm);color:var(--wl-color-text);line-height:1.5;white-space:pre-line;opacity:0;transition:opacity .08s}
+#tip{position:fixed;z-index:50;pointer-events:none;max-width:min(300px,calc(100vw - 8px));box-sizing:border-box;background:#fff;border:1px solid var(--wl-color-border-strong);border-radius:var(--wl-radius-md);box-shadow:var(--wl-shadow-3);padding:8px 11px;font:var(--wl-text-body-sm);color:var(--wl-color-text);line-height:1.5;white-space:pre-line;opacity:0;transition:opacity .08s}
 #tip.on{opacity:1}
 #tip b{display:block;font:700 13px/1.3 var(--wl-font-sans);color:var(--wl-color-primary);margin-bottom:2px}
 #tip .k{color:var(--wl-color-text-muted)}
@@ -327,8 +329,9 @@ body.wide main{max-width:none}
   <b>Wind</b> is de hoogste windsnelheid op 10 meter op de modeltijdstippen van de dag (elke 3 uur, na zes dagen elke 6 uur), omgerekend naar Beaufort;
   een kortere piek tussen twee tijdstippen kan daardoor iets hoger uitvallen. De richting is die van de gemiddelde wind over de dag.
   <b>Windstoten</b> komen uit het ECMWF-veld voor de zwaarste windstoot (<b>10fg</b>). In de eerste vier dagen levert ECMWF Open Data daarvan alleen
-  het laatste uur van elk 3-uursblok, waardoor de zwaarste stoot van de dag soms iets wordt onderschat; daarna is het de zwaarste stoot per 3 of 6 uur.<br><br>
-  Alles is ruwe modeluitvoer op de ECMWF-gridcel (0,25°, ±25 km) waarin de plaats ligt, zonder statistische correctie. Aan de kust en in heldere,
+  het laatste uur van elk 3-uursblok (8 van de 24 uur). Uit ruim 85.000 dagen KNMI-uurwaarden blijkt dat je zo de zwaarste stoot van de dag
+  gemiddeld zo'n 5% mist; die stoten zijn daarom met 5% verhoogd, zodat ze aansluiten op de dagen daarna (zwaarste stoot per 3 of 6 uur).<br><br>
+  Alles is ruwe modeluitvoer op de ECMWF-gridcel (0,25°, ±25 km) waarin de plaats ligt, zonder statistische correctie (op de stootcorrectie hierboven na). Aan de kust en in heldere,
   windstille nachten kan het minimum enkele graden afwijken van wat een station meet.
 </section>
 </main>
@@ -1005,8 +1008,25 @@ function tipHtml(t) {
     const body = j > 0 ? `<span class="k">${e.slice(0, j + 1)}</span>${e.slice(j + 1)}` : `<span class="k">${e}</span>`;
     return /^HRES/.test(l) ? `<span class="h">${body}</span>` : body; }).join('\n');
 }
-let tipEl = null;
+let tipEl = null, lastPT = 'mouse', tapEl = null;
+document.addEventListener('pointerdown', e => { lastPT = e.pointerType; }, true);
+// aanraakscherm: 1e tik = kader tonen, 2e tik op hetzelfde = doorklikken (dagdetail), tik elders = sluiten
+document.addEventListener('click', e => {
+  if (lastPT !== 'touch' && lastPT !== 'pen') return;
+  const t = e.target.closest ? e.target.closest('[data-tip]') : null;
+  if (!t || t === tapEl) { TIP.classList.remove('on'); tapEl = null; return; }
+  tapEl = t;
+  const go = t.classList.contains('col-hit') || t.closest('[data-i]') || t.onclick;
+  TIP.innerHTML = tipHtml(t.getAttribute('data-tip').split('\n').filter(l => !/^Klik /.test(l)).join('\n')) + (go ? '\n<span class="k"><i>Tik nogmaals voor de dagdetails</i></span>' : '');
+  TIP.classList.add('on');
+  const vw = document.documentElement.clientWidth, w = TIP.offsetWidth, h = TIP.offsetHeight;
+  let x = e.clientX - w / 2, y = e.clientY - h - 18;
+  if (y < 4) y = e.clientY + 24;
+  TIP.style.left = Math.max(4, Math.min(vw - w - 4, x)) + 'px'; TIP.style.top = Math.max(4, y) + 'px';
+  if (go) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 document.addEventListener('mousemove', e => {
+  if (lastPT !== 'mouse') return;
   const t = e.target.closest ? e.target.closest('[data-tip]') : null;
   if (!t) { if (tipEl) { TIP.classList.remove('on'); tipEl = null; } return; }
   if (t !== tipEl) { tipEl = t; TIP.innerHTML = tipHtml(t.getAttribute('data-tip')); TIP.classList.add('on'); }
@@ -1017,7 +1037,7 @@ document.addEventListener('mousemove', e => {
   TIP.style.left = Math.max(4, x) + 'px'; TIP.style.top = Math.max(4, y) + 'px';
 });
 document.addEventListener('mouseleave', () => { TIP.classList.remove('on'); tipEl = null; });
-addEventListener('scroll', () => { TIP.classList.remove('on'); tipEl = null; }, {passive: true});
+addEventListener('scroll', () => { TIP.classList.remove('on'); tipEl = null; tapEl = null; }, {passive: true});
 init();
 </script>
 </body>
