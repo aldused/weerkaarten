@@ -44,10 +44,9 @@ function fillRow(body,values){
 function button(parent,css,fn){
   const b=el('button',css);b.type='button';b.onclick=fn;parent.append(b);return b;
 }
-function basemap(){
-  const g=$('basemap');
+function drawBasemap(g){
   for(const b of GEO.buren)svg('path',{d:b.d,class:'buur'},g);
-  svg('path',{d:GEO.nl,class:'nlvlak',id:'nlVlak'},g);
+  svg('path',{d:GEO.nl,class:'nlvlak'},g);
   for(const p of GEO.provincies)svg('path',{d:p.d,class:'prov'},g);
   svg('path',{d:GEO.nl,class:'kust'},g);
 }
@@ -166,7 +165,7 @@ function atPointer(e){
     if(d<dist){dist=d;nearest=s}
   }
   const km=dist*111/scale;
-  if(!nearest||(!$('nlVlak').isPointInFill(pt)&&km>8))return null;
+  if(!nearest||(!$('basemap').querySelector('.nlvlak').isPointInFill(pt)&&km>8))return null;
   return {s:nearest,km};
 }
 function pin(s,km,e){
@@ -231,7 +230,7 @@ function renderMinis(){
     const b=button($('minis'),'mini',()=>choosePeriod(p));b.setAttribute('aria-pressed',String(p===period));
     b.append(el('h3','',partLabel(p)));
     const pic=svg('svg',{viewBox:'0 0 851 1000','aria-hidden':'true'},b);
-    svg('use',{href:'#basemap'},pic);
+    drawBasemap(pic);
     for(const s of locations){
       const val=p.waarden[s.id]?.[layer];
       if(val!=null)svg('circle',{cx:s.x,cy:s.y,r:17,fill:color(val)},pic);
@@ -255,7 +254,7 @@ async function load(){
   $('runtime').textContent='MOS/MIX-run '+format(data.run,{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+' uur · Nederlandse tijd';
   const stale=Date.now()-Date.parse(data.run)>86400000;
   $('statusBadge').className='badge '+(stale?'oud':'ok');$('status').textContent=stale?'Verouderde run':'Actuele run';
-  $('content').hidden=false;basemap();render();
+  $('content').hidden=false;drawBasemap($('basemap'));render();
 }
 for(const b of document.querySelectorAll('[data-route]')){
   b.onclick=()=>{
