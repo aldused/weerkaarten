@@ -7,7 +7,7 @@
 <style>
 :root{font:14px system-ui,sans-serif;color:#203b52;background:#edf2f7}
 *{box-sizing:border-box}body{margin:0}main{max-width:1540px;margin:auto;padding:16px 20px}header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:11px}h1{font-size:18px;margin:0;color:#143a5a}a{color:#24567f}.native-links,.controls{display:flex;gap:9px;align-items:end;flex-wrap:wrap}label{display:grid;gap:3px;font-size:12px;font-weight:600}button,select,input{font:inherit;color:inherit;background:white;border:1px solid #bccedf;border-radius:6px;padding:7px 9px}button,select{cursor:pointer}button:hover{background:#e5eef7}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #0c5998;outline-offset:2px}button:disabled{opacity:.55;cursor:default}.primary{background:#174c77;color:white;border-color:#174c77}.primary:hover{background:#26628f}.place-search{display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin-bottom:10px}.place-search label{flex:0 1 320px;min-width:0}.place-search input{width:100%}.place-result:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.controls{padding:11px;background:#f8fbfe;border:1px solid #c4d3e0;border-radius:8px}.status{min-height:1.25em;margin:8px 0;font-size:12px;color:#415e74}.status[data-error=true]{color:#8a3a24}.panel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.panel-card{min-width:0;background:white;border:1px solid #c4d3e0;border-radius:7px;overflow:hidden}.panel-card label{display:flex;align-items:center;gap:8px;padding:7px 9px;border-bottom:1px solid #c4d3e0;background:#f8fbfe}.panel-card select{min-width:0;max-width:100%}.panel-card svg{display:block;width:100%;height:auto}.print-chart{display:none}footer{margin-top:8px;font-size:12px;color:#415e74}dialog{border:1px solid #bccedf;border-radius:8px;color:#203b52}dialog::backdrop{background:#17395160}dialog h2{margin:0 0 8px;font-size:17px}dialog form{display:flex;gap:6px;align-items:end;flex-wrap:wrap}
-@media(max-width:650px){main{padding:10px}.controls{align-items:end}.controls label{max-width:100%}.panel-grid{grid-template-columns:1fr}}
+@media(max-width:740px){main{padding:10px}.controls{align-items:end}.controls label{max-width:100%}.panel-grid{grid-template-columns:1fr}}
 @page{size:A4 landscape;margin:0}
 @media print{:root,body{background:white}header,.controls,.status,footer,dialog,.panel-grid,.place-search,.place-result{display:none!important}main{padding:0;max-width:none}.print-chart{display:block}.print-chart svg{display:block;width:296.7mm;height:auto}.print-chart rect[fill="#373746"]{fill:#fff;stroke:#7b8590;stroke-width:.65}}
 </style>
@@ -49,6 +49,46 @@ const VIS_KLASSEN = [
   {hi:2000,     color:'#e6d36a', txt:'1–2 km'},
   {hi:Infinity, color:'#9fb4c8', txt:'≥ 2 km (streep)'}
 ];
+// Studio houdt UTC-dagen aan: de kans- en etmaalpanelen rekenen per UTC-venster.
+const STUDIO_INK = { green:'#48833e', black:'#242830', red:'#c3212c', blue:'#264ab1',
+  magenta:'#aa278e', grid:'#d5dde3', subgrid:'#e5e9ec', day:'#919ca7', axis:'#303842' };
+function studioBackdrop({left, top, width, height, yToPx, yMin, yMax, temperature, start, end, xToPx}) {
+  let markup = '';
+  if (temperature && yMin < 0) {
+    const edge = yToPx(Math.min(0, yMax));
+    markup += `<rect class="temp-frost-zone" x="${left}" y="${edge}" width="${width}" height="${top+height-edge}" fill="#bedfff" fill-opacity="0.35"/>`;
+  }
+  if (temperature && yMax > 10) {
+    const edge = yToPx(Math.max(10, yMin));
+    markup += `<rect class="temp-warm-zone" x="${left}" y="${top}" width="${width}" height="${edge-top}" fill="#ffd2d2" fill-opacity="0.32"/>`;
+  }
+  const step = 21600000;
+  for (let tick=Math.ceil(start/step)*step; tick<end; tick+=step) {
+    if (tick <= start) continue;
+    const day = tick % 86400000 === 0;
+    const x = xToPx(tick).toFixed(1);
+    markup += `<line class="${day?'plot-day-divider':'plot-subgrid'}" x1="${x}" y1="${top}" x2="${x}" y2="${top+height}" stroke="${day?STUDIO_INK.day:STUDIO_INK.subgrid}" stroke-width="${day?1.7:1}"/>`;
+  }
+  return markup;
+}
+function studioGridLine(value, y, left, width, temperature) {
+  const freezing = temperature && value === 0, ten = temperature && value === 10;
+  return `<line class="${freezing?'plot-freezing':ten?'plot-ten-degrees':'plot-y-grid'}" x1="${left}" y1="${y}" x2="${left+width}" y2="${y}" stroke="${freezing?STUDIO_INK.black:ten?'#b8787f':STUDIO_INK.grid}" stroke-width="${freezing?2.75:1}"${ten?' stroke-dasharray="3 5"':''}/>`;
+}
+const studioDayFormat = new Intl.DateTimeFormat('nl-NL', {weekday:'short',day:'numeric',timeZone:'UTC'});
+function studioDayLabels(start, end, xToPx, y) {
+  let markup = '';
+  const day = 86400000;
+  for (let midnight=Math.floor(start/day)*day; midnight<end; midnight+=day) {
+    const x0 = xToPx(Math.max(start, midnight)), x1 = xToPx(Math.min(end, midnight+day));
+    if (x1-x0 < 39) continue;
+    const parts = studioDayFormat.formatToParts(midnight);
+    const weekday = parts.find(part=>part.type==='weekday').value.replace('.', '');
+    const date = parts.find(part=>part.type==='day').value;
+    markup += `<text class="plot-day-label" x="${((x0+x1)/2).toFixed(1)}" y="${y}" font-size="23" text-anchor="middle" fill="${STUDIO_INK.axis}">${weekday[0].toUpperCase()+weekday.slice(1)} ${date}</text>`;
+  }
+  return markup;
+}
 const ens6=(() => {
 'use strict';
 const currentStation = {name:'Rotterdam',lat:51.9244,lon:4.4777};
@@ -62,8 +102,8 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 if (!PLUME_MATH) throw new Error('pluim_math.js kon niet worden geladen');
 
-const C_GREEN="#2d8a2d", C_BLACK="#1a1a1a", C_RED="#cc0000", C_BLUE="#1111bb", C_MAGENTA="#dd00dd";
-const C_NACHT="#f1f2f3", C_GRID="#dfe3e6", C_GRID6="#eef0f2", C_DAG="#9aa5af", C_AXIS="#333";
+const {green:C_GREEN, black:C_BLACK, red:C_RED, blue:C_BLUE, magenta:C_MAGENTA, axis:C_AXIS} = STUDIO_INK;
+const PLOT_LINES = { member:1.4, mean:2.9, median:2.9, control:4, oper:4.3 };
 
 
 function dichtstbijMosmixStation(mosmix, lat, lon) {
@@ -203,11 +243,11 @@ const COLS=2, ROWS=3;
 const PANEL_W = (PAGE_W - 2*PAGE_MARGIN_X - (COLS-1)*PANEL_GAP) / COLS;
 const GRID_H = PAGE_H - PAGE_HEADER_H - PAGE_FOOTER_H - 2*PAGE_MARGIN_X;
 const PANEL_H = (GRID_H - (ROWS-1)*PANEL_GAP) / ROWS;
-const PM = { l: 80, r: 80, t: 92, b: 165 };
+const PM = { l: 80, r: 80, t: 124, b: 82 };
 const PLOT_W = PANEL_W - PM.l - PM.r;
 const PLOT_H = PANEL_H - PM.t - PM.b;
 
-function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yMax, yStep, station, datumTxt, runLabel, footLeft, footRight, times, domainStart, domainEnd, rightAxis, refLines, markers, tickColors, operationalControl, shadeBelowFreezing, bars, legend, sourceLabel, unavailableLabel }) {
+function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yMax, yStep, station, datumTxt, runLabel, footLeft, footRight, times, domainStart, domainEnd, rightAxis, refLines, markers, operationalControl, shadeBelowFreezing, bars, legend, sourceLabel, unavailableLabel }) {
   if (arguments[0].unavailableText) {
     const cx = ox + PANEL_W/2;
     const cy = oy + PANEL_H/2;
@@ -228,34 +268,16 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
 
   s += `<rect x="${ox}" y="${oy}" width="${PANEL_W}" height="${PANEL_H}" fill="#ffffff"/>`;
 
-  const nightBlocks = computeNightBlocks(startMs, endMs);
-  for (const [a,b] of nightBlocks) {
-    const x0 = Math.max(ox+PM.l, xToPx(a));
-    const x1 = Math.min(ox+PM.l+PLOT_W, xToPx(b));
-    if (x1>x0) s += `<rect x="${x0.toFixed(1)}" y="${oy+PM.t}" width="${(x1-x0).toFixed(1)}" height="${PLOT_H}" fill="${C_NACHT}"/>`;
-  }
-
-  if (shadeBelowFreezing && yMin < 0) {
-    const frostTop = yToPx(Math.min(0, yMax));
-    const frostHeight = oy + PM.t + PLOT_H - frostTop;
-    s += `<rect x="${ox+PM.l}" y="${frostTop.toFixed(1)}" width="${PLOT_W}" height="${frostHeight.toFixed(1)}" fill="#bedfff" fill-opacity="0.35"/>`;
-  }
-
-  // Echte UTC-kloktijden: dun per 6 uur, donker op 00 UTC.
-  const firstSixHour = Math.ceil(startMs/(6*HOUR_MS)) * 6*HOUR_MS;
-  for (let timeMs=firstSixHour; timeMs<=endMs; timeMs+=6*HOUR_MS) {
-    const isUtcDay = new Date(timeMs).getUTCHours() === 0;
-    const px = xToPx(timeMs);
-    s += `<line x1="${px.toFixed(1)}" y1="${oy+PM.t}" x2="${px.toFixed(1)}" y2="${oy+PM.t+PLOT_H}" stroke="${isUtcDay?C_DAG:C_GRID6}" stroke-width="${isUtcDay?1.4:0.6}"/>`;
-  }
+  s += studioBackdrop({left:ox+PM.l, top:oy+PM.t, width:PLOT_W, height:PLOT_H,
+    yToPx, yMin, yMax, temperature:shadeBelowFreezing, start:startMs, end:endMs, xToPx});
 
   const yticks = [];
   if (yStep) { for (let v=yMin; v<=yMax+1e-9; v+=yStep) yticks.push(Number(v.toFixed(10))); }
   else yticks.push(...niceTicks(yMin, yMax, 6));
   for (const yt of yticks) {
     const py = yToPx(yt);
-    const color = tickColors?.[yt];
-    s += `<line x1="${ox+PM.l}" y1="${py.toFixed(1)}" x2="${ox+PM.l+PLOT_W}" y2="${py.toFixed(1)}" stroke="${color || C_GRID}" stroke-width="${color ? 1 : 0.7}"${color ? ' stroke-dasharray="2 3"' : ''}/>`;
+    const color = C_AXIS;
+    s += studioGridLine(yt, py.toFixed(1), ox+PM.l, PLOT_W, shadeBelowFreezing);
     s += `<text x="${ox+PM.l-8}" y="${(py+5).toFixed(1)}" font-size="18" text-anchor="end" fill="${color || C_AXIS}">${yt}</text>`;
     if (rightAxis !== 'beaufort') {
       s += `<text x="${ox+PM.l+PLOT_W+8}" y="${(py+5).toFixed(1)}" font-size="18" text-anchor="start" fill="${color || C_AXIS}">${yt}</text>`;
@@ -286,11 +308,11 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
     return d;
   };
 
-  const expertStroke = 'stroke-linecap="butt" stroke-linejoin="miter"';
-  for (const m of ensemble) s += `<path d="${pathOf(m)}" fill="none" stroke="${C_GREEN}" stroke-width="0.75" stroke-opacity="0.62" ${expertStroke}/>`;
-  if (mean) s += `<path d="${pathOf(mean)}" fill="none" stroke="${C_BLACK}" stroke-width="2" stroke-dasharray="3 5" ${expertStroke}/>`;
-  if (p50)  s += `<path d="${pathOf(p50)}" fill="none" stroke="${C_MAGENTA}" stroke-width="2" stroke-dasharray="12 7" ${expertStroke}/>`;
-  if (ctrl) s += `<path d="${pathOf(ctrl)}" fill="none" stroke="${operationalControl ? C_RED : C_BLUE}" stroke-width="${operationalControl ? 2.3 : 2.1}" ${expertStroke}/>`;
+  const expertStroke = 'stroke-linecap="round" stroke-linejoin="round"';
+  for (const m of ensemble) s += `<path class="plume-member" d="${pathOf(m)}" fill="none" stroke="${C_GREEN}" stroke-width="${PLOT_LINES.member}" stroke-opacity="0.38" ${expertStroke}/>`;
+  if (mean) s += `<path class="plume-mean" d="${pathOf(mean)}" fill="none" stroke="${C_BLACK}" stroke-width="${PLOT_LINES.mean}" stroke-dasharray="2 6" ${expertStroke}/>`;
+  if (p50)  s += `<path class="plume-median" d="${pathOf(p50)}" fill="none" stroke="${C_MAGENTA}" stroke-width="${PLOT_LINES.median}" stroke-dasharray="10 7" ${expertStroke}/>`;
+  if (ctrl) s += `<path class="plume-control" d="${pathOf(ctrl)}" fill="none" stroke="${operationalControl ? C_RED : C_BLUE}" stroke-width="${operationalControl ? PLOT_LINES.oper : PLOT_LINES.control}" ${expertStroke}/>`;
   if (bars) {
     for (const {time, chance, hits, count, duration=24*HOUR_MS} of bars) {
       if (chance === null) continue;
@@ -312,7 +334,7 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
     }
   }
   const hasHres = hres?.some(Number.isFinite);
-  if (hasHres) s += `<path d="${pathOf(hres)}" fill="none" stroke="${C_RED}" stroke-width="2.3" ${expertStroke}/>`;
+  if (hasHres) s += `<path class="plume-oper" d="${pathOf(hres)}" fill="none" stroke="${C_RED}" stroke-width="${PLOT_LINES.oper}" ${expertStroke}/>`;
 
   if (refLines) {
     for (const rl of refLines) {
@@ -340,37 +362,24 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
 
   s += `<rect x="${ox+PM.l}" y="${oy+PM.t}" width="${PLOT_W}" height="${PLOT_H}" fill="none" stroke="${C_AXIS}" stroke-width="1.2"/>`;
 
-  const firstUtcDay = new Date(startMs);
-  let dayMs = Date.UTC(firstUtcDay.getUTCFullYear(), firstUtcDay.getUTCMonth(), firstUtcDay.getUTCDate());
-  for (; dayMs<endMs; dayMs+=DAY_MS) {
-    const segmentStart = Math.max(startMs, dayMs);
-    const segmentEnd = Math.min(endMs, dayMs+DAY_MS);
-    if (segmentEnd <= segmentStart) continue;
-    const labelX = xToPx((segmentStart+segmentEnd)/2);
-    const dt = new Date(dayMs);
-    const ly = oy+PM.t+PLOT_H+22;
-    s += `<text x="${labelX.toFixed(1)}" y="${ly}" font-size="20" text-anchor="middle" fill="${C_AXIS}">${DAGEN_KORT[dt.getUTCDay()]}</text>`;
-    s += `<text x="${labelX.toFixed(1)}" y="${ly+22}" font-size="20" text-anchor="middle" fill="${C_AXIS}">${String(dt.getUTCDate()).padStart(2,'0')}-${String(dt.getUTCMonth()+1).padStart(2,'0')}</text>`;
-  }
+  s += studioDayLabels(startMs, endMs, xToPx, oy+PM.t+PLOT_H+29);
+  s += `<text x="${ox+PM.l}" y="${oy+37}" font-size="33" font-weight="700" fill="#192433">${title}</text>`;
+  s += `<text x="${ox+PM.l+PLOT_W}" y="${oy+68}" font-size="19" text-anchor="end" fill="#4a5766">${station}${datumTxt ? " · "+datumTxt : ""} · ${sourceLabel || "ENS-run"} ${runLabel}</text>`;
 
-  const cx = ox + PANEL_W/2;
-  s += `<text x="${cx}" y="${oy+30}" font-size="30" font-weight="700" text-anchor="middle" fill="#1a1a1a">${title}</text>`;
-  s += `<text x="${cx}" y="${oy+58}" font-size="20" text-anchor="middle" fill="#444">${station}${datumTxt ? ", "+datumTxt : ""} (${sourceLabel || "ENS-run"} ${runLabel})</text>`;
-
-  const legY = oy + PANEL_H - 75;
+  const legY = oy + 95;
   const legItems = legend || [
-    ...(hasHres ? [{color:C_RED, w:2.3, dash:null, txt:"Oper. (HRES)"}] : []),
+    ...(hasHres ? [{color:C_RED, w:PLOT_LINES.oper, dash:null, txt:"Oper. (HRES)"}] : []),
     operationalControl
-      ? {color:C_RED, w:2.3, dash:null, txt:"Oper. controle (voorheen HRES)"}
-      : {color:C_BLUE, w:2.1, dash:null, txt:"Controle"},
-    {color:C_GREEN,  w:0.75, dash:null,   txt:"Verstoorde leden"},
-    {color:C_BLACK,  w:2,    dash:"3 5",  txt:"gemiddelde"},
-    {color:C_MAGENTA,w:2,    dash:"12 7", txt:"mediaan (P50)"},
+      ? {color:C_RED, w:PLOT_LINES.oper, dash:null, txt:"Oper. ENS-controle"}
+      : {color:C_BLUE, w:PLOT_LINES.control, dash:null, txt:"Controle"},
+    {color:C_GREEN,  w:2, dash:null, txt:"ENS-leden"},
+    {color:C_BLACK,  w:PLOT_LINES.mean, dash:"2 6", txt:"Gemiddelde"},
+    {color:C_MAGENTA,w:PLOT_LINES.median, dash:"10 7", txt:"Mediaan (P50)"},
     ...(toonMosmixWaarden ? markers || [] : []).map(m => ({ color:m.color, txt:m.label, marker:true })),
   ];
-  const totalW = PANEL_W - 80, itemW = totalW / legItems.length;
+  const itemW = PLOT_W / Math.max(1, legItems.length);
   legItems.forEach((it,i) => {
-    const cxL = ox + 40 + i*itemW + 12;
+    const cxL = ox + PM.l + i*itemW;
     if (it.swatch === 'block') {
       s += `<rect x="${cxL}" y="${legY-9}" width="26" height="18" fill="${it.color}"/>`;
       s += `<text x="${cxL+34}" y="${legY+6}" font-size="19" fill="#222">${it.txt}</text>`;
@@ -379,7 +388,7 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
       s += `<text x="${cxL+42}" y="${legY+6}" font-size="19" fill="#222">${it.txt}</text>`;
     } else {
       const dash = it.dash ? `stroke-dasharray="${it.dash}"` : '';
-      s += `<line x1="${cxL}" y1="${legY}" x2="${cxL+50}" y2="${legY}" stroke="${it.color}" stroke-width="${it.w}" stroke-linecap="butt" stroke-linejoin="miter" ${dash}/>`;
+      s += `<line x1="${cxL}" y1="${legY}" x2="${cxL+50}" y2="${legY}" stroke="${it.color}" stroke-width="${it.w}" stroke-linecap="round" stroke-linejoin="round" ${dash}/>`;
       s += `<text x="${cxL+58}" y="${legY+6}" font-size="19" fill="#222">${it.txt}</text>`;
     }
   });
@@ -389,26 +398,6 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
   s += `<text x="${ox+PANEL_W-20}" y="${footY}" font-size="15" font-style="italic" text-anchor="end" fill="#666">${footRight}</text>`;
   s += `<rect x="${ox}" y="${oy}" width="${PANEL_W}" height="${PANEL_H}" fill="none" stroke="#aaaaaa" stroke-width="1"/>`;
   return s;
-}
-
-const NL_HOUR_FORMAT = new Intl.DateTimeFormat('en-GB', { timeZone:'Europe/Amsterdam', hour:'2-digit', hourCycle:'h23' });
-function computeNightBlocks(startMs, endMs) {
-  const blocks = [];
-  let open = null;
-  const firstHour = Math.floor(startMs/HOUR_MS)*HOUR_MS;
-  for (let timeMs=firstHour; timeMs<endMs; timeMs+=HOUR_MS) {
-    const hour = Number(NL_HOUR_FORMAT.format(new Date(timeMs)));
-    const night = hour >= 18 || hour < 6;
-    const a = Math.max(startMs, timeMs), b = Math.min(endMs, timeMs+HOUR_MS);
-    if (night && b>a) {
-      if (open == null) open = a;
-    } else if (open != null) {
-      blocks.push([open, a]);
-      open = null;
-    }
-  }
-  if (open != null) blocks.push([open, endMs]);
-  return blocks;
 }
 
 function buildPageSvg(model) {
@@ -543,7 +532,7 @@ function buildModel(ens, hres, mosmix = null) {
   const tAxisMax = Math.max(15, Math.ceil(tMx/5)*5);
 
   const panels = [
-    { title:"Temperatuur (°C)", times:useTimes, domainStart, domainEnd, ensemble:temp.perturbed, ctrl:temp.control, hres:tempHres, p50:tempP50, mean:tempMean, yMin:tAxisMin, yMax:tAxisMax, yStep:5, shadeBelowFreezing:true, tickColors:{0:C_BLUE, 10:C_RED}, refLines:[{value:25, label:"25°"},{value:30, label:"30°"}], markers:mosmixTemp ? [{label:"MOSMIX max", color:"#ff4444", data:mosmixTemp.tx, showValues:true, labelDy:-12},{label:"MOSMIX min", color:"#4488ff", data:mosmixTemp.tn, showValues:true, labelDy:21}] : [], footRight:mosmixTemp ? `Bron: ECMWF IFS-ENS · MOSMIX ${mosmixTemp.station}` : "Bron: ECMWF IFS-ENS" },
+    { title:"Temperatuur (°C)", times:useTimes, domainStart, domainEnd, ensemble:temp.perturbed, ctrl:temp.control, hres:tempHres, p50:tempP50, mean:tempMean, yMin:tAxisMin, yMax:tAxisMax, yStep:5, shadeBelowFreezing:true, refLines:[{value:25, label:"25°"},{value:30, label:"30°"}], markers:mosmixTemp ? [{label:"MOSMIX max", color:"#ff4444", data:mosmixTemp.tx, showValues:true, labelDy:-12},{label:"MOSMIX min", color:"#4488ff", data:mosmixTemp.tn, showValues:true, labelDy:21}] : [], footRight:mosmixTemp ? `Bron: ECMWF IFS-ENS · MOSMIX ${mosmixTemp.station}` : "Bron: ECMWF IFS-ENS" },
     { title:"Windsnelheid (km/uur)", times:useTimes, domainStart, domainEnd, ensemble:wind.perturbed, ctrl:wind.control, hres:windHres, p50:windP50, mean:windMean, yMin:0, yMax:Math.max(5, Math.ceil(wMx/5)*5), rightAxis:'beaufort' },
     { title:"Neerslag (mm, voorafgaande 6 uur)", times:rrTimes6, domainStart, domainEnd, precedingWindowHours:6, ensemble:rrEns6, ctrl:rrCtrl6, hres:rrHres6, p50:rr6P50, mean:rr6Mean, yMin:0, yMax:Math.max(8, Math.ceil(rMx/2)*2) },
     gust
@@ -590,8 +579,7 @@ const MAANDEN_LANG = ["januari","februari","maart","april","mei","juni","juli","
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-const C_GREEN="#2e8b3e", C_BLACK="#1a1a1a", C_RED="#cc0000", C_DARKRED="#8b1414";
-const C_NACHT="#f1f2f3", C_GRID="#dfe3e6", C_AXIS="#333";
+const {red:C_RED, axis:C_AXIS} = STUDIO_INK;
 
 
 function nlShortDM(d) { return `${String(d.getDate()).padStart(2,'0')}-${String(d.getMonth()+1).padStart(2,'0')}`; }
@@ -868,7 +856,7 @@ const COLS=2, ROWS=3;
 const PANEL_W = (PAGE_W - 2*PAGE_MARGIN_X - (COLS-1)*PANEL_GAP) / COLS;
 const GRID_H = PAGE_H - PAGE_HEADER_H - PAGE_FOOTER_H - 2*PAGE_MARGIN_X;
 const PANEL_H = (GRID_H - (ROWS-1)*PANEL_GAP) / ROWS;
-const PM = { l: 80, r: 80, t: 92, b: 165 };
+const PM = { l: 80, r: 80, t: 124, b: 82 };
 const PLOT_W = PANEL_W - PM.l - PM.r;
 const PLOT_H = PANEL_H - PM.t - PM.b;
 
@@ -900,38 +888,24 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p10, p25, p50, p75,
 
   s += `<rect x="${ox}" y="${oy}" width="${PANEL_W}" height="${PANEL_H}" fill="#ffffff"/>`;
 
-  const nightBlocks = computeNightBlocks(times, xMode);
-  for (const [a,b] of nightBlocks) {
-    const x0 = Math.max(ox+PM.l, xToPx(a));
-    const x1 = Math.min(ox+PM.l+PLOT_W, xToPx(b));
-    if (x1>x0) s += `<rect x="${x0.toFixed(1)}" y="${oy+PM.t}" width="${(x1-x0).toFixed(1)}" height="${PLOT_H}" fill="${C_NACHT}"/>`;
-  }
-
-  if (shadeBelowFreezing && yMin < 0) {
-    const frostTop = yToPx(Math.min(0, yMax));
-    const frostHeight = oy + PM.t + PLOT_H - frostTop;
-    s += `<rect x="${ox+PM.l}" y="${frostTop.toFixed(1)}" width="${PLOT_W}" height="${frostHeight.toFixed(1)}" fill="#bedfff" fill-opacity="0.35"/>`;
-  }
-
-  // Dunne grijze lijnen op elke echte 6-uursgrens (Weerplaza-stijl)
-  for (let tick=domainStart + 6*HOUR_MS; tick<domainEnd; tick+=6*HOUR_MS) {
-    if (new Date(tick).getUTCHours() === 0) continue;
-    const px = timeToPx(tick);
-    s += `<line x1="${px.toFixed(1)}" y1="${oy+PM.t}" x2="${px.toFixed(1)}" y2="${oy+PM.t+PLOT_H}" stroke="#dddddd" stroke-width="0.6"/>`;
-  }
-  // Donkere lijnen op dagovergangen
-  for (let d=0; d<=nDays; d++) {
-    const tick = domainStart + d * DAY_MS;
-    if (tick > domainEnd) break;
-    const px = timeToPx(tick);
-    s += `<line x1="${px.toFixed(1)}" y1="${oy+PM.t}" x2="${px.toFixed(1)}" y2="${oy+PM.t+PLOT_H}" stroke="#222222" stroke-width="1.4"/>`;
-  }
+  s += studioBackdrop({left:ox+PM.l, top:oy+PM.t, width:PLOT_W, height:PLOT_H,
+    yToPx, yMin, yMax, temperature:shadeBelowFreezing, start:domainStart, end:domainEnd, xToPx:timeToPx});
 
   const fmt = valueFmt || (v => Math.round(v));
   const yticks = niceTicks(yMin, yMax, 6);
+  if (shadeBelowFreezing) {
+    for (const tick of [0,10]) {
+      if (tick < yMin || tick > yMax || yticks.includes(tick)) continue;
+      for (let i=yticks.length-1;i>=0;i--) {
+        if (Math.abs(yToPx(yticks[i])-yToPx(tick)) < 22) yticks.splice(i,1);
+      }
+      yticks.push(tick);
+    }
+    yticks.sort((a,b)=>a-b);
+  }
   for (const yt of yticks) {
     const py = yToPx(yt);
-    s += `<line x1="${ox+PM.l}" y1="${py.toFixed(1)}" x2="${ox+PM.l+PLOT_W}" y2="${py.toFixed(1)}" stroke="${C_GRID}" stroke-width="0.7"/>`;
+    s += studioGridLine(yt, py.toFixed(1), ox+PM.l, PLOT_W, shadeBelowFreezing);
     s += `<text x="${ox+PM.l-8}" y="${(py+5).toFixed(1)}" font-size="20" text-anchor="end" fill="${C_AXIS}">${fmt(yt)}</text>`;
   }
   if (yMin2 !== undefined) {
@@ -1002,30 +976,20 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p10, p25, p50, p75,
   } else {
     if (p10 && p90) s += `<path d="${bandPath(p10,p90)}" fill="${fc}" fill-opacity="0.18" stroke="none"/>`;
     if (p25 && p75) s += `<path d="${bandPath(p25,p75)}" fill="${fc}" fill-opacity="0.32" stroke="none"/>`;
-    if (p50)  s += `<path d="${pathOf(p50)}" fill="none" stroke="${fc}" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter"/>`;
-    if (hasFiniteHres) s += `<path d="${pathOf(hres)}" fill="none" stroke="${C_RED}" stroke-width="2.2" stroke-linecap="butt" stroke-linejoin="miter"/>`;
+    if (p50)  s += `<path d="${pathOf(p50)}" fill="none" stroke="${fc}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+    if (hasFiniteHres) s += `<path d="${pathOf(hres)}" fill="none" stroke="${C_RED}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
 
-    if (p502) s += `<path d="${pathOf(p502, yToPx2)}" fill="none" stroke="#003366" stroke-width="2" stroke-dasharray="10 6" stroke-linecap="butt" stroke-linejoin="miter"/>`;
-    if (hasFiniteHres2) s += `<path d="${pathOf(hres2, yToPx2)}" fill="none" stroke="#0066cc" stroke-width="2.2" stroke-dasharray="10 6" stroke-linecap="butt" stroke-linejoin="miter"/>`;
+    if (p502) s += `<path d="${pathOf(p502, yToPx2)}" fill="none" stroke="#003366" stroke-width="2" stroke-dasharray="10 6" stroke-linecap="round" stroke-linejoin="round"/>`;
+    if (hasFiniteHres2) s += `<path d="${pathOf(hres2, yToPx2)}" fill="none" stroke="#0066cc" stroke-width="2.2" stroke-dasharray="10 6" stroke-linecap="round" stroke-linejoin="round"/>`;
   }
 
   s += `<rect x="${ox+PM.l}" y="${oy+PM.t}" width="${PLOT_W}" height="${PLOT_H}" fill="none" stroke="${C_AXIS}" stroke-width="1.2"/>`;
 
-  for (let d=0; d<nDays; d++) {
-    const tick = domainStart + d*DAY_MS + 12*HOUR_MS;
-    if (tick > domainEnd) break;
-    const labelX = timeToPx(tick);
-    const dt = new Date(domainStart + d*DAY_MS);
-    const ly = oy+PM.t+PLOT_H+22;
-    s += `<text x="${labelX.toFixed(1)}" y="${ly}" font-size="20" text-anchor="middle" fill="${C_AXIS}">${DAGEN_KORT[dt.getDay()]}</text>`;
-    s += `<text x="${labelX.toFixed(1)}" y="${ly+22}" font-size="20" text-anchor="middle" fill="${C_AXIS}">${nlShortDM(dt)}</text>`;
-  }
+  s += studioDayLabels(domainStart, domainEnd, timeToPx, oy+PM.t+PLOT_H+29);
+  s += `<text x="${ox+PM.l}" y="${oy+37}" font-size="33" font-weight="700" fill="#192433">${title}</text>`;
+  s += `<text x="${ox+PM.l+PLOT_W}" y="${oy+68}" font-size="19" text-anchor="end" fill="#4a5766">${station} · ${datumTxt} · ENS-run ${runLabel}</text>`;
 
-  const cx = ox + PANEL_W/2;
-  s += `<text x="${cx}" y="${oy+30}" font-size="30" font-weight="700" text-anchor="middle" fill="#1a1a1a">${title}</text>`;
-  s += `<text x="${cx}" y="${oy+58}" font-size="20" text-anchor="middle" fill="#444">${station}, ${datumTxt} (ENS-pluim ${runLabel})</text>`;
-
-  const legY = oy + PANEL_H - 75;
+  const legY = oy + 95;
   const legItems = arguments[0].stacked
     ? arguments[0].stacked.map(sv => ({color:sv.color, swatch:'block', txt:sv.label}))
     : p502
@@ -1042,9 +1006,9 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p10, p25, p50, p75,
           {color:fc, swatch:'line', txt:"Mediaan (P50)"},
           ...(hasFiniteHres ? [{color:C_RED, swatch:'line', txt:"HRES 9 km"}] : []),
         ];
-  const totalW = PANEL_W - 80, itemW = totalW / legItems.length;
+  const itemW = PLOT_W / Math.max(1, legItems.length);
   legItems.forEach((it,i) => {
-    const cxL = ox + 40 + i*itemW + 12;
+    const cxL = ox + PM.l + i*itemW;
     if (it.swatch === 'band') {
       s += `<rect x="${cxL}" y="${legY-9}" width="50" height="18" fill="${it.color}" fill-opacity="0.18"/>`;
     } else if (it.swatch === 'band2') {
@@ -1065,21 +1029,6 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p10, p25, p50, p75,
   s += `<text x="${ox+PANEL_W-20}" y="${footY}" font-size="15" font-style="italic" text-anchor="end" fill="#666">${footRight}</text>`;
   s += `<rect x="${ox}" y="${oy}" width="${PANEL_W}" height="${PANEL_H}" fill="none" stroke="#aaaaaa" stroke-width="1"/>`;
   return s;
-}
-
-function computeNightBlocks(times, xMode) {
-  const blocks = [];
-  for (let i=0; i<times.length; i++) {
-    if (times[i].getUTCHours() === 18) {
-      let j = i+1;
-      while (j < times.length && times[j].getUTCHours() !== 6) j++;
-      const a = i;
-      const b = Math.min(j, times.length);
-      blocks.push([a, b]);
-      i = j-1;
-    }
-  }
-  return blocks;
 }
 
 function buildPageSvg(model) {
@@ -1568,7 +1517,7 @@ function sourcePanel(id,title) {
     return {...panel,times:[...values.keys()].map(t=>new Date(t+day/2)),ensemble:matrix.slice(1),
       ctrl:matrix[0],mean:ens6.meanOf(matrix),p50:ens6.percentile(matrix,.5),
       yMin,yMax:Math.max(15,Math.ceil(hi/5)*5),yStep:5,
-      shadeBelowFreezing:true,tickColors:{0:"#1111bb",10:"#cc0000"},
+      shadeBelowFreezing:true,
       footLeft:'Etmaal 00–24 UTC · '+(native ? 'ECMWF-intervalextremen' : 'benadering uit beschikbare modeltijdstippen')};
   }
   if (winterIds.includes(id)) {
@@ -1633,7 +1582,7 @@ function sourcePanel(id,title) {
   const yMin=min ?? Math.floor(lo/step)*step;
   return {...panel,times:run.times_ms.slice(0,length).map(t=>new Date(t)),
     ensemble:matrix.slice(1),ctrl:matrix[0],mean:ens6.meanOf(matrix),p50:ens6.percentile(matrix,.5),
-    yMin,yMax:max ?? Math.max(yMin+step,Math.ceil(hi/step)*step),yStep:step};
+    yMin,yMax:max ?? Math.max(yMin+step,Math.ceil(hi/step)*step),yStep:step,shadeBelowFreezing:id==='dewPoint'};
 }
 
 function rendererFor(id) {
