@@ -667,12 +667,17 @@ function drawPlume() {
     : D.days.flatMap((_, i) => [q(vals('tx', i), .9), q(vals('tn', i), .1), st.tx[0][i], st.tn[0][i]]).filter(v => v != null);
   const lo = Math.floor((Math.min(...all) - 1) / 2) * 2, hi = Math.ceil((Math.max(...all) + 1) / 2) * 2;
   const cw = (W - L - R) / N, X = i => L + cw * (i + .5), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
-  D.days.forEach((d, i) => { const wd = new Date(d + 'T12:00:00Z').getUTCDay();
-    if (wd === 0 || wd === 6) svg.append(el('rect', {x: L + cw * i, y: T, width: cw, height: H - T - B, fill: '#f8fafc'}));
-    if (i === sel) svg.append(el('rect', {x: L + cw * i + 1, y: T, width: cw - 2, height: H - T - B, fill: '#eff6ff', stroke: '#bfdbfe'})); });
+  D.days.forEach((_, i) => {
+    const x = L + cw * i;
+    if (i === sel) svg.append(el('rect', {x:x+1,y:T,width:cw-2,height:H-T-B,fill:'#f1f6fc'}));
+    if (i) svg.append(el('line', {x1:x,x2:x,y1:T,y2:H-B,stroke:'#919ca7','stroke-width':.85}));
+  });
+  svg.append(el('rect',{x:L,y:T,width:W-L-R,height:H-T-B,fill:'none',stroke:'#303842','stroke-width':.85}));
   const step = (hi - lo) > 24 ? 4 : 2;
-  for (let v = lo; v <= hi; v += step) {
-    svg.append(el('line', {x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: v === 0 ? '#64748b' : C.grid, 'stroke-width': v === 0 ? 1.2 : 1}));
+  const ticks = Array.from({length:Math.floor((hi-lo)/step)+1},(_,i)=>lo+i*step);
+  if(lo<0&&hi>0&&!ticks.includes(0))ticks.push(0);
+  for (const v of ticks) {
+    svg.append(el('line', {x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: v === 0 ? '#242830' : '#d5dde3', 'stroke-width': v === 0 ? 2 : 1}));
     svg.append(el('text', {x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', 'font-size': 12, fill: v === 0 ? C.text : C.muted, 'font-weight': v === 0 ? 700 : 400}, v + '°'));
   }
   if (lo < 0) svg.append(el('text', {x: W - R - 4, y: Y(0) + 14, 'text-anchor': 'end', 'font-size': 11, fill: C.muted}, 'vriespunt'));
@@ -680,12 +685,12 @@ function drawPlume() {
   for (const k of ['tx', 'tn']) {
     const col = C[k], dk = k === 'tx' ? C.txD : C.tnD, xo = i => X(i) + (k === 'tx' ? -off : off);
     // dunne trendlijn door de medianen
-    svg.append(el('path', {d: pathOf(D.days.map((_, i) => [xo(i), (v => v == null ? null : Y(v))(q(vals(k, i), .5))])), fill: 'none', stroke: dk, 'stroke-width': 1.3, 'stroke-opacity': .45}));
+    svg.append(el('path', {d: pathOf(D.days.map((_, i) => [xo(i), (v => v == null ? null : Y(v))(q(vals(k, i), .5))])), fill: 'none', stroke: dk, 'stroke-width': 1.9, 'stroke-opacity': .58}));
     D.days.forEach((_, i) => {
       const a = vals(k, i); if (!a.length) return; const x = xo(i);
       const p10 = q(a, .1), p25 = q(a, .25), p50 = q(a, .5), p75 = q(a, .75), p90 = q(a, .9);
-      svg.append(el('rect', {x: x - bw / 2, y: Y(p90), width: bw, height: Math.max(2, Y(p10) - Y(p90)), rx: 3, fill: col, 'fill-opacity': .22}));
-      svg.append(el('rect', {x: x - bw / 2, y: Y(p75), width: bw, height: Math.max(2, Y(p25) - Y(p75)), rx: 3, fill: col, 'fill-opacity': .6}));
+      svg.append(el('rect', {x: x - bw / 2, y: Y(p90), width: bw, height: Math.max(2, Y(p10) - Y(p90)), rx: 3, fill: col, 'fill-opacity': .17}));
+      svg.append(el('rect', {x: x - bw / 2, y: Y(p75), width: bw, height: Math.max(2, Y(p25) - Y(p75)), rx: 3, fill: col, 'fill-opacity': .46}));
       if (showM) st[k].forEach((r, m) => { if (r[i] == null) return;
         svg.append(el('circle', {cx: x + ((m * 37) % 51 / 51 - .5) * bw * 1.6, cy: Y(r[i]), r: 1.7, fill: dk, 'fill-opacity': .55})); });
       svg.append(el('line', {x1: x - bw / 2 - 3, x2: x + bw / 2 + 3, y1: Y(p50), y2: Y(p50), stroke: C.med, 'stroke-width': 3}));

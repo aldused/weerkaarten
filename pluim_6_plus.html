@@ -127,12 +127,6 @@
   <span class="runinfo" id="runinfo"></span>
 </div>
 
-<div class="daynight-key" style="margin:0 20px 12px;display:flex;gap:8px 18px;flex-wrap:wrap;font-size:13px;font-weight:650;color:#344054" aria-label="Uitleg dag- en nachtbalk">
-  <span><i style="display:inline-block;width:22px;height:10px;background:#dc2626;margin-right:6px"></i>Dag 06:00–18:00</span>
-  <span><i style="display:inline-block;width:22px;height:10px;background:#1d4ed8;margin-right:6px"></i>Nacht 18:00–06:00</span>
-  <span>Alle tijden: Nederland (zomer-/wintertijd). Vaste tijdvakken, geen zonsopkomst/-ondergang.</span>
-</div>
-
 <div class="page-wrap">
   <div class="page-card" id="pageCard">
     <div class="loader" id="loader">
@@ -179,8 +173,8 @@ const MAANDEN_LANG = ["januari","februari","maart","april","mei","juni","juli","
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-const C_GREEN="#2e8b3e", C_BLACK="#1a1a1a", C_RED="#cc0000", C_DARKRED="#8b1414";
-const C_NACHT="#f1f2f3", C_GRID="#dfe3e6", C_AXIS="#333";
+const C_GREEN="#2e8b3e", C_BLACK="#1a1a1a", C_RED="#c3212c", C_DARKRED="#8b1414";
+const C_GRID="#d5dde3", C_AXIS="#303842";
 
 let pageSvgString = "";
 let activeModel = null;
@@ -594,7 +588,7 @@ const COLS=2, ROWS=3;
 const PANEL_W = (PAGE_W - 2*PAGE_MARGIN_X - (COLS-1)*PANEL_GAP) / COLS;
 const GRID_H = PAGE_H - PAGE_HEADER_H - PAGE_FOOTER_H - 2*PAGE_MARGIN_X;
 const PANEL_H = (GRID_H - (ROWS-1)*PANEL_GAP) / ROWS;
-const PM = { l: 80, r: 80, t: 92, b: 165 };
+const PM = { l: 80, r: 80, t: 116, b: 72 };
 const escapeSvgAttribute = value => String(value)
   .replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
@@ -613,16 +607,11 @@ function localTimeBands(start, end) {
   return bands;
 }
 
-function axisTimeTicks(start,end,plotW) {
-  const minimumGap=76, range=Math.max(HOUR_MS,end-start);
-  const requiredHours=minimumGap/Math.max(1,plotW)*range/HOUR_MS;
-  const interval=requiredHours<=12?12:24;
+function axisTimeTicks(start,end) {
   const ticks=[];
-  for(let t=Math.ceil(start/HOUR_MS)*HOUR_MS;t<=end;t+=HOUR_MS){
+  for(let t=Math.ceil(start/HOUR_MS)*HOUR_MS;t<end;t+=HOUR_MS){
     const local=WeerlabCloudProbability.localTimeParts(new Date(t));
-    if(local.hour%interval!==0)continue;
-    if(ticks.length && (t-ticks.at(-1).time)/range*plotW<minimumGap)continue;
-    ticks.push({time:t,local});
+    if(local.hour%6===0 && t>start)ticks.push({time:t,local});
   }
   return ticks;
 }
@@ -653,33 +642,23 @@ function buildPanelSvg({ox, oy, panelW=PANEL_W, panelH=PANEL_H, title, ensemble,
   const xToPx = index => timeToPx(indexToTime(index));
   const yToPx = y => oy + PM.t + (1 - (y-yMin)/(yMax-yMin))*plotH;
   const yToPx2 = y => oy + PM.t + (1 - (y-yMin2)/(yMax2-yMin2))*plotH;
-  const timeTicks = axisTimeTicks(domainStart, domainEnd, plotW);
+  const timeTicks = axisTimeTicks(domainStart, domainEnd);
   const timeBands = localTimeBands(domainStart, domainEnd);
   let s = '';
 
   s += `<rect x="${ox}" y="${oy}" width="${panelW}" height="${panelH}" fill="#ffffff"/>`;
 
-  for (const band of timeBands) {
-    if(band.day)continue;
-    const x0=timeToPx(band.start),x1=timeToPx(band.end);
-    s += `<rect x="${x0.toFixed(1)}" y="${oy+PM.t}" width="${(x1-x0).toFixed(1)}" height="${plotH}" fill="${C_NACHT}"/>`;
-  }
-  if (shadeBelowFreezing && yMin < 0) {
-    const frostTop = yToPx(Math.min(0, yMax));
-    const frostHeight = oy + PM.t + plotH - frostTop;
-    s += `<rect x="${ox+PM.l}" y="${frostTop.toFixed(1)}" width="${plotW}" height="${frostHeight.toFixed(1)}" fill="#bedfff" fill-opacity="0.35"/>`;
-  }
-
   for (const tick of timeTicks) {
     const px=timeToPx(tick.time),midnight=tick.local.hour===0;
-    s += `<line x1="${px.toFixed(1)}" y1="${oy+PM.t}" x2="${px.toFixed(1)}" y2="${oy+PM.t+plotH}" stroke="${midnight?'#64748b':'#dddddd'}" stroke-width="${midnight?1.4:0.6}"/>`;
+    s += `<line x1="${px.toFixed(1)}" y1="${oy+PM.t}" x2="${px.toFixed(1)}" y2="${oy+PM.t+plotH}" stroke="${midnight?'#919ca7':'#e5e9ec'}" stroke-width="${midnight?1.7:1}"/>`;
   }
 
   const fmt = valueFmt || (v => Math.round(v));
   const yticks = niceTicks(yMin, yMax, 6);
+  if (shadeBelowFreezing && yMin <= 0 && yMax >= 0 && !yticks.includes(0)) yticks.push(0);
   for (const yt of yticks) {
     const py = yToPx(yt);
-    s += `<line x1="${ox+PM.l}" y1="${py.toFixed(1)}" x2="${ox+PM.l+plotW}" y2="${py.toFixed(1)}" stroke="${C_GRID}" stroke-width="0.7"/>`;
+    s += `<line x1="${ox+PM.l}" y1="${py.toFixed(1)}" x2="${ox+PM.l+plotW}" y2="${py.toFixed(1)}" stroke="${shadeBelowFreezing&&yt===0?'#242830':C_GRID}" stroke-width="${shadeBelowFreezing&&yt===0?2.75:1}"/>`;
     s += `<text x="${ox+PM.l-8}" y="${(py+5).toFixed(1)}" font-size="20" text-anchor="end" fill="${C_AXIS}">${fmt(yt)}</text>`;
   }
   if (yMin2 !== undefined) {
@@ -766,10 +745,10 @@ function buildPanelSvg({ox, oy, panelW=PANEL_W, panelH=PANEL_H, title, ensemble,
       s += `<rect x="${px.toFixed(1)}" y="${oy+PM.t}" width="${bw.toFixed(2)}" height="${plotH}" fill="none" stroke="#6f7782" stroke-width="0.8" shape-rendering="crispEdges" pointer-events="none"/>`;
     }
   } else {
-    if (p10 && p90) s += `<path d="${bandPath(p10,p90)}" fill="${fc}" fill-opacity="0.18" stroke="none"/>`;
-    if (p25 && p75) s += `<path d="${bandPath(p25,p75)}" fill="${fc}" fill-opacity="0.32" stroke="none"/>`;
-    if (p50)  s += `<path d="${pathOf(p50)}" fill="none" stroke="${fc}" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter"/>`;
-    if (hasFiniteHres) s += `<path d="${pathOf(hres)}" fill="none" stroke="${C_RED}" stroke-width="2.2" stroke-linecap="butt" stroke-linejoin="miter"/>`;
+    if (p10 && p90) s += `<path d="${bandPath(p10,p90)}" fill="${fc}" fill-opacity="0.15" stroke="none"/>`;
+    if (p25 && p75) s += `<path d="${bandPath(p25,p75)}" fill="${fc}" fill-opacity="0.27" stroke="none"/>`;
+    if (p50)  s += `<path d="${pathOf(p50)}" fill="none" stroke="#aa278e" stroke-width="2.9" stroke-dasharray="10 7" stroke-linecap="round" stroke-linejoin="miter"/>`;
+    if (hasFiniteHres) s += `<path d="${pathOf(hres)}" fill="none" stroke="${C_RED}" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="miter"/>`;
 
     if (p502) s += `<path d="${pathOf(p502, yToPx2)}" fill="none" stroke="#003366" stroke-width="2" stroke-dasharray="10 6" stroke-linecap="butt" stroke-linejoin="miter"/>`;
     if (hasFiniteHres2) s += `<path d="${pathOf(hres2, yToPx2)}" fill="none" stroke="#0066cc" stroke-width="2.2" stroke-dasharray="10 6" stroke-linecap="butt" stroke-linejoin="miter"/>`;
@@ -777,16 +756,6 @@ function buildPanelSvg({ox, oy, panelW=PANEL_W, panelH=PANEL_H, title, ensemble,
 
   s += `<rect x="${ox+PM.l}" y="${oy+PM.t}" width="${plotW}" height="${plotH}" fill="none" stroke="${C_AXIS}" stroke-width="1.2"/>`;
 
-  // A separate, high-contrast strip remains visible underneath filled cloud bars.
-  for(const band of timeBands){
-    const x=timeToPx(band.start),width=timeToPx(band.end)-x;
-    const label=band.day?'Dag 06:00–18:00':'Nacht 18:00–06:00';
-    s += `<rect class="axis-daynight-band" data-panel-index="${panelIndex}" data-period="${band.day?'day':'night'}" data-start="${new Date(band.start).toISOString()}" data-end="${new Date(band.end).toISOString()}" x="${x.toFixed(1)}" y="${oy+PM.t+plotH+5}" width="${width.toFixed(1)}" height="6" fill="${band.day?'#dc2626':'#1d4ed8'}"><title>${label} · Nederlandse tijd</title></rect>`;
-  }
-  for(const tick of timeTicks){
-    const px=timeToPx(tick.time);
-    s += `<text class="axis-time-label" data-panel-index="${panelIndex}" data-time="${new Date(tick.time).toISOString()}" x="${px.toFixed(1)}" y="${oy+PM.t+plotH+36}" font-size="18" font-weight="600" text-anchor="middle" fill="#344054">${String(tick.local.hour).padStart(2,'0')}</text>`;
-  }
   const dayGroups=[];
   for(const band of timeBands){
     const last=dayGroups.at(-1);
@@ -796,25 +765,21 @@ function buildPanelSvg({ox, oy, panelW=PANEL_W, panelH=PANEL_H, title, ensemble,
   let lastDayLabelX=-Infinity;
   for(const group of dayGroups){
     const labelX=(timeToPx(group.start)+timeToPx(group.end))/2;
-    if(labelX-lastDayLabelX<76)continue;
+    if(labelX-lastDayLabelX<70 || timeToPx(group.end)-timeToPx(group.start)<36)continue;
     lastDayLabelX=labelX;
-    const ly=oy+PM.t+plotH+62;
-    s += `<text class="axis-day-label" data-panel-index="${panelIndex}" x="${labelX.toFixed(1)}" y="${ly}" font-size="23" font-weight="700" text-anchor="middle" fill="${C_AXIS}">${group.local.weekday}</text>`;
-    s += `<text class="axis-date-label" data-panel-index="${panelIndex}" x="${labelX.toFixed(1)}" y="${ly+23}" font-size="16" text-anchor="middle" fill="${C_AXIS}">${String(group.local.day).padStart(2,'0')}-${String(group.local.month).padStart(2,'0')}</text>`;
+    const ly=oy+PM.t+plotH+29;
+    s += `<text class="axis-day-label" data-panel-index="${panelIndex}" x="${labelX.toFixed(1)}" y="${ly}" font-size="23" text-anchor="middle" fill="${C_AXIS}">${group.local.weekday} ${group.local.day}</text>`;
   }
 
-  const cx = ox + panelW/2;
-  s += `<text x="${cx}" y="${oy+30}" font-size="30" font-weight="700" text-anchor="middle" fill="#1a1a1a">${title}</text>`;
-  s += `<text x="${cx}" y="${oy+55}" font-size="20" font-weight="700" text-anchor="middle" fill="#344054">${station}</text>`;
-  s += `<text x="${cx}" y="${oy+78}" font-size="17" text-anchor="middle" fill="#667085">${datumTxt} · modelrun ${runLabel}</text>`;
-
-  const legY = oy + panelH - 51;
+  s += `<text x="${ox+PM.l}" y="${oy+37}" font-size="33" font-weight="700" fill="#192433">${title}</text>`;
+  s += `<text x="${ox+PM.l+plotW}" y="${oy+67}" font-size="19" text-anchor="end" fill="#4a5766">${station} · ${datumTxt} · modelrun ${runLabel}</text>`;
+  const legY = oy + 95;
   const legItems = unavailable ? [] : stackSeries
     ? stackSeries.map(sv => ({color:sv.color, swatch:'block', txt:sv.label}))
     : p502
       ? [
           {color:fc, swatch:'band', txt:"P10–P90 / P25–P75"},
-          {color:fc, swatch:'line', txt:"Mediaan"},
+          {color:'#aa278e', swatch:'dash', txt:"Mediaan"},
           ...(hasFiniteHres ? [{color:C_RED, swatch:'line', txt:"HRES 9 km"}] : []),
           {color:'#003366', swatch:'dash', txt:"500 hPa mediaan"},
           ...(hasFiniteHres2 ? [{color:'#0066cc', swatch:'dash', txt:"500 hPa HRES"}] : []),
@@ -822,16 +787,16 @@ function buildPanelSvg({ox, oy, panelW=PANEL_W, panelH=PANEL_H, title, ensemble,
       : [
           {color:fc, swatch:'band', txt:"P10–P90 (80% kans)"},
           {color:fc, swatch:'band2', txt:"P25–P75 (50% kans)"},
-          {color:fc, swatch:'line', txt:"Mediaan (P50)"},
+          {color:'#aa278e', swatch:'dash', txt:"Mediaan (P50)"},
           ...(hasFiniteHres ? [{color:C_RED, swatch:'line', txt:"HRES 9 km"}] : []),
         ];
   const totalW = panelW - 80, itemW = totalW / legItems.length;
   legItems.forEach((it,i) => {
     const cxL = ox + 40 + i*itemW + 12;
     if (it.swatch === 'band') {
-      s += `<rect x="${cxL}" y="${legY-9}" width="50" height="18" fill="${it.color}" fill-opacity="0.18"/>`;
+      s += `<rect x="${cxL}" y="${legY-9}" width="50" height="18" fill="${it.color}" fill-opacity="0.15"/>`;
     } else if (it.swatch === 'band2') {
-      s += `<rect x="${cxL}" y="${legY-9}" width="50" height="18" fill="${it.color}" fill-opacity="0.32"/>`;
+      s += `<rect x="${cxL}" y="${legY-9}" width="50" height="18" fill="${it.color}" fill-opacity="0.27"/>`;
     } else if (it.swatch === 'block') {
       s += `<rect x="${cxL}" y="${legY-9}" width="22" height="18" fill="${it.color}"/>`;
     } else if (it.swatch === 'dash') {

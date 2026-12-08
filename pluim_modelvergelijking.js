@@ -42,25 +42,25 @@ function limits(rows,field){
 function path(times,values,x,y){let d='',pen=false;for(let i=0;i<times.length;i++){if(!finite(values[i])){pen=false;continue;}d+=(pen?'L':'M')+x(times[i]).toFixed(1)+','+y(values[i]).toFixed(1);pen=true;}return d;}
 const date=t=>new Date(t).toLocaleDateString('nl-NL',{day:'2-digit',month:'2-digit',timeZone:'UTC'});
 function panel(r,field,domain,scale,ox,oy,index){
- const w=744,h=278,left=46,top=47,pw=652,ph=148,x=t=>left+(t-domain[0])/(domain[1]-domain[0])*pw,y=v=>top+ph-(v-scale[0])/(scale[1]-scale[0])*ph;
+ const w=744,h=278,left=46,top=66,pw=652,ph=148,x=t=>left+(t-domain[0])/(domain[1]-domain[0])*pw,y=v=>top+ph-(v-scale[0])/(scale[1]-scale[0])*ph;
  const cloud=field.startsWith('cloud_cover');
  const info=FIELDS[field],has=r.members.some(a=>a.some(finite)),control=r.keys.indexOf(field);
- let s=`<g transform="translate(${ox},${oy})"><rect width="${w}" height="${h}" fill="#fff" stroke="#aaa"/><text x="${w/2}" y="21" text-anchor="middle" font-size="18" font-weight="700" fill="#1a1a1a">${esc(r.name)} · ${info.title} (${info.unit})</text><text x="${w/2}" y="37" text-anchor="middle" font-size="11" fill="#444">${esc(r.place)} · ${esc(r.runLabel||'Runtijd niet beschikbaar')}</text>`;
- // Same fixed 18–06 local-time shading as the existing six-panel plume;
- // this is a reading aid, not an astronomical sunrise/sunset calculation.
- const localHour=new Intl.DateTimeFormat('nl-NL',{timeZone:'Europe/Amsterdam',hour:'2-digit',hourCycle:'h23'});
- for(let t=domain[0];t<domain[1];t+=HOUR){const hour=Number(localHour.format(new Date(t)));if(hour>=18||hour<6)s+=`<rect x="${x(t)}" y="${top}" width="${x(Math.min(t+HOUR,domain[1]))-x(t)+.05}" height="${ph}" fill="#f0f1f2"/>`;}
- if(field==='temperature_2m' && scale[0]<0){
-  const frostTop=y(Math.min(0,scale[1]));
-  s+=`<rect x="${left}" y="${frostTop}" width="${pw}" height="${top+ph-frostTop}" fill="#bedfff" fill-opacity="0.35"/>`;
- }
+ let s=`<g transform="translate(${ox},${oy})"><rect width="${w}" height="${h}" fill="#fff" stroke="#aaa"/><text x="${left}" y="22" font-size="19" font-weight="700" fill="#1a1a1a">${esc(r.name)} · ${info.title} (${info.unit})</text><text x="${left+pw}" y="36" text-anchor="end" font-size="11" fill="#444">${esc(r.place)} · ${esc(r.runLabel||'Runtijd niet beschikbaar')}</text>`;
  const tickStep=field==='wind_speed_10m'?1:field==='temperature_2m'?5:field==='wind_gusts_10m'?20:([1,2,5,10,20,50,100,200].find(n=>n>=scale[1]/5)||Math.ceil(scale[1]/5));
  const ticks=Math.max(1,Math.round((scale[1]-scale[0])/tickStep));
  const tickValues=field==='wind_speed_10m'?Array.from({length:13},(_,i)=>({v:bftSpeed(i),label:i})).filter(t=>t.v<=scale[1]):Array.from({length:ticks+1},(_,j)=>({v:scale[0]+j/ticks*(scale[1]-scale[0]),label:Number((scale[0]+j/ticks*(scale[1]-scale[0])).toFixed(1))}));
- for(const {v,label} of tickValues){s+=`<path d="M${left},${y(v)}H${left+pw}" stroke="#dfe3e7" stroke-width=".6"/>`;for(const [px,anchor] of [[left-7,'end'],[left+pw+7,'start']])s+=`<text x="${px}" y="${y(v)+4}" text-anchor="${anchor}" font-size="11" fill="#333">${label}</text>`;}
+ for(const {v,label} of tickValues){s+=`<path d="M${left},${y(v)}H${left+pw}" stroke="${field==='temperature_2m'&&v===0?'#242830':'#d5dde3'}" stroke-width="${field==='temperature_2m'&&v===0?'1.7':'.75'}" />`;for(const [px,anchor] of [[left-7,'end'],[left+pw+7,'start']])s+=`<text x="${px}" y="${y(v)+4}" text-anchor="${anchor}" font-size="11" fill="#333">${label}</text>`;}
 
- for(let t=domain[0];t<=domain[1];t+=6*HOUR){const day=new Date(t).getUTCHours()===0;s+=`<path d="M${x(t)},${top}V${top+ph}" stroke="${day?'#9aa6b0':'#e4e7eb'}" stroke-width="${day?'.9':'.4'}"/>`;}
- s+=DN.svg({start:domain[0],end:domain[1],x:left,y:top+ph,width:pw});
+ for(let t=Math.ceil(domain[0]/HOUR)*HOUR;t<domain[1];t+=HOUR){
+  const hour=DN.local(t).hour;if(hour%6||t<=domain[0])continue;
+  s+=`<path d="M${x(t)},${top}V${top+ph}" stroke="${hour===0?'#919ca7':'#e5e9ec'}" stroke-width="${hour===0?'1':'.55'}"/>`;
+ }
+ const days=[];
+ for(const b of DN.bands(...domain)){const previous=days.at(-1);if(previous?.local.key===b.local.key)previous.end=b.end;else days.push({...b});}
+ for(const d of days){
+  if(x(d.end)-x(d.start)<25)continue;
+  s+=`<text x="${x((d.start+d.end)/2)}" y="${top+ph+20}" text-anchor="middle" font-size="12" fill="#303842">${esc(d.local.weekday)} ${Number(d.local.date.slice(0,2))}</text>`;
+ }
  if(has){
   s+=`<defs><clipPath id="clip${index}"><rect x="${left}" y="${top}" width="${pw}" height="${ph}"/></clipPath></defs><g clip-path="url(#clip${index})">`;
   if(cloud){
@@ -71,17 +71,17 @@ function panel(r,field,domain,scale,ox,oy,index){
     s+=`<rect data-cloud-bar="${med}" x="${px-bw/2}" y="${y(med)}" width="${bw}" height="${Math.max(.5,y(0)-y(med))}" fill="#688da8"><title>${new Date(t).toISOString().slice(0,16)} UTC · mediaan ${med.toFixed(0)}% · P10–P90 ${lo.toFixed(0)}–${hi.toFixed(0)}%</title></rect><path d="M${px},${y(lo)}V${y(hi)}" stroke="#293f52" stroke-opacity=".65" stroke-width=".7"/>`;
    });
   }else{
-  r.members.forEach((a,i)=>{if(i!==control)s+=`<path data-line="member" d="${path(r.times,a,x,y)}" fill="none" stroke="#228b22" stroke-opacity=".62" stroke-width=".65"/>`;});
+  r.members.forEach((a,i)=>{if(i!==control)s+=`<path data-line="member" d="${path(r.times,a,x,y)}" fill="none" stroke="#48833e" stroke-opacity=".38" stroke-width=".7"/>`;});
   const med=r.times.map((_,i)=>median(r.members.map(a=>a[i]))),mean=r.times.map((_,i)=>PM.mean(r.members.map(a=>a[i])));
-  s+=`<path data-line="mean" d="${path(r.times,mean,x,y)}" fill="none" stroke="#222" stroke-dasharray="2 3" stroke-width="1.5"/><path data-line="median" d="${path(r.times,med,x,y)}" fill="none" stroke="#df00df" stroke-dasharray="7 4" stroke-width="1.5"/>`;
-  if(control>=0)s+=`<path data-line="control" d="${path(r.times,r.members[control],x,y)}" fill="none" stroke="#1515c4" stroke-width="1.5"/>`;
-  if(field==='temperature_2m')for(const v of [0,25,30])if(v>=scale[0]&&v<=scale[1])s+=`<path d="M${left},${y(v)}H${left+pw}" stroke="${v===0?'#298ac4':'#cc0000'}" stroke-dasharray="5 3" stroke-width=".9"/><text x="${left+pw-4}" y="${y(v)-4}" font-size="10" font-weight="700" text-anchor="end" fill="${v===0?'#298ac4':'#cc0000'}">${v}°</text>`;
+  s+=`<path data-line="mean" d="${path(r.times,mean,x,y)}" fill="none" stroke="#222" stroke-dasharray="2 4" stroke-width="1.9"/><path data-line="median" d="${path(r.times,med,x,y)}" fill="none" stroke="#aa278e" stroke-dasharray="7 4" stroke-width="1.9"/>`;
+  if(control>=0)s+=`<path data-line="control" d="${path(r.times,r.members[control],x,y)}" fill="none" stroke="#264ab1" stroke-width="2.5"/>`;
+  if(field==='temperature_2m')for(const v of [25,30])if(v>=scale[0]&&v<=scale[1])s+=`<path d="M${left},${y(v)}H${left+pw}" stroke="${v===0?'#298ac4':'#cc0000'}" stroke-dasharray="5 3" stroke-width=".9"/><text x="${left+pw-4}" y="${y(v)-4}" font-size="10" font-weight="700" text-anchor="end" fill="${v===0?'#298ac4':'#cc0000'}">${v}°</text>`;
   }
   s+='</g>';
   const last=r.times.reduce((end,t,i)=>r.members.some(a=>finite(a[i]))?t:end,null);
   s+=`<text x="14" y="${h-7}" font-size="9" fill="#666">${r.members.filter(a=>a.some(finite)).length} leden · t/m ${date(last)} ${new Date(last).toISOString().slice(11,16)} UTC</text>`;
-  const items=cloud?[['#688da8','','Staaf: mediaan'],['#293f52','','Lijn: P10–P90']]:[...(control>=0?[['#1515c4','',r.name==='ICON'?'Lid 0':'Controle']]:[]),['#228b22','','Verstoorde leden'],['#222','2 3','Gemiddelde'],['#df00df','7 4','Mediaan (P50)']];
-  items.forEach(([c,d,label],i)=>{const lx=30+i*178;s+=`<path d="M${lx} 249h24" stroke="${c}" stroke-width="1.4" stroke-dasharray="${d}"/><text x="${lx+30}" y="253" font-size="10" fill="#333">${label}</text>`;});
+  const items=cloud?[['#688da8','','Staaf: mediaan'],['#293f52','','Lijn: P10–P90']]:[...(control>=0?[['#264ab1','',r.name==='ICON'?'Lid 0':'Controle']]:[]),['#48833e','','Verstoorde leden'],['#222','2 3','Gemiddelde'],['#aa278e','7 4','Mediaan (P50)']];
+  items.forEach(([c,d,label],i)=>{const lx=left+i*166;s+=`<path d="M${lx} 51h24" stroke="${c}" stroke-width="1.4" stroke-dasharray="${d}"/><text x="${lx+30}" y="55" font-size="11" fill="#333">${label}</text>`;});
  }else s+=`<text x="${w/2}" y="${top+ph/2}" text-anchor="middle" font-size="15" fill="#667">${esc(r.error||'Geen ensemblegegevens beschikbaar')}</text>`;
  s+=`<rect x="${left}" y="${top}" width="${pw}" height="${ph}" fill="none" stroke="#444" stroke-width=".8"/>`;
  return s+'</g>';

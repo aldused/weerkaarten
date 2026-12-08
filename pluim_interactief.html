@@ -406,6 +406,7 @@ select, input[type=date], input[type=text] {
 </script>
 <link rel="stylesheet" href="pluim-presentatie.css?v=20261117-pluimmenu">
 <script src="pluim-presentatie.js?v=20261021-shared-location" defer></script>
+<style>.daynight-key{display:none!important}</style>
 <script src="pluim-dag-nacht.js?v=20261004-all1"></script>
 <script src="pluim_ens6_nav.js?v=20261024-zonder-trend" defer></script>
 <link rel="stylesheet" href="pluim-workstation.css?v=20261021-1">
@@ -697,7 +698,7 @@ const PM = window.WeerlabPlumeMath;
 if(!PM) throw new Error('pluim_math.js kon niet worden geladen');
 const NL_DAGEN = ['Zo','Ma','Di','Wo','Do','Vr','Za'];
 const NL_MND   = ['Jan','Feb','Mrt','Apr','Mei','Jun','Jul','Aug','Sep','Okt','Nov','Dec'];
-const GRID='#eaedf2', TICK='#7a8898';
+const GRID='#d5dde3', TICK='#303842';
 
 // ── Dag/nacht arcering plugin ──
 let chartTimestamps = {}; // per chart-id de timestamps opslaan
@@ -733,12 +734,12 @@ const frostBackground = {
   id: 'frostBackground',
   beforeDraw({ctx, chartArea, scales}) {
     const axis = scales.y;
-    if (!chartArea || !axis || axis.min >= 0) return;
+    if (!chartArea || !axis || axis.min > 0 || axis.max < 0) return;
     const zero = axis.getPixelForValue(0);
-    const top = Math.max(chartArea.top, Math.min(chartArea.bottom, zero));
     ctx.save();
-    ctx.fillStyle = 'rgba(190, 223, 255, 0.35)';
-    ctx.fillRect(chartArea.left, top, chartArea.right - chartArea.left, chartArea.bottom - top);
+    ctx.strokeStyle = '#242830';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.moveTo(chartArea.left, zero); ctx.lineTo(chartArea.right, zero); ctx.stroke();
     ctx.restore();
   }
 };
@@ -808,18 +809,17 @@ Chart.register(tijdEvenredigeAsPlugin);
 Chart.register({id:'weerlabDagNachtBalk',beforeUpdate(chart){
   const ts=chartTimestamps[chart.canvas.id],scale=chart.options.scales?.x;
   if(!scale||!Array.isArray(ts)||ts.length<2)return;
-  scale.ticks.display=false;scale.afterFit=s=>{s.height=60;};
+  scale.ticks.display=false;scale.afterFit=s=>{s.height=32;};
 },afterDraw(chart){
   const ts=chartTimestamps[chart.canvas.id],scale=chart.scales.x;
   if(!scale||!Array.isArray(ts)||ts.length<2)return;
   const start=new Date(ts[0]).getTime(),end=new Date(ts.at(-1)).getTime();if(!(end>start))return;
-  const ctx=chart.ctx,rows=WeerlabDayNight.bands(start,end),x=t=>scale.left+(t-start)/(end-start)*scale.width,y=chart.chartArea.bottom,gap=40;
-  ctx.save();ctx.textAlign='center';ctx.font='600 10px Arial';
-  for(const b of rows){ctx.fillStyle=b.day?'#dc2626':'#1d4ed8';ctx.fillRect(x(b.start),y+3,x(b.end)-x(b.start),3);}
-  ctx.fillStyle='#344054';let last=-Infinity;
-  for(let t=Math.ceil(start/3600000)*3600000;t<=end;t+=3600000){const p=WeerlabDayNight.local(t),xx=x(t);if(p.hour%12||xx-last<gap)continue;last=xx;ctx.fillText(String(p.hour).padStart(2,'0'),xx,y+20);}
-  const days=[];for(const b of rows){const last=days.at(-1);if(last&&last.local.key===b.local.key)last.end=b.end;else days.push({...b});}last=-Infinity;
-  for(const d of days){const xx=x((d.start+d.end)/2);if(xx-last<gap)continue;last=xx;ctx.font='600 11px Arial';ctx.fillText(d.local.weekday,xx,y+35);ctx.font='9px Arial';ctx.fillText(d.local.date,xx,y+48);}
+  const ctx=chart.ctx,rows=WeerlabDayNight.bands(start,end),x=t=>scale.left+(t-start)/(end-start)*scale.width,y=chart.chartArea.bottom;
+  const days=[];for(const b of rows){const last=days.at(-1);if(last&&last.local.key===b.local.key)last.end=b.end;else days.push({...b});}
+  ctx.save();ctx.textAlign='center';ctx.font='600 11px Arial';ctx.fillStyle='#303842';
+  let last=-Infinity;
+  for(const d of days){const xx=x((d.start+d.end)/2);if(xx-last<41||x(d.end)-x(d.start)<15)continue;last=xx;
+    ctx.fillText(d.local.weekday+' '+Number(d.local.date.slice(0,2)),xx,y+20);}
   ctx.restore();
 }});
 
@@ -904,25 +904,19 @@ const dagGrensPlugin = {
     const isVergLicht = id.startsWith('verg-canvas-') && VERG_LICHT_TYPES.has(actieveType);
     const licht = DAGGRENS_LICHT.has(id) || isVergLicht;
     ctx.save();
-    ctx.strokeStyle = licht ? 'rgba(20,40,80,0.22)' : 'rgba(20,40,80,0.55)';
-    ctx.lineWidth = licht ? 1 : 2;
-    ctx.setLineDash([]);
-    const utc=ts.some(value=>typeof value==='string'&&/Z$/.test(value));
-    for (let i = 1; i < ts.length; i++) {
-      const cur = new Date(ts[i]);
-      const prev = new Date(ts[i - 1]);
-      if (!Number.isFinite(cur.getTime()) || !Number.isFinite(prev.getTime())) continue;
-      const midnight = utc
-        ? Date.UTC(cur.getUTCFullYear(),cur.getUTCMonth(),cur.getUTCDate())
-        : new Date(cur.getFullYear(),cur.getMonth(),cur.getDate()).getTime();
-      if (midnight > prev.getTime() && midnight <= cur.getTime()) {
-        const fraction = (midnight - prev.getTime()) / Math.max(1, cur.getTime() - prev.getTime());
-        const px = xScale.getPixelForValue(i - 1 + fraction);
-        ctx.beginPath();
-        ctx.moveTo(px, yScale.top);
-        ctx.lineTo(px, yScale.bottom);
-        ctx.stroke();
-      }
+    const first = new Date(ts[0]).getTime(), end = new Date(ts.at(-1)).getTime();
+    if (!(end > first)) { ctx.restore(); return; }
+    let i = 1;
+    for (let t = Math.ceil(first/3600000)*3600000; t < end; t+=3600000) {
+      const hour = WeerlabDayNight.local(t).hour;
+      if (hour % 6 || (hour && !licht) || t <= first) continue;
+      while (i < ts.length-1 && new Date(ts[i]).getTime() < t) i++;
+      const prev=+new Date(ts[i-1]), next=+new Date(ts[i]);
+      if (!(next > prev && t >= prev && t <= next)) continue;
+      const px=xScale.getPixelForValue(i-1+(t-prev)/(next-prev));
+      ctx.strokeStyle = hour === 0 ? '#919ca7' : 'rgba(170,182,193,0.28)';
+      ctx.lineWidth = hour === 0 ? 1 : .55;
+      ctx.beginPath(); ctx.moveTo(px, yScale.top); ctx.lineTo(px, yScale.bottom); ctx.stroke();
     }
     ctx.restore();
   }
@@ -958,7 +952,7 @@ function crosshairBerekenItems(cd, idx, canvasId='canvas-temp') {
     if(hres!=null) {
       const dh = (med!=null) ? (hres-med) : null;
       const delta = dh!=null ? ` (${dh>=0?'+':''}${dh.toFixed(1)})` : '';
-      items.push({t:`HRES: ${fmt(hres,'°')}${delta}`, c:'#cc0000'});
+      items.push({t:`HRES: ${fmt(hres,'°')}${delta}`, c:'#c3212c'});
     }
     if(mosTx!=null) items.push({t:`MOS TX: ${fmt(mosTx,'°')}`, c:'#ff4444'});
     if(mosTn!=null) items.push({t:`MOS TN: ${fmt(mosTn,'°')}`, c:'#4488ff'});
@@ -970,11 +964,11 @@ function crosshairBerekenItems(cd, idx, canvasId='canvas-temp') {
     const dropProb = mmVals.length ? mmVals.filter(v=>v>=0.1).length/mmVals.length : null;
     if(mmMed!=null) items.push({t:`Med: ${fmt(mmMed,' mm')}`, c:'#1f7a5e'});
     if(mmP10!=null && mmP90!=null) items.push({t:`p10–p90: ${fmt(mmP10,'')}–${fmt(mmP90,' mm')}`, c:'#5a7a78'});
-    if(mmCtrl!=null) items.push({t:`Controle: ${fmt(mmCtrl,' mm')}`, c:'#2233bb'});
-    if(mmHres!=null) items.push({t:`HRES: ${fmt(mmHres,' mm')}`, c:'#cc0000'});
+    if(mmCtrl!=null) items.push({t:`Controle: ${fmt(mmCtrl,' mm')}`, c:'#264ab1'});
+    if(mmHres!=null) items.push({t:`HRES: ${fmt(mmHres,' mm')}`, c:'#c3212c'});
     if(dropProb!=null) items.push({t:`Kans ≥0.1 mm: ${Math.round(dropProb*100)}%`, c:'#666'});
     if(cmMed!=null) items.push({t:`Cum: ${cmMed.toFixed(0)} mm (p10–p90: ${(cmP10??0).toFixed(0)}–${(cmP90??0).toFixed(0)})`, c:'#1f5a4a'});
-    if(cmCtrl!=null) items.push({t:`Cum controle: ${fmt(cmCtrl,' mm')}`, c:'#2233bb'});
+    if(cmCtrl!=null) items.push({t:`Cum controle: ${fmt(cmCtrl,' mm')}`, c:'#264ab1'});
   }
 
   let html = items.map(it => `<span style="color:${it.c}">${it.t.includes(':')?it.t:`<b>${it.t}</b>`}</span>`).join('');
@@ -2051,7 +2045,7 @@ function yAs(pos,unit,kleur,extra={}){
 
 function ensDatasets(arr,kleur){
   return arr.map(m=>({
-    type:'line',data:m,borderColor:kleur,borderWidth:0.7,pointRadius:0,fill:false,
+    type:'line',data:m,borderColor:kleur,borderWidth:0.56,pointRadius:0,fill:false,
     tension:0,borderCapStyle:'butt',borderJoinStyle:'miter',order:10,
     _isMember:true,hidden:!window._toonSpaghetti
   }));
@@ -2445,13 +2439,13 @@ async function laadTemp(lat,lon,naam,dagen,van,tot){
   document.getElementById('blok-temp').style.display='';
   document.getElementById('titel-temp').textContent=`ECMWF – ${naam} · Temperatuur (°C)`;
   document.getElementById('leg-temp').innerHTML=legHtml([
-    ['rgba(22,120,30,0.35)','50 verstoorde leden','lijn'],
+    ['rgba(72,131,62,.42)','50 verstoorde leden','lijn'],
     ['rgba(51,170,51,0.10)','p10–p90','blok'],
     ['rgba(51,170,51,0.24)','IQR p25–p75','blok'],
-    ['#cc0000','Oper. (HRES)','lijn'],
-    ['#2233bb','Controle','lijn'],
+    ['#c3212c','Oper. (HRES)','lijn'],
+    ['#264ab1','Controle','lijn'],
     ['#1a1a1a','Gemiddelde','dash'],
-    ['#cc00cc','Mediaan (P50)','dash'],
+    ['#aa278e','Mediaan (P50)','dash'],
     ...(mosBol ? [['#ff4444','MOSMIX TX' + mosLabel,'punt'],['#4488ff','MOSMIX TN' + mosLabel,'punt']] : []),
   ]);
   chartTimestamps['canvas-temp']=ts;
@@ -2460,14 +2454,14 @@ async function laadTemp(lat,lon,naam,dagen,van,tot){
   actieveCharts.temp=new Chart(document.getElementById('canvas-temp'),{
     plugins:[frostBackground],
     data:{labels:lab,datasets:[
-      ...ensDatasets(tA,'rgba(22,110,30,0.55)'),
+      ...ensDatasets(tA,'rgba(72,131,62,.42)'),
       {type:'line',data:tP10,borderColor:'transparent',backgroundColor:ctx=>vGrad(ctx,'51,170,51',0.06,0.10),fill:'+1',pointRadius:0,tension:0,order:10,_isBand:true,hidden:!window._toonBanden},
       {type:'line',data:tP90,borderColor:'transparent',fill:false,pointRadius:0,tension:0,order:10,_isBand:true,hidden:!window._toonBanden},
       {type:'line',data:tP25,borderColor:'transparent',backgroundColor:ctx=>vGrad(ctx,'51,170,51',0.18,0.28),fill:'+1',pointRadius:0,tension:0,order:9,_isBand:true,hidden:!window._toonBanden},
       {type:'line',data:tP75,borderColor:'transparent',fill:false,pointRadius:0,tension:0,order:9,_isBand:true,hidden:!window._toonBanden},
-      {type:'line',data:tMed,borderColor:'#cc00cc',borderWidth:2,borderDash:[10,6],pointRadius:0,fill:false,tension:0,order:1,borderCapStyle:'butt',borderJoinStyle:'miter'},
-      {type:'line',data:hTempMapped,borderColor:'#cc0000',borderWidth:2,pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter',_isHres:true,hidden:!window._toonHres},
-      ...(tCtrl?[{type:'line',data:tCtrl,borderColor:'#2233bb',borderWidth:2,pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter'}]:[]),
+      {type:'line',data:tMed,borderColor:'#aa278e',borderWidth:2.2,borderDash:[10,6],pointRadius:0,fill:false,tension:0,order:1,borderCapStyle:'butt',borderJoinStyle:'miter'},
+      {type:'line',data:hTempMapped,borderColor:'#c3212c',borderWidth:2.8,pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter',_isHres:true,hidden:!window._toonHres},
+      ...(tCtrl?[{type:'line',data:tCtrl,borderColor:'#264ab1',borderWidth:2.6,pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter'}]:[]),
       {type:'line',data:tMean,borderColor:'#1a1a1a',borderWidth:2,borderDash:[2,4],pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter'},
       ...(mosBol ? [
         {type:'line',data:mosTxData,borderColor:'transparent',backgroundColor:'#ff4444',pointRadius:ctx=>mosTxData[ctx.dataIndex]!=null?7:0,pointStyle:'circle',pointBorderColor:'white',pointBorderWidth:2,fill:false,order:0,spanGaps:false,showLine:false},
@@ -2823,21 +2817,21 @@ async function laadWind(lat,lon,naam,dagen,van,tot){
   document.getElementById('titel-wind').textContent=`ECMWF – ${naam}  Wind (km/u · rechts Beaufort)`;
   document.getElementById('leg-wind').innerHTML=legHtml([
     ['rgba(22,120,30,0.32)','50 verstoorde leden','lijn'],['rgba(68,187,68,0.22)','IQR (51 leden)','blok'],
-    ['#cc00cc','Mediaan wind','lijn'],['rgba(255,140,60,0.85)','Med. stoten','dash'],
-    ['#2233bb','Controle wind','lijn'],
-    ['#cc0000','HRES wind','dash'],['rgba(220,80,40,0.85)','HRES stoten','dash'],
+    ['#aa278e','Mediaan wind','lijn'],['rgba(255,140,60,0.85)','Med. stoten','dash'],
+    ['#264ab1','Controle wind','lijn'],
+    ['#c3212c','HRES wind','dash'],['rgba(220,80,40,0.85)','HRES stoten','dash'],
     ['rgba(240,180,60,0.7)','Bft 4','dash'],
   ]);
   chartTimestamps['canvas-wind']=ts;
   actieveCharts.wind=new Chart(document.getElementById('canvas-wind'),{
     data:{labels:lab,datasets:[
-      ...ensDatasets(ffA,'rgba(22,110,30,0.55)'),
+      ...ensDatasets(ffA,'rgba(72,131,62,.42)'),
       {type:'line',data:ffP25,borderColor:'transparent',backgroundColor:ctx=>vGrad(ctx,'68,187,68',0.10,0.18),fill:'+1',pointRadius:0,tension:0,order:9,_isBand:true,hidden:!window._toonBanden},
       {type:'line',data:ffP75,borderColor:'transparent',fill:false,pointRadius:0,tension:0,order:9,_isBand:true,hidden:!window._toonBanden},
-      {type:'line',label:'Mediaan wind',data:ffMed,borderColor:'#cc00cc',borderWidth:2,pointRadius:0,fill:false,tension:0,order:1,borderCapStyle:'butt',borderJoinStyle:'miter',_windTooltip:'wind'},
+      {type:'line',label:'Mediaan wind',data:ffMed,borderColor:'#aa278e',borderWidth:2.2,pointRadius:0,fill:false,tension:0,order:1,borderCapStyle:'butt',borderJoinStyle:'miter',_windTooltip:'wind'},
       {type:'line',label:'Mediaan stoten',data:fxMed,borderColor:'rgba(255,140,60,0.85)',borderWidth:1.6,borderDash:[5,3],pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter',_windTooltip:'gust'},
-      ...(ffCtrl?[{type:'line',label:'Controle wind',data:ffCtrl,borderColor:'#2233bb',borderWidth:2,pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter',_windTooltip:'wind'}]:[]),
-      {type:'line',label:'HRES wind',data:hFFMapped,borderColor:'#cc0000',borderWidth:2,borderDash:[7,4],pointRadius:0,fill:false,tension:0,order:3,borderCapStyle:'butt',borderJoinStyle:'miter',_isHres:true,hidden:!window._toonHres,_windTooltip:'wind'},
+      ...(ffCtrl?[{type:'line',label:'Controle wind',data:ffCtrl,borderColor:'#264ab1',borderWidth:2.6,pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter',_windTooltip:'wind'}]:[]),
+      {type:'line',label:'HRES wind',data:hFFMapped,borderColor:'#c3212c',borderWidth:2.8,borderDash:[7,4],pointRadius:0,fill:false,tension:0,order:3,borderCapStyle:'butt',borderJoinStyle:'miter',_isHres:true,hidden:!window._toonHres,_windTooltip:'wind'},
       {type:'line',label:'HRES stoten',data:hFXMapped,borderColor:'rgba(220,80,40,0.85)',borderWidth:1.8,borderDash:[7,4],pointRadius:0,fill:false,tension:0,order:4,borderCapStyle:'butt',borderJoinStyle:'miter',_isHres:true,hidden:!window._toonHres,_windTooltip:'gust'},
       ...BFT.filter(b=>b.v<yMax).map(b=>({type:'line',data:Array(ts.length).fill(b.v),borderColor:'rgba(150,100,50,0.4)',borderWidth:0.7,borderDash:[3,4],pointRadius:0,fill:false,order:11})),
     ]},
@@ -3594,11 +3588,11 @@ async function laadDauwpunt(lat,lon,naam,dagen,van,tot){
   chartTimestamps['canvas-dauwpunt']=ts;
   actieveCharts.dauwpunt=new Chart(document.getElementById('canvas-dauwpunt'),{
     data:{labels:lab,datasets:[
-      ...ensDatasets(dpA,'rgba(22,110,30,0.55)'),
+      ...ensDatasets(dpA,'rgba(72,131,62,.42)'),
       {type:'line',data:dpP25,borderColor:'transparent',backgroundColor:ctx=>vGrad(ctx,'51,170,51',0.14,0.22),fill:'+1',pointRadius:0,tension:0,order:9,_isBand:true,hidden:!window._toonBanden},
       {type:'line',data:dpP75,borderColor:'transparent',fill:false,pointRadius:0,tension:0,order:9,_isBand:true,hidden:!window._toonBanden},
       {type:'line',data:dpMed,borderColor:'#22aa22',borderWidth:2,pointRadius:0,fill:false,tension:0,order:1,borderCapStyle:'butt',borderJoinStyle:'miter'},
-      {type:'line',data:hDp,borderColor:'#cc0000',borderWidth:2,borderDash:[7,4],pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter',_isHres:true,hidden:!window._toonHres},
+      {type:'line',data:hDp,borderColor:'#c3212c',borderWidth:2.8,borderDash:[7,4],pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter',_isHres:true,hidden:!window._toonHres},
       {type:'line',data:rhMed,borderColor:'rgba(100,220,180,0.7)',borderWidth:1.5,borderDash:[4,3],pointRadius:0,fill:false,tension:0,order:3,yAxisID:'y2'},
       {type:'line',data:hRh,borderColor:'rgba(50,200,150,0.7)',borderWidth:1.5,borderDash:[4,3],pointRadius:0,fill:false,tension:0,order:4,yAxisID:'y2'},
     ]},
@@ -3697,9 +3691,9 @@ async function laadNeerslagsom(lat,lon,naam,dagen,van,tot){
     ['rgba(30,140,30,0.55)','50 verstoorde leden','lijn'],
     ['rgba(40,160,40,0.08)','p10–p90 (51 leden)','blok'],
     ['rgba(40,160,40,0.18)','IQR p25–p75 (51 leden)','blok'],
-    ['#cc00cc','Mediaan (P50)','lijn'],
-    ['#2233bb','Controle','lijn'],
-    ['#cc0000','HRES deterministisch','dash'],
+    ['#aa278e','Mediaan (P50)','lijn'],
+    ['#264ab1','Controle','lijn'],
+    ['#c3212c','HRES deterministisch','dash'],
   ]);
   chartTimestamps['canvas-neerslag']=ts6;
   if(actieveCharts.neerslag){try{actieveCharts.neerslag.destroy();}catch(e){}}
@@ -3710,9 +3704,9 @@ async function laadNeerslagsom(lat,lon,naam,dagen,van,tot){
       {type:'line',data:pP90_6,borderColor:'transparent',fill:false,pointRadius:0,tension:0,order:9,_isBand:true,hidden:!window._toonBanden},
       {type:'line',data:pP25_6,borderColor:'transparent',backgroundColor:ctx=>vGrad(ctx,'40,160,40',0.10,0.18),fill:'+1',pointRadius:0,tension:0,order:8,_isBand:true,hidden:!window._toonBanden},
       {type:'line',data:pP75_6,borderColor:'transparent',fill:false,pointRadius:0,tension:0,order:8,_isBand:true,hidden:!window._toonBanden},
-      {type:'line',label:'Mediaan',data:pMed6,borderColor:'#cc00cc',borderWidth:2,pointRadius:0,fill:false,tension:0,order:1,borderCapStyle:'butt',borderJoinStyle:'miter',_rainTooltip:'median'},
-      ...(pCtrl6?[{type:'line',label:'Controle',data:pCtrl6,borderColor:'#2233bb',borderWidth:2,pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter',_rainTooltip:'control'}]:[]),
-      {type:'line',label:'HRES',data:hPrecip6Mapped,borderColor:'#cc0000',borderWidth:2,borderDash:[7,4],pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter',_isHres:true,hidden:!window._toonHres,_rainTooltip:'hres'},
+      {type:'line',label:'Mediaan',data:pMed6,borderColor:'#aa278e',borderWidth:2.2,pointRadius:0,fill:false,tension:0,order:1,borderCapStyle:'butt',borderJoinStyle:'miter',_rainTooltip:'median'},
+      ...(pCtrl6?[{type:'line',label:'Controle',data:pCtrl6,borderColor:'#264ab1',borderWidth:2.6,pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter',_rainTooltip:'control'}]:[]),
+      {type:'line',label:'HRES',data:hPrecip6Mapped,borderColor:'#c3212c',borderWidth:2.8,borderDash:[7,4],pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter',_isHres:true,hidden:!window._toonHres,_rainTooltip:'hres'},
     ]},
     options:{...cfgBase,
       plugins:{legend:{display:false},tooltip:{
@@ -3763,9 +3757,9 @@ async function laadNeerslagsom(lat,lon,naam,dagen,van,tot){
     ['rgba(30,140,30,0.55)','50 verstoorde leden','lijn'],
     ['rgba(40,160,40,0.08)','p10–p90 (51 leden)','blok'],
     ['rgba(40,160,40,0.18)','IQR p25–p75 (51 leden)','blok'],
-    ['#cc00cc','Mediaan (P50)','lijn'],
-    ['#2233bb','Controle','lijn'],
-    ['#cc0000','HRES deterministisch','dash'],
+    ['#aa278e','Mediaan (P50)','lijn'],
+    ['#264ab1','Controle','lijn'],
+    ['#c3212c','HRES deterministisch','dash'],
   ]);
   chartTimestamps['canvas-neerslagsom']=ts6;
 
@@ -3776,9 +3770,9 @@ async function laadNeerslagsom(lat,lon,naam,dagen,van,tot){
       {type:'line',data:cumP90,borderColor:'transparent',fill:false,pointRadius:0,tension:0,order:9,_isBand:true,hidden:!window._toonBanden},
       {type:'line',data:cumP25,borderColor:'transparent',backgroundColor:ctx=>vGrad(ctx,'40,160,40',0.10,0.18),fill:'+1',pointRadius:0,tension:0,order:8,_isBand:true,hidden:!window._toonBanden},
       {type:'line',data:cumP75,borderColor:'transparent',fill:false,pointRadius:0,tension:0,order:8,_isBand:true,hidden:!window._toonBanden},
-      {type:'line',label:'Mediaan',data:cumMed,borderColor:'#cc00cc',borderWidth:2,pointRadius:0,fill:false,tension:0,order:1,borderCapStyle:'butt',borderJoinStyle:'miter',_rainTooltip:'median'},
-      ...(cumCtrl?[{type:'line',label:'Controle',data:cumCtrl,borderColor:'#2233bb',borderWidth:2,pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter',_rainTooltip:'control'}]:[]),
-      {type:'line',label:'HRES',data:hCumMapped,borderColor:'#cc0000',borderWidth:2,borderDash:[7,4],pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter',_isHres:true,hidden:!window._toonHres,_rainTooltip:'hres'},
+      {type:'line',label:'Mediaan',data:cumMed,borderColor:'#aa278e',borderWidth:2.2,pointRadius:0,fill:false,tension:0,order:1,borderCapStyle:'butt',borderJoinStyle:'miter',_rainTooltip:'median'},
+      ...(cumCtrl?[{type:'line',label:'Controle',data:cumCtrl,borderColor:'#264ab1',borderWidth:2.6,pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter',_rainTooltip:'control'}]:[]),
+      {type:'line',label:'HRES',data:hCumMapped,borderColor:'#c3212c',borderWidth:2.8,borderDash:[7,4],pointRadius:0,fill:false,tension:0,order:2,borderCapStyle:'butt',borderJoinStyle:'miter',_isHres:true,hidden:!window._toonHres,_rainTooltip:'hres'},
     ]},
     options:{...cfgBase,
       plugins:{legend:{display:false},tooltip:{
@@ -3921,7 +3915,7 @@ async function laadScenario(lat,lon,naam,dagen,van,tot){
     [colors.koel.hex,'Koel scenario (mediaan + P25–P75)','lijn'],
     [colors.midden.hex,'Gemiddeld','lijn'],
     [colors.warm.hex,'Warm','lijn'],
-    ['#cc0000','HRES deterministisch','dash'],
+    ['#c3212c','HRES deterministisch','dash'],
   ]);
 
   chartTimestamps['canvas-scenario'] = ts;
@@ -3946,7 +3940,7 @@ async function laadScenario(lat,lon,naam,dagen,van,tot){
       ...clusterBand('koel',CL.koel),
       ...clusterBand('midden',CL.midden),
       ...clusterBand('warm',CL.warm),
-      {type:'line',data:hTemp,borderColor:'#cc0000',borderWidth:2,borderDash:[7,4],pointRadius:0,fill:false,tension:0,order:1,borderCapStyle:'butt',borderJoinStyle:'miter'},
+      {type:'line',data:hTemp,borderColor:'#c3212c',borderWidth:2.8,borderDash:[7,4],pointRadius:0,fill:false,tension:0,order:1,borderCapStyle:'butt',borderJoinStyle:'miter'},
     ]},
     options:{...cfgBase,
       interaction:{mode:'index',intersect:false},
@@ -4252,8 +4246,8 @@ function vergCelLegHtml(type){
       case 'temp': return [
         '<span><span class="lln" style="border-color:rgba(20,130,20,0.55)"></span>50 leden</span>',
         '<span><span class="lblk" style="background:rgba(20,130,20,0.40)"></span>IQR p25–p75</span>',
-        '<span><span class="lln dash" style="border-color:#cc00cc"></span>Mediaan</span>',
-        '<span><span class="lln" style="border-color:#2233bb"></span>Controle</span>',
+        '<span><span class="lln dash" style="border-color:#aa278e"></span>Mediaan</span>',
+        '<span><span class="lln" style="border-color:#264ab1"></span>Controle</span>',
         '<span><span class="lln dash" style="border-color:#1a1a1a"></span>Gemiddelde</span>',
         '<span><span class="lln dash" style="border-color:rgba(200,50,50,0.5)"></span>10°/20°C</span>',
         '<span><span class="ldot" style="background:#ff4444"></span>MOSMIX TX</span>',
@@ -4261,12 +4255,12 @@ function vergCelLegHtml(type){
       ];
       case 'neerslag': return [
         '<span><span class="lln" style="border-color:rgba(25,120,25,0.75)"></span>51 leden (mm/6u)</span>',
-        '<span><span class="lln" style="border-color:#cc00cc"></span>Mediaan</span>',
+        '<span><span class="lln" style="border-color:#aa278e"></span>Mediaan</span>',
       ];
       case 'neerslagsom': return [
         '<span><span class="lln" style="border-color:rgba(30,140,30,0.55)"></span>Cumulatief per lid</span>',
         '<span><span class="lblk" style="background:rgba(40,160,40,0.10)"></span>p10–p90</span>',
-        '<span><span class="lln" style="border-color:#cc00cc"></span>Mediaan totaal</span>',
+        '<span><span class="lln" style="border-color:#aa278e"></span>Mediaan totaal</span>',
       ];
       case 'scenario': return [
         '<span><span class="lln" style="border-color:#1e64c8"></span>Koel</span>',
@@ -4276,7 +4270,7 @@ function vergCelLegHtml(type){
       case 'wind': return [
         '<span><span class="lln" style="border-color:rgba(20,130,20,0.45)"></span>51 leden</span>',
         '<span><span class="lblk" style="background:rgba(68,187,68,0.22)"></span>IQR</span>',
-        '<span><span class="lln" style="border-color:#cc00cc"></span>Mediaan</span>',
+        '<span><span class="lln" style="border-color:#aa278e"></span>Mediaan</span>',
         '<span><span class="lln dash" style="border-color:rgba(255,140,60,0.85)"></span>Med. stoten</span>',
       ];
       case 'winddir': return [
@@ -4516,7 +4510,7 @@ async function laadVergPluim(idx,lat,lon,naam,type,dagen,model,van,tot,runContex
   }
   let apiTimes=[];
   const mLbl=model==='icon'?'ICON':model==='aifs'?'AIFS':'ECMWF';
-  const medK=model==='icon'?'#22aa22':'#cc00cc';
+  const medK=model==='icon'?'#22aa22':'#aa278e';
   const ensK=model==='icon'?'rgba(20,130,20,0.40)':'rgba(20,130,20,0.40)';
   const ensLijnK='rgba(20,120,20,0.60)'; // leden donkerder dan bandvulling (Weerplaza-stijl)
   const heeftSluitpunt=['neerslag','neerslagsom','neerslagkansen','sneeuw'].includes(type);
@@ -4561,7 +4555,7 @@ async function laadVergPluim(idx,lat,lon,naam,type,dagen,model,van,tot,runContex
         {type:'line',data:p25,borderColor:'transparent',backgroundColor:ensK,fill:'+1',pointRadius:0,tension:0,order:9},
         {type:'line',data:p75,borderColor:'transparent',fill:false,pointRadius:0,tension:0,order:9},
         {type:'line',data:tMed,borderColor:medK,borderWidth:2,borderDash:[8,5],pointRadius:0,fill:false,tension:0,order:1},
-        ...(tCtrlV?[{type:'line',data:tCtrlV,borderColor:'#2233bb',borderWidth:1.8,pointRadius:0,fill:false,tension:0,order:2}]:[]),
+        ...(tCtrlV?[{type:'line',data:tCtrlV,borderColor:'#264ab1',borderWidth:1.8,pointRadius:0,fill:false,tension:0,order:2}]:[]),
         {type:'line',data:tMeanV,borderColor:'#1a1a1a',borderWidth:1.6,borderDash:[2,4],pointRadius:0,fill:false,tension:0,order:2},
         ...(mosBol ? [
           {type:'line',data:mosTxData,borderColor:'transparent',backgroundColor:'#ff4444',pointRadius:ctx=>mosTxData[ctx.dataIndex]!=null?5:0,pointStyle:'circle',pointBorderColor:'white',pointBorderWidth:1.5,fill:false,order:0,spanGaps:false,showLine:false},
@@ -4913,7 +4907,7 @@ async function laadVergPluim(idx,lat,lon,naam,type,dagen,model,van,tot,runContex
       {type:'line',data:dpP25,borderColor:'transparent',backgroundColor:'rgba(51,187,51,0.12)',fill:'+1',pointRadius:0,tension:0,order:9},
       {type:'line',data:dpP75,borderColor:'transparent',fill:false,pointRadius:0,tension:0,order:9},
       {type:'line',data:dpMed,borderColor:'#22aa22',borderWidth:2,pointRadius:0,fill:false,tension:0,order:1},
-      ...(hDp2?[{type:'line',data:hDp2,borderColor:'#cc0000',borderWidth:2,borderDash:[7,4],pointRadius:0,fill:false,tension:0,order:0}]:[]),
+      ...(hDp2?[{type:'line',data:hDp2,borderColor:'#c3212c',borderWidth:2.8,borderDash:[7,4],pointRadius:0,fill:false,tension:0,order:0}]:[]),
     ];
     scales={x:{...cfgBase.scales.x},y:yAs('left','°C','#000')};
     tooltipCb={filter:item=>item.datasetIndex===mediaanIndex||(hDp2&&item.datasetIndex===mediaanIndex+1),callbacks:{label:ctx=>{
@@ -5540,7 +5534,7 @@ async function laadVergHres(idx,lat,lon,naam,type,dagen,van,tot,runContext=null)
     const pTemp=heeftPrev?ts.map(t=>pLookup[t]?.t??null):null;
     titel=`HRES – ${naam} – Temp · ${runNaam}`;
     datasets=[
-      {type:'line',data:fidx.map(i=>hres.hourly.temperature_2m[i]),borderColor:'#cc0000',borderWidth:2,pointRadius:0,fill:false,tension:0},
+      {type:'line',data:fidx.map(i=>hres.hourly.temperature_2m[i]),borderColor:'#c3212c',borderWidth:2.8,pointRadius:0,fill:false,tension:0},
       ...(pTemp&&pTemp.some(v=>v!==null)?[{type:'line',data:pTemp,borderColor:'rgba(238,120,120,0.6)',borderWidth:1.2,borderDash:[3,2],pointRadius:0,fill:false,tension:0,spanGaps:true}]:[]),
     ];
     scales={x:{...cfgBase.scales.x,ticks:{...cfgBase.scales.x.ticks,maxTicksLimit:8}},y:yAs('left','°C')};
@@ -5566,7 +5560,7 @@ async function laadVergHres(idx,lat,lon,naam,type,dagen,van,tot,runContext=null)
         {type:'line',data:pFF,borderColor:'rgba(204,0,0,0.35)',borderWidth:1,borderDash:[2,2],pointRadius:0,fill:false,tension:0},
         {type:'line',data:pFX,borderColor:'rgba(255,102,51,0.35)',borderWidth:1,borderDash:[2,2],pointRadius:0,fill:false,tension:0},
       ]:[]),
-      {type:'line',data:fidx.map(i=>hres.hourly.windspeed_10m[i]),borderColor:'#cc0000',borderWidth:2,pointRadius:0,fill:false,tension:0},
+      {type:'line',data:fidx.map(i=>hres.hourly.windspeed_10m[i]),borderColor:'#c3212c',borderWidth:2.8,pointRadius:0,fill:false,tension:0},
       {type:'line',data:fidx.map(i=>hres.hourly.windgusts_10m[i]),borderColor:'#ff6633',borderWidth:2,borderDash:[4,3],pointRadius:0,fill:false,tension:0},
     ];
     const windMax=Math.ceil(Math.max(
@@ -5601,7 +5595,7 @@ async function laadVergHres(idx,lat,lon,naam,type,dagen,van,tot,runContext=null)
     tooltipCb={callbacks:{label:ctx=>` ${ctx.datasetIndex===0&&pCloud?prevNaam:runNaam}: ${ctx.parsed.y.toFixed(0)}% bewolking`}};
   }else{
     titel=`HRES – ${naam}`;
-    datasets=[{type:'line',data:fidx.map(i=>hres.hourly.temperature_2m[i]),borderColor:'#cc0000',borderWidth:2,pointRadius:0,fill:false,tension:0}];
+    datasets=[{type:'line',data:fidx.map(i=>hres.hourly.temperature_2m[i]),borderColor:'#c3212c',borderWidth:2.8,pointRadius:0,fill:false,tension:0}];
     scales={x:{...cfgBase.scales.x},y:yAs('left','°C')};
     tooltipCb={};
   }
@@ -5805,8 +5799,8 @@ function vergCelLegItems(type){
     case 'temp': return [
       {kind:'line',color:'rgba(20,130,20,0.55)',label:'50 leden'},
       {kind:'block',color:'rgba(20,130,20,0.40)',label:'IQR p25–p75'},
-      {kind:'line',dash:true,color:'#cc00cc',label:'Mediaan'},
-      {kind:'line',color:'#2233bb',label:'Controle'},
+      {kind:'line',dash:true,color:'#aa278e',label:'Mediaan'},
+      {kind:'line',color:'#264ab1',label:'Controle'},
       {kind:'line',dash:true,color:'#1a1a1a',label:'Gemiddelde'},
       {kind:'line',dash:true,color:'rgba(200,50,50,0.5)',label:'10°/20°C'},
       {kind:'dot',color:'#ff4444',label:'MOSMIX TX'},
@@ -5814,12 +5808,12 @@ function vergCelLegItems(type){
     ];
     case 'neerslag': return [
       {kind:'line',color:'rgba(25,120,25,0.75)',label:'51 leden (mm/6u)'},
-      {kind:'line',color:'#cc00cc',label:'Mediaan'},
+      {kind:'line',color:'#aa278e',label:'Mediaan'},
     ];
     case 'neerslagsom': return [
       {kind:'line',color:'rgba(30,140,30,0.55)',label:'Cumulatief per lid'},
       {kind:'block',color:'rgba(40,160,40,0.10)',label:'p10–p90'},
-      {kind:'line',color:'#cc00cc',label:'Mediaan totaal'},
+      {kind:'line',color:'#aa278e',label:'Mediaan totaal'},
     ];
     case 'scenario': return [
       {kind:'line',color:'#1e64c8',label:'Koel'},
@@ -5829,7 +5823,7 @@ function vergCelLegItems(type){
     case 'wind': return [
       {kind:'line',color:'rgba(20,130,20,0.45)',label:'51 leden'},
       {kind:'block',color:'rgba(68,187,68,0.22)',label:'IQR'},
-      {kind:'line',color:'#cc00cc',label:'Mediaan'},
+      {kind:'line',color:'#aa278e',label:'Mediaan'},
       {kind:'line',dash:true,color:'rgba(255,140,60,0.85)',label:'Med. stoten'},
     ];
     case 'winddir': return [

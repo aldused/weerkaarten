@@ -42,18 +42,18 @@ function render(result,place,start,days){
  [0,3,1,4,2,5].forEach((panelIndex,i)=>{
   const c=panels[panelIndex];
   const ox=38+(i%2)*760,oy=130+Math.floor(i/2)*296,left=46,top=56,pw=652,ph=154,bw=pw/days,x=j=>left+j*bw,y=v=>top+ph-v/100*ph;
-  s+=`<g transform="translate(${ox},${oy})"><rect width="744" height="278" fill="white" stroke="#aaa"/><text x="372" y="23" text-anchor="middle" font-size="18" font-weight="700" fill="#222">${esc(c.title)}</text><text x="372" y="42" text-anchor="middle" font-size="12" fill="#555">${esc(c.detail)}</text>`;
-  for(let v=0;v<=100;v+=20){s+=`<path d="M${left} ${y(v)}h${pw}" stroke="#e0e4e8"/>`;for(const [tx,a] of [[left-6,'end'],[left+pw+6,'start']])s+=`<text x="${tx}" y="${y(v)+4}" text-anchor="${a}" font-size="11" fill="#444">${v}%</text>`;}
+  s+=`<g transform="translate(${ox},${oy})"><rect width="744" height="278" fill="white" stroke="#aaa"/><text x="46" y="24" font-size="19" font-weight="700" fill="#222">${esc(c.title)}</text><text x="698" y="43" text-anchor="end" font-size="12" fill="#555">${esc(c.detail)}</text>`;
+  for(let v=0;v<=100;v+=20){s+=`<path d="M${left} ${y(v)}h${pw}" stroke="#d5dde3"/>`;for(const [tx,a] of [[left-6,'end'],[left+pw+6,'start']])s+=`<text x="${tx}" y="${y(v)+4}" text-anchor="${a}" font-size="11" fill="#444">${v}%</text>`;}
   c.points.forEach((p,j)=>{
    const cx=x(j+.5),width=Math.max(4,bw*.6),d=new Date(p.time),show=days<=10||j%2===0;
-   s+=`<path d="M${x(j)} ${top}v${ph}" stroke="#e4e7ea" stroke-width=".6"/>`;
+   s+=`<path d="M${x(j)} ${top}v${ph}" stroke="#919ca7" stroke-width=".7"/>`;
    if(p.chance!==null){s+=`<rect data-probability="${p.chance}" x="${cx-width/2}" y="${y(p.chance)}" width="${width}" height="${Math.max(1,ph*p.chance/100)}" fill="${panelIndex<2?'#3488b5':'#7258ae'}"><title>${date(p.time)}: ${p.chance.toFixed(1)}% (${p.hits}/${p.count} leden)</title></rect><text x="${cx}" y="${Math.max(top+11,y(p.chance)-5)}" text-anchor="middle" font-size="11" fill="#273f54">${Math.round(p.chance)}%</text>`;}
    else s+=`<text x="${cx}" y="${top+ph-5}" text-anchor="middle" font-size="12" fill="#7a8790">—</text>`;
    if(show)s+=`<text x="${cx}" y="${top+ph+23}" text-anchor="middle" font-size="11" fill="#333">${['zo','ma','di','wo','do','vr','za'][d.getUTCDay()]}</text><text x="${cx}" y="${top+ph+37}" text-anchor="middle" font-size="10" fill="#333">${date(p.time)}</text>`;
   });
   s+=DN.svg({start,end:start+days*D,x:left,y:top+ph,width:pw,labels:false});
   const counts=c.points.map(p=>p.count).filter(n=>n>0);const coverage=counts.length?`${Math.min(...counts)}–${Math.max(...counts)} geldige leden per etmaal`:'Geen volledige ensemblegegevens';
-  s+=`<rect x="${left}" y="${top}" width="${pw}" height="${ph}" fill="none" stroke="#444" stroke-width=".8"/><text x="15" y="263" font-size="10" fill="#667">${esc(result.error||coverage)} · ontbrekende dagen blijven leeg</text></g>`;
+  s+=`<rect x="${left}" y="${top}" width="${pw}" height="${ph}" fill="none" stroke="#303842" stroke-width="1"/><text x="15" y="263" font-size="10" fill="#667">${esc(result.error||coverage)} · ontbrekende dagen blijven leeg</text></g>`;
  });
  return s+'<text x="38" y="1040" font-size="12" fill="#617789">Weerlab · ECMWF ensemble · vorstkansen uit dagextremen; bij ontbreken uit volledige uurreeksen</text><text x="38" y="1061" font-size="11" fill="#617789">Sneeuw: etmaalsom. Sneeuwdek: hoogste uurwaarde. Alleen leden met een compleet etmaal tellen mee. Ruwe modelkansen, niet gekalibreerd.</text></svg>';
 }

@@ -26,7 +26,7 @@ function render(rows,station,run,start,end){
  const label=t=>format(t,{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),clock=t=>format(t,{hour:'2-digit',minute:'2-digit'});
  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1580 1060" role="img" aria-labelledby="fog-title fog-desc" font-family="Arial,sans-serif"><title id="fog-title">${esc(station)} · Mistkans en verwacht zicht</title><desc id="fog-desc">Boven: officiële DWD-mistkans per uur. Onder: verwacht zicht in meters op het tijdstip. Nederlandse tijden met 00- en 12-markeringen. Ontbrekende waarden blijven leeg.</desc><rect width="1580" height="1060" fill="white"/><text x="38" y="45" font-size="28" font-weight="700" fill="#20394d">${esc(station)} · Mistkans en verwacht zicht</text><text x="38" y="76" font-size="15" fill="#50687a">DWD-MOSMIX · officiële mistkans en zichtverwachting · statistisch nabewerkt op basis van ICON en ECMWF</text><text x="38" y="103" font-size="13" fill="#617789">Run ${esc(label(Date.parse(run)))} · alle tijden Nederlands · dag-/nachtbalk: rood 06–18, blauw 18–06 uur</text><text x="38" y="139" font-size="18" font-weight="700" fill="#20394d">Kans op mist per uur (%)</text>`;
  function axes(t,hh){
-  let out='';const dates=new Map();for(let time=start;time<=end;time+=HOUR){const hour=Number(format(time,{hour:'2-digit',hourCycle:'h23'}));if(time<end){const key=dayKey(time);if(!dates.has(key))dates.set(key,{start:time,end:time+HOUR});else dates.get(key).end=time+HOUR;}if(time<end&&(hour<6||hour>=18))out+=`<rect x="${x(time)}" y="${t}" width="${w*HOUR/(end-start)}" height="${hh}" fill="#f0f3f8"/>`;
+  let out='';const dates=new Map();for(let time=start;time<=end;time+=HOUR){const hour=Number(format(time,{hour:'2-digit',hourCycle:'h23'}));if(time<end){const key=dayKey(time);if(!dates.has(key))dates.set(key,{start:time,end:time+HOUR});else dates.get(key).end=time+HOUR;}
   }
   out+=DN.svg({start,end,x:left,y:t+hh,width:w});
  return out;
@@ -39,7 +39,7 @@ function render(rows,station,run,start,end){
  s+=`<rect x="${left}" y="${vy(1000)}" width="${w}" height="${vtop+vh-vy(1000)}" fill="#ead9b6" opacity=".28"/>`;
  [50,250,500,1000,5000,10000].forEach(v=>{s+=`<path d="M${left},${vy(v)}h${w}" stroke="${v<=1000?'#c7a677':'#d9e2ea'}" stroke-dasharray="${v<=1000?'4 4':'none'}"/><text x="${left-12}" y="${vy(v)+4}" text-anchor="end" font-size="12" fill="#50687a">${v===50?'≤50':v===10000?'≥10.000':v.toLocaleString('nl-NL')} m</text>`;});
  let path='',previous=null;for(const p of rows){if(!finite(p.visibility)){previous=null;continue;}path+=(previous!==null&&p.time-previous<=HOUR?'L':'M')+x(p.time)+','+vy(p.visibility);previous=p.time;}
- s+=`<path data-visibility-line="true" d="${path}" fill="none" stroke="#98551e" stroke-width="2"/>`;
+ s+=`<path data-visibility-line="true" d="${path}" fill="none" stroke="#98551e" stroke-width="3"/>`;
  for(const p of rows){if(!finite(p.visibility))continue;s+=`<circle data-visibility-point="true" cx="${x(p.time)}" cy="${vy(p.visibility)}" r="3" fill="#98551e"><title>${esc(label(p.time))}: verwacht zicht ${p.visibility.toLocaleString('nl-NL')} meter</title></circle>`;}
  if(!rows.some(p=>finite(p.visibility)))s+='<text x="800" y="640" text-anchor="middle" font-size="18" fill="#617789">Geen zichtverwachting beschikbaar; mistkansen blijven hierboven zichtbaar.</text>';
  s+='<text x="38" y="841" font-size="17" font-weight="700" fill="#20394d">Per getoonde dag: hoogste uurkans en laagste zicht</text>';
