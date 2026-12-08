@@ -667,9 +667,17 @@ function drawPlume() {
     : D.days.flatMap((_, i) => [q(vals('tx', i), .9), q(vals('tn', i), .1), st.tx[0][i], st.tn[0][i]]).filter(v => v != null);
   const lo = Math.floor((Math.min(...all) - 1) / 2) * 2, hi = Math.ceil((Math.max(...all) + 1) / 2) * 2;
   const cw = (W - L - R) / N, X = i => L + cw * (i + .5), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  if (lo < 0) {
+    const edge=Y(Math.min(0,hi));
+    svg.append(el('rect',{class:'temp-frost-zone',x:L,y:edge,width:W-L-R,height:H-B-edge,fill:'#bedfff','fill-opacity':.35}));
+  }
+  if (hi > 10) {
+    const edge=Y(Math.max(10,lo));
+    svg.append(el('rect',{class:'temp-warm-zone',x:L,y:T,width:W-L-R,height:edge-T,fill:'#ffd2d2','fill-opacity':.32}));
+  }
   D.days.forEach((_, i) => {
     const x = L + cw * i;
-    if (i === sel) svg.append(el('rect', {x:x+1,y:T,width:cw-2,height:H-T-B,fill:'#f1f6fc'}));
+    if (i === sel) svg.append(el('rect', {x:x+1,y:T,width:cw-2,height:H-T-B,fill:'#f1f6fc','fill-opacity':.38}));
     if (i) svg.append(el('line', {x1:x,x2:x,y1:T,y2:H-B,stroke:'#919ca7','stroke-width':.85}));
   });
   svg.append(el('rect',{x:L,y:T,width:W-L-R,height:H-T-B,fill:'none',stroke:'#303842','stroke-width':.85}));

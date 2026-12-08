@@ -648,6 +648,19 @@ function buildPanelSvg({ox, oy, panelW=PANEL_W, panelH=PANEL_H, title, ensemble,
 
   s += `<rect x="${ox}" y="${oy}" width="${panelW}" height="${panelH}" fill="#ffffff"/>`;
 
+  // Temperatuurzones achter het raster, begrensd door de zichtbare schaal.
+  if (shadeBelowFreezing) {
+    const top = oy + PM.t, bottom = top + plotH;
+    if (yMin < 0) {
+      const edge = yToPx(Math.min(0, yMax));
+      s += `<rect class="temp-frost-zone" x="${ox+PM.l}" y="${edge}" width="${plotW}" height="${bottom-edge}" fill="#bedfff" fill-opacity="0.35"/>`;
+    }
+    if (yMax > 10) {
+      const edge = yToPx(Math.max(10, yMin));
+      s += `<rect class="temp-warm-zone" x="${ox+PM.l}" y="${top}" width="${plotW}" height="${edge-top}" fill="#ffd2d2" fill-opacity="0.32"/>`;
+    }
+  }
+
   for (const tick of timeTicks) {
     const px=timeToPx(tick.time),midnight=tick.local.hour===0;
     s += `<line x1="${px.toFixed(1)}" y1="${oy+PM.t}" x2="${px.toFixed(1)}" y2="${oy+PM.t+plotH}" stroke="${midnight?'#919ca7':'#e5e9ec'}" stroke-width="${midnight?1.7:1}"/>`;

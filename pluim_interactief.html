@@ -734,12 +734,25 @@ const frostBackground = {
   id: 'frostBackground',
   beforeDraw({ctx, chartArea, scales}) {
     const axis = scales.y;
-    if (!chartArea || !axis || axis.min > 0 || axis.max < 0) return;
-    const zero = axis.getPixelForValue(0);
+    if (!chartArea || !axis || axis.max <= axis.min) return;
+    const clamp = value => Math.max(chartArea.top, Math.min(chartArea.bottom, axis.getPixelForValue(value)));
+    const width = chartArea.right-chartArea.left;
     ctx.save();
-    ctx.strokeStyle = '#242830';
-    ctx.lineWidth = 1.7;
-    ctx.beginPath(); ctx.moveTo(chartArea.left, zero); ctx.lineTo(chartArea.right, zero); ctx.stroke();
+    if (axis.min < 0) {
+      const edge=clamp(0);
+      ctx.fillStyle='rgba(190,223,255,.35)';
+      ctx.fillRect(chartArea.left,edge,width,chartArea.bottom-edge);
+    }
+    if (axis.max > 10) {
+      const edge=clamp(10);
+      ctx.fillStyle='rgba(255,210,210,.32)';
+      ctx.fillRect(chartArea.left,chartArea.top,width,edge-chartArea.top);
+    }
+    if (axis.min <= 0 && axis.max >= 0) {
+      const zero=clamp(0);
+      ctx.strokeStyle='#242830';ctx.lineWidth=1.7;
+      ctx.beginPath();ctx.moveTo(chartArea.left,zero);ctx.lineTo(chartArea.right,zero);ctx.stroke();
+    }
     ctx.restore();
   }
 };

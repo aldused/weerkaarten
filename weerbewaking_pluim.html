@@ -687,6 +687,19 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
 
   s += `<rect x="${ox}" y="${oy}" width="${PANEL_W}" height="${PANEL_H}" fill="#ffffff"/>`;
 
+  // Temperatuurzones achter het raster, begrensd door de zichtbare schaal.
+  if (shadeBelowFreezing) {
+    const top = oy + plotTop, bottom = top + plotHeight;
+    if (yMin < 0) {
+      const edge = yToPx(Math.min(0, yMax));
+      s += `<rect class="temp-frost-zone" x="${ox+PM.l}" y="${edge}" width="${PLOT_W}" height="${bottom-edge}" fill="#bedfff" fill-opacity="0.35"/>`;
+    }
+    if (yMax > 10) {
+      const edge = yToPx(Math.max(10, yMin));
+      s += `<rect class="temp-warm-zone" x="${ox+PM.l}" y="${top}" width="${PLOT_W}" height="${edge-top}" fill="#ffd2d2" fill-opacity="0.32"/>`;
+    }
+  }
+
   // Lichte hulplijnen per zes uur; elke Nederlandse kalenderdag begint bij de donkere lijn.
   const dayLabels = [];
   let dayStart = startMs;

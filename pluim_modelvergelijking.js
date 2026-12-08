@@ -46,6 +46,12 @@ function panel(r,field,domain,scale,ox,oy,index){
  const cloud=field.startsWith('cloud_cover');
  const info=FIELDS[field],has=r.members.some(a=>a.some(finite)),control=r.keys.indexOf(field);
  let s=`<g transform="translate(${ox},${oy})"><rect width="${w}" height="${h}" fill="#fff" stroke="#aaa"/><text x="${left}" y="22" font-size="19" font-weight="700" fill="#1a1a1a">${esc(r.name)} · ${info.title} (${info.unit})</text><text x="${left+pw}" y="36" text-anchor="end" font-size="11" fill="#444">${esc(r.place)} · ${esc(r.runLabel||'Runtijd niet beschikbaar')}</text>`;
+ if(field==='temperature_2m'){
+  if(scale[0]<0){const edge=y(Math.min(0,scale[1]));
+   s+=`<rect class="temp-frost-zone" x="${left}" y="${edge}" width="${pw}" height="${top+ph-edge}" fill="#bedfff" fill-opacity=".35"/>`;}
+  if(scale[1]>10){const edge=y(Math.max(10,scale[0]));
+   s+=`<rect class="temp-warm-zone" x="${left}" y="${top}" width="${pw}" height="${edge-top}" fill="#ffd2d2" fill-opacity=".32"/>`;}
+ }
  const tickStep=field==='wind_speed_10m'?1:field==='temperature_2m'?5:field==='wind_gusts_10m'?20:([1,2,5,10,20,50,100,200].find(n=>n>=scale[1]/5)||Math.ceil(scale[1]/5));
  const ticks=Math.max(1,Math.round((scale[1]-scale[0])/tickStep));
  const tickValues=field==='wind_speed_10m'?Array.from({length:13},(_,i)=>({v:bftSpeed(i),label:i})).filter(t=>t.v<=scale[1]):Array.from({length:ticks+1},(_,j)=>({v:scale[0]+j/ticks*(scale[1]-scale[0]),label:Number((scale[0]+j/ticks*(scale[1]-scale[0])).toFixed(1))}));
