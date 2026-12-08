@@ -668,8 +668,10 @@ Stijl:
 - duiding: hoogstens 2 zinnen meteorologische context, ALLEEN als de bron de oorzaak of situatie noemt (bv. "een diepe depressie boven de Golf van Biskaje"); anders null.
 - plaats/regio: zoals de bron (Nederlandse spelling als die gangbaar is), land als ISO2.
 
+- bron_ids: geef maximaal drie nummers van de bronregels die de hoofdfeiten in je Nederlandse tekst echt dragen. Een nummer in ARTIKEL verwijst naar dezelfde bronregel. Bij twijfel geen nummer.
+
 Antwoord ALLEEN met JSON:
-{{"dossiers":[{{"id":"…","kop":"…","samenvatting":"…","details":["…"],"cijfers":[],"duiding":null,"soort":"{'|'.join(SOORTEN)}","type":"{'|'.join(TYPES)}","cat":"…","land":"..","plaats":null,"regio":null,"bevestigd":true,"tegenstrijdig":null,"relevant":true}}]}}
+{{"dossiers":[{{"id":"…","kop":"…","samenvatting":"…","details":["…"],"cijfers":[],"duiding":null,"soort":"{'|'.join(SOORTEN)}","type":"{'|'.join(TYPES)}","cat":"…","land":"..","plaats":null,"regio":null,"bevestigd":true,"tegenstrijdig":null,"bron_ids":[1,2],"relevant":true}}]}}
 Zet "relevant": false als het dossier bij nader inzien geen weernieuws is (dan mag de rest leeg)."""
 
 
@@ -726,15 +728,14 @@ def schrijf_dossiers(items, dossiers, nu, cfg, bulk):
         groep = kand[start:start + 6]
         blokken, bronteksten = [], {}
         for d in groep:
-            regels = [f"- [{it['taal']}] {it['outlet']} ({B.BRONNEN.get(it['bron'], {}).get('soort', '?')}, "
-                      f"{it['tijd'][:16]} UTC): {it['titel']}" + (f" — {it['tekst'][:300]}" if it['tekst'] else '')
-                      for it in d['_its']]
-            teksten = [f"ARTIKEL {it['outlet']}:\n{it['volledig']}" for it in d['_beste'] if it.get('volledig')]
+            regels = [bronregel(it) for it in d['_its']]
+            nummers = {it['k']: n for n, it in enumerate(d['_its'], 1)}
+            teksten = [f"ARTIKEL {nummers[it['k']]} {it['outlet']}:\n{it['volledig']}" for it in d['_beste'] if it.get('volledig')]
             vorige = f"\nEerdere versie (alleen bijwerken als er nieuwe feiten zijn): {d['kop']} — {d.get('samenvatting', '')}" \
                 if d.get('kop') else ''
             fb = f"\nLet op, vorige versie afgekeurd: {d['_afkeur']}" if d.get('_afkeur') else ''
             blokken.append(f"=== DOSSIER {d['id']} (triage: {d['land']}, {d['cat']}, {d['soort']}){vorige}{fb}\n"
-                           + '\n'.join(regels) + ('\n\n' + '\n\n'.join(teksten) if teksten else ''))
+                           + '\n'.join(f'{nr}. {regel}' for nr, regel in enumerate(regels, 1)) + ('\n\n' + '\n\n'.join(teksten) if teksten else ''))
             bronteksten[d['id']] = '\n'.join(regels + teksten)
         prompt = f"Nu: {nu:%A %d %B %Y %H:%M} UTC (Nederlandse tijd {nu.astimezone(TZ):%H:%M}).\n\n" + '\n\n'.join(blokken)
         try:
@@ -745,7 +746,7 @@ def schrijf_dossiers(items, dossiers, nu, cfg, bulk):
         per_id = {o.get('id'): o for o in uit.get('dossiers', []) if isinstance(o, dict)}
         for d in groep:
             o = per_id.get(d['id'])
-            d.pop('_its', None)
+            redactie_ids = [it['k'] for it in d.pop('_its', [])]
             d.pop('_beste', None)
             d['schrijfrondes'] = d.get('schrijfrondes', 0) + 1
             if not o:
@@ -758,6 +759,10 @@ def schrijf_dossiers(items, dossiers, nu, cfg, bulk):
                 d['_afkeur'] = probleem  # één herkansing in de volgende ronde, met de reden erbij
                 continue
             schrijf_in(d, o, nu, probleem)
+            d['redactie_bron_ids'] = redactie_ids
+            voorgesteld = o.get('bron_ids')
+            d['bron_keuze_ids'] = [redactie_ids[n - 1] for n in voorgesteld[:3]
+                                   if type(n) is int and 1 <= n <= len(redactie_ids)] if isinstance(voorgesteld, list) else []
             (WORK / 'bronteksten').mkdir(parents=True, exist_ok=True)
             (WORK / 'bronteksten' / f"{d['id']}.txt").write_text(bronteksten[d['id']])
             geschreven += 1
@@ -924,6 +929,60 @@ def passende_waarschuwing(d, w_data, nu):
             'betekenis': w0['betekenis']}
 
 
+def bronregel(it):
+    return (f"- [{it['taal']}] {it['outlet']} ({B.BRONNEN.get(it['bron'], {}).get('soort', '?')}, "
+            f"{it['tijd'][:16]} UTC): {it['titel']}" + (f" — {it['tekst'][:300]}" if it['tekst'] else ''))
+
+
+def bronvermelding(it):
+    bb = B.BRONNEN.get(it['bron'], {})
+    return {'naam': it.get('outlet'), 'via': bb.get('naam') if bb.get('soort') == 'aggregator' else None,
+            'url': it.get('url_echt') or it.get('url'), 'titel': it.get('titel'), 'taal': it.get('taal'),
+            'tijd': it.get('tijd'), 'soort': bb.get('soort'),
+            'officieel': bb.get('soort') in ('instituut', 'organisatie')
+            or bool(B.INSTITUUT_NAAM.search(it.get('outlet') or ''))}
+
+
+def redactiebronnen(d, its):
+    """Alleen aantoonbare invoer van deze tekst, los van andere dossierberichten."""
+    ids = d.get('redactie_bron_ids')
+    if ids is None:
+        # Oude berichten: match de exacte bronregel uit de bewaarde redactieronde.
+        # Als de bron niet meer bewaard is of niet exact overeenkomt: niet raden.
+        if not re.fullmatch(r'[A-Za-z0-9_-]+', d['id']):
+            return []
+        try:
+            regels = {r for r in (WORK / 'bronteksten' / (d['id'] + '.txt')).read_text().splitlines()
+                       if r.startswith('- [')}
+        except (OSError, UnicodeError):
+            return []
+        if not regels:
+            return []
+        opties = [i for i in its if all(k in i for k in ('taal', 'outlet', 'tijd', 'titel', 'tekst'))
+                   and bronregel(i).splitlines()[0] in regels]
+    else:
+        bronset = set(ids)
+        opties = [i for i in its if i.get('k') in bronset]
+    tekst = ' '.join((d.get(k) or '') for k in ('kop', 'samenvatting', 'duiding')).casefold()
+    aangewezen = set(d.get('bron_keuze_ids', []))
+    def genoemd(i):
+        return bool(i.get('outlet') and re.search(
+            r'(?<!\w)' + re.escape(i['outlet'].casefold()) + r'(?!\w)', tekst))
+    opties.sort(key=lambda i: (i.get('k') in aangewezen, genoemd(i),
+        bool(bronvermelding(i)['officieel']), bool(i.get('volledig'))), reverse=True)
+    uit, gezien = [], set()
+    for i in opties:
+        b = bronvermelding(i)
+        if not b['naam'] or not b['url'] or b['url'] in gezien:
+            continue
+        gezien.add(b['url'])
+        b['aangehaald'] = bool(i.get('k') in aangewezen or genoemd(i) or len(opties) == 1)
+        uit.append(b)
+        if len(uit) >= 12:
+            break
+    return uit
+
+
 def selectie(items, dossiers, nu, cfg, w_data, status, gdacs=()):
     uit = []
     for d in dossiers.values():
@@ -951,14 +1010,8 @@ def selectie(items, dossiers, nu, cfg, w_data, status, gdacs=()):
         vast = d['id'] in cfg['vastgezet']
         geo = G.zoek(d['land'], d.get('plaats'), d.get('regio'))
         land_ = G.land(d['land']) or {}
-        bronnen = []
-        for i in its[:14]:
-            bb = B.BRONNEN.get(i['bron'], {})
-            bronnen.append({'naam': i['outlet'], 'via': bb.get('naam') if bb.get('soort') == 'aggregator' else None,
-                            'url': i.get('url_echt') or i['url'], 'titel': i['titel'], 'taal': i['taal'],
-                            'tijd': i['tijd'], 'soort': bb.get('soort'),
-                            'officieel': bb.get('soort') in ('instituut', 'organisatie')
-                            or bool(B.INSTITUUT_NAAM.search(i['outlet'] or ''))})
+        bronnen = [bronvermelding(i) for i in its[:14]]
+        redactie = redactiebronnen(d, its)
         uit.append({
             'id': d['id'], 'kop': d['kop'], 'samenvatting': d.get('samenvatting'), 'details': d.get('details') or [],
             'cijfers': d.get('cijfers') or [], 'duiding': d.get('duiding'), 'soort': d['soort'], 'type': d['type'],
@@ -966,7 +1019,7 @@ def selectie(items, dossiers, nu, cfg, w_data, status, gdacs=()):
             'regio': d.get('regio'), 'geo': geo, 'groepen': G.groepen(d['land'], geo and geo['lat'], geo and geo['lon']),
             'score': 100 + s if vast else s, 'score_delen': delen, 'eerste': d['eerste'], 'laatste_bron': d['laatste'],
             'inhoud_bijgewerkt': d.get('inhoud_bijgewerkt'), 'tekst_eerst': d.get('tekst_eerst'),
-            'bronnen': bronnen, 'n_berichten': len(its), 'n_media': len(outlets), 'officieel': offic,
+            'bronnen': bronnen, 'redactiebronnen': redactie, 'n_berichten': len(its), 'n_media': len(outlets), 'officieel': offic,
             'bevestigd': d.get('bevestigd'), 'tegenstrijdig': d.get('tegenstrijdig'), 'verificatie': d['verificatie'],
             'vastgezet': vast, 'uitgelicht': d['id'] in cfg['uitgelicht'], 'waarschuwing': w,
         })
