@@ -1424,14 +1424,14 @@ const MENU_PRODUCTS = [
     "restricted": false
   },
   {
-    "id": "landelijk-voorleesweer",
-    "name": "Landelijk voorleesweer",
+    "id": "radio-tekst-kort",
+    "name": "Radio Tekst Kort",
     "description": "Landelijke voorleesteksten voor de nieuwslezer",
     "category": "professioneel",
     "type": "vak",
     "section": "Studio",
     "icon": "tekst",
-    "href": "index.html#landelijk-voorleesweer",
+    "href": "index.html#radio-tekst-kort",
     "src": "landelijk-voorleesweer.html",
     "thumbnail": null,
     "facets": {},
