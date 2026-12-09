@@ -1422,6 +1422,21 @@ const MENU_PRODUCTS = [
     "facets": {},
     "keywords": "Kranten krant redactie weerbericht Volkskrant Trouw Parool AD concepten teksten tekenlimiet",
     "restricted": false
+  },
+  {
+    "id": "landelijk-voorleesweer",
+    "name": "Landelijk voorleesweer",
+    "description": "Landelijke voorleesteksten voor de nieuwslezer",
+    "category": "professioneel",
+    "type": "vak",
+    "section": "Studio",
+    "icon": "tekst",
+    "href": "index.html#landelijk-voorleesweer",
+    "src": "landelijk-voorleesweer.html",
+    "thumbnail": null,
+    "facets": {},
+    "keywords": "radio nieuwslezer Buienradar weerbericht voorleestekst",
+    "restricted": false
   }
 ];
 const MENU_LABELS = {
