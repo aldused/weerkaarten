@@ -228,7 +228,7 @@ import {precipitationKind,precipitationLegend,precipitationColors as pColors,
 import {radarLevels,radarColors,radarTicks,radarSources,radarExplanation,estimateReflectivity} from './radar-reflectivity.js?v=20261209-vierluik';
 import {createFrameCache,preloadPolicy} from './frame-cache.js?v=20261127-kaartbuffer';
 import {elevationLabels,freezingLevels,freezingColors} from './height-levels.js';
-import {visibilityMinima} from './visibility-labels.js?v=20261122-bereik';
+import {visibilityMinima,visibilityLevels,visibilityColors,visibilityRanges} from './visibility-labels.js?v=20261209-kaartwaarden';
 import {cloudBaseLevels,cloudBaseColors,heightLabels} from './cloud-base.js?v=20261122-nulgradenniveau-voet';
 import {borderLines} from './border-lines.js?v=20261122-bereik';
 import {boundaryLines} from './boundaries.js?v=20261122-bereik';
@@ -398,8 +398,6 @@ const rgb = color => 'rgb(' + color.join(',') + ')';
 const css = hex => [1,3,5].map(i => parseInt(hex.slice(i,i+2),16));
 const sunshineTotalRGB = sunshineTotalColors.map(css);
 function visibilityText(meters){return !Number.isFinite(meters)||meters<0?'—':meters<100?'<100 m':meters<1000?num(meters)+' m':num(meters/1000,meters<10000?1:0)+' km';}
-const visibilityLevels=[0,200,500,1000,2000,5000,10000,20000];
-const visibilityColors=['#764f91','#ab779e','#ddb18c','#f2d58c','#c5dbb5','#94c7c7','#b5d9e8','#e7f1f7'];
 const visibilityRGB=visibilityColors.map(css);
 const radarRGB = radarColors.map(css);
 const radarPixels=Array.from({length:121},(_,v)=>radarRGB[radarLevels.findLastIndex(level=>v>=level)]);
@@ -651,13 +649,16 @@ function paintRaster(ctx,fields){
         if(layer==='cloudBase'){
           out[pos]=232;out[pos+1]=239;out[pos+2]=244;out[pos+3]=200;
           if((xx+yy)%14===0){out[pos]=142;out[pos+1]=161;out[pos+2]=176;out[pos+3]=90;}
-        }else if(['sdep','frz','td2m','windchill','sunTotal'].includes(layer) && (xx+yy)%8<3){out[pos]=117;out[pos+1]=131;out[pos+2]=149;out[pos+3]=85;}
+        }else if(['vis','sdep','frz','td2m','windchill','sunTotal'].includes(layer) && (xx+yy)%8<3){out[pos]=117;out[pos+1]=131;out[pos+2]=149;out[pos+3]=85;}
         continue;
       }
       if(['t2m','td2m','windchill'].includes(layer)) color=tempLut[clamp(Math.floor(v)+52,0,tempLut.length-1)];
       else if(upperLut[layer]) color=upperLut[layer][clamp(Math.floor(v)+72,0,109)];
       else if(layer==='cloudBase') color=css(cloudBaseColors[Math.max(0,cloudBaseLevels.findLastIndex(limit=>v>=limit))]);
-      else if(layer==='vis') color=visibilityRGB[Math.max(0,visibilityLevels.findLastIndex(limit=>v>=limit))];
+      else if(layer==='vis'){
+        if(v<0)continue;
+        color=visibilityRGB[Math.max(0,visibilityLevels.findLastIndex(limit=>v>=limit))];
+      }
       else if(layer==='ptot') color=totalRGB[Math.max(0,totals.findLastIndex(t=>v>=t))];
       else if(layer==='sdep') color=snowRGB[Math.max(0,snowLevels.findLastIndex(t=>v>=t))];
       else if(layer==='frz') color=freezingRGB[Math.max(0,freezingLevels.findLastIndex(t=>v>=t))];
@@ -734,6 +735,19 @@ const valueAnchors=[
   ...['Groningen','Leeuwarden','Den Helder','Assen','Alkmaar','Zwolle','Enschede','Lelystad','Amsterdam','Utrecht','Rotterdam','Arnhem','Middelburg','Breda','Eindhoven','Antwerpen','Gent','Brugge','Brussel','Maastricht','Luik','Charleroi','Namen','Luxemburg','Trier','Duinkerken']
     .map(name=>geo.places.find(p=>p.naam===name)).filter(Boolean)
 ];
+// Stable supplemental locations, independent of model, forecast hour and window size.
+const addedValueAnchors=[
+  [4.23,53.35],[4.54,52.95],[5.23,53.28],[5.72,53.43],[6.68,53.42],
+  [4.84,52.39],[5.24,52.62],[5.64,52.35],[6.02,52.60],[6.77,52.78],
+  [3.39,52.38],[3.92,52.21],[4.64,52.15],[5.58,52.09],[6.24,52.21],[6.57,51.96],[7.06,52.32],
+  [3.85,51.60],[4.10,51.73],[4.97,51.83],[5.31,51.71],[6.17,51.54],[6.57,51.37],
+  [3.61,51.19],[4.54,51.22],[5.37,51.10],[5.59,51.39],[5.88,51.13],[6.21,50.96],
+  [2.77,51.12],[3.23,50.74],[4.03,50.54],[4.65,50.85],[5.31,50.45],[6.43,50.36],
+  [3.24,54.15],[4.19,54.10],[5.22,54.08],[6.20,54.06],[7.19,53.92],
+  [2.83,53.38],[3.71,53.02],[7.31,53.19],[7.78,52.61],[7.62,51.85],
+  [2.51,50.23],[4.84,50.17],[5.48,49.94],[6.69,49.86],[7.49,50.37]
+].map(([lon,lat])=>({lon,lat}));
+const denseValueLayers=new Set(['t2m','td2m','t850','t500','windchill','ws','gust','vis']);
 function mapHeightLabels(ctx,fields){
  const freezing=state.layer==='frz';
  const heightReference=freezing?'boven zeeniveau':'boven de grond';
@@ -776,18 +790,21 @@ function cityLabels(ctx,fields){
   const font=Math.round(clamp(16+(width-420)/140,16,26));
   const marked=[], spoken=[];
   const visibility=state.layer==='vis';
+  const dense=denseValueLayers.has(state.layer)&&width>=355;
   const extraSpacing=visibility||state.layer==='sunTotal';
-  const minX=visibility?0:font*3.5;
-  const minY=font*(composite?2.5:extraSpacing?2:1.8);
-  const anchors=visibility?valueAnchors.map(p=>({...p,value:layerValue(fields,'vis',...gridPoint(p.lon,p.lat))})).sort((a,b)=>a.value-b.value):valueAnchors;
-  const candidates=visibility?[...visibilityMinima(fields.vis,grid,xy,{width,height,font}),...anchors]:anchors;
-  const budget=visibility?Math.max(12,Math.min(80,Math.floor(width*height/(font*font*24)))):Infinity;
+  const minX=visibility?0:font*(dense?2.65:3.5);
+  const minY=font*(composite?2.5:extraSpacing?2:dense?1.55:1.8);
+  const points=dense?[...valueAnchors,...addedValueAnchors]:valueAnchors;
+  const anchors=visibility?points.map(p=>({...p,value:layerValue(fields,'vis',...gridPoint(p.lon,p.lat))})).sort((a,b)=>a.value-b.value):points;
+  const budget=visibility?Math.max(12,Math.min(66,Math.floor(width*height/(font*font*(dense?16:24))))):dense?Math.min(56,Math.max(15,Math.floor(width*height/(font*font*17)))):Infinity;
+  const fogMinima=visibility?visibilityMinima(fields.vis,grid,xy,{width,height,font}).slice(0,Math.floor(budget*.44)):[];
+  const candidates=visibility?[...fogMinima,...anchors]:anchors;
   for(const p of candidates){
     if(spoken.length>=budget)break;
     const [x,y]=xy(p.lon,p.lat),[i,j]=gridPoint(p.lon,p.lat);
     if(x<32||x>width-32||y<48||y>height-24||i<0||j<0||i>grid.w-1||j>grid.h-1)continue;
     const value=visibility&&Number.isFinite(p.value)?p.value:composite?bilinear(fields.t2m,i,j):['rate','radar'].includes(state.layer)?fields[state.layer]?.[index(i,j)]:layerValue(fields,state.layer,i,j);
-    if(!Number.isFinite(value)||(state.layer==='radar'&&value<radarLevels[0]))continue;
+    if(!Number.isFinite(value)||(visibility&&value<0)||(state.layer==='radar'&&value<radarLevels[0]))continue;
     const text=composite||temperatureLayers.includes(state.layer)?num(value,1)+'°':
       state.layer==='ws'?toWind(value,false,true):
       state.layer==='vis'?visibilityText(value):
@@ -951,10 +968,10 @@ function updateLegend(){
     note(description||'Type volgens ECMWF waar neerslag wordt verwacht.');
    }else if(state.layer==='vis'){
     const scale=labelNode('div','','class-legend');
-    const labels=['<200 m','200–500 m','500 m–1 km','1–2 km','2–5 km','5–10 km','10–20 km','≥20 km'];
-    labels.forEach((label,i)=>scale.append(legendRow(label,visibilityColors[i])));
+    visibilityRanges.forEach((label,i)=>scale.append(legendRow(label,visibilityColors[i])));
+    scale.append(legendRow('Geen zichtwaarde','repeating-linear-gradient(135deg,#d9e3eb 0 2px,#7b859533 2px 4px)'));
     target.append(scale);
-    note('Modelzicht onder 1 km in meters, vanaf 1 km in kilometers. Waarden onder 100 m worden als <100 m weergegeven; nul is geen exacte zichtafstand. De laagste zichtwaarden krijgen voorrang: de getallen in mistgebieden tonen lokale minima uit het modelrooster. Elders worden vaste vergelijkingspunten gebruikt.');
+    note('Modelzicht onder 1 km in meters, vanaf 1 km in kilometers. Waarden onder 100 m worden als <100 m weergegeven; nul is geen exacte zichtafstand. Donkerpaars markeert de kleinste zichtafstanden. De laagste zichtwaarden krijgen voorrang: de getallen in mistgebieden tonen lokale minima uit het modelrooster. Elders worden vaste vergelijkingspunten gebruikt.');
   }else if(state.layer==='windDir'){
     note('De pijl wijst met de wind mee. Bij aanwijzen: richting waar de wind vandaan komt, en snelheid in km/u en Bft.');
   }else if(state.layer==='rate'){
@@ -1251,10 +1268,16 @@ let requestID=0;
 function showNotice(message='',id='notice'){
   $(id).textContent=message;$(id).hidden=!message;
 }
+const visibilityAvailability=new WeakMap();
+function hasUsableVisibility(field){
+  if(!field)return false;
+  if(!visibilityAvailability.has(field))visibilityAvailability.set(field,field.some(value=>Number.isFinite(value)&&value>=0));
+  return visibilityAvailability.get(field);
+}
 function noticeFor(f,step){
   if(state.layer==='sunTotal'&&!f?.sunTotal)return 'Onvoldoende zonduurgegevens voor deze periode.';
   if(f?.nativeSource&&state.layer!=='weather'&&!fieldForLayer(f,state.layer))return 'Deze kaartlaag wordt voor dit model niet door de bron geleverd.';
-  if(state.layer==='vis'&&!f?.vis)return 'Voor deze modelrun of verwachtingstijd is geen zichtveld beschikbaar.';
+  if(state.layer==='vis'&&!hasUsableVisibility(f?.vis))return 'Voor deze modelrun of verwachtingstijd is geen zichtveld beschikbaar.';
   if(state.layer==='td2m'&&!f?.td2m){
     return 'Voor deze modelrun of verwachtingstijd is geen dauwpunttemperatuur beschikbaar.';
   }

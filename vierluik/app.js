@@ -2,6 +2,7 @@ import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261123-zonuren-geler';
 import {elevationLabels,freezingLevels,freezingColors} from './height-levels.js';
 import {readCatalog} from './data-source.js?v=20261128-modelradar';
+import {visibilityColors,visibilityTicks} from './visibility-labels.js?v=20261209-kaartwaarden';
 import {rainRateColors,rainRateTicks,weatherCloudColors,fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261209-vierluik';
 import {radarColors,radarTicks,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261209-vierluik';
 import {cloudBaseLevels,cloudBaseColors,heightLabels} from './cloud-base.js?v=20261122-nulgradenniveau-voet';
@@ -231,7 +232,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  for(const b of nav.querySelectorAll('button[data-card]'))b.hidden=narrow&&Number(b.dataset.card)>=layout;
 }
-const MAP_URL='map.html?v=20261209-vierluik';
+const MAP_URL='map.html?v=20261209-kaartwaarden';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -382,7 +383,7 @@ function renderLegend(){
    break;
  case 'ptypeMap':html=precipTypeLegend;break;
  case 'radar':html=scale('dBZ · gearceerd buiten raster',radarColors,radarTicks);break;
- case 'vis':html=scale('Zicht · m / km',['#764f91','#ab779e','#ddb18c','#f2d58c','#c5dbb5','#94c7c7','#b5d9e8','#e7f1f7'],['0 m','200 m','500 m','1 km','2 km','5 km','10 km','≥20 km']);break;
+ case 'vis':html=scale('Modelzicht · m / km',visibilityColors,visibilityTicks);break;
  case 'rate':html=scale('Neerslagintensiteit · mm/u · droog is kleurloos',rainRateColors,rainRateTicks);break;
  case 'td2m':case 'windchill':case 't2m':case 't850':case 't500':html=scale('Temperatuur · °C',['#57258d','#397ad5','#99cefa','#d0edff','#c3ecae','#76c585','#50ad72','#d8dd71','#ffde64','#f2a443','#e5653b'],['−20','−5','0','5','10','15','20','25','30']);break;
  case 'ws':if($('wind-style').value==='kmh'){html=scale('Gemiddelde wind op 10 m · km/u',windDetailColors,windDetailTicks);break;}html=scale('Windkracht · Bft',['#edf4fc','#c5e5fa','#8bd4ed','#49b8be','#55b384','#98c15b','#d4cc54','#f3bb54','#f3914f','#e55d4a','#c84362','#ac267a','#7c236f'],Array.from({length:13},(_,i)=>String(i)));break;
@@ -400,7 +401,7 @@ function renderLegend(){
  case 'sun':html=scale('Zonduur · minuten per uur',['#697889','#a2a7a7','#c1b995','#ddc58a','#f3d17e','#ffdd70','#ffeb61'],['0','10','20','30','40','50','60']);break;
  }
  $('legend-content').classList.remove('native-summary');
- if(!['weather','ptypeMap','radar','rate','windDir','ws','sun','sunTotal','clouds','cloudRgb','cloudHigh','cloudMiddle','cloudLow','cloudBase','frz'].includes(layer)&&actualLegends.has(layer)){
+ if(!['weather','ptypeMap','radar','rate','windDir','ws','vis','sun','sunTotal','clouds','cloudRgb','cloudHigh','cloudMiddle','cloudLow','cloudBase','frz'].includes(layer)&&actualLegends.has(layer)){
    const holder=document.createElement('div');holder.innerHTML=actualLegends.get(layer);
    const bar=holder.querySelector('.scale'),ticks=holder.querySelector('.scale-ticks');
    if(bar&&ticks)html=`<div class="scale-group"><div class="scale-name">${layers[layer]} · ${units[layer]}</div>${bar.outerHTML}${ticks.outerHTML}</div>`;
