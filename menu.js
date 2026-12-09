@@ -737,6 +737,10 @@
     const category=categories[state.page]||categories.start;
     $('#product-back').href='#menu/'+state.page+(state.type&&state.page!=='terugkijken'?'?type='+state.type:'');
     $('#product-back').textContent='← '+category.name;
+    if(site.preferDefaultOnEntry && state.product?.id===site.defaultRoute){
+      $('#product-back').href='#menu/start';
+      $('#product-back').textContent='← Overzicht';
+    }
     const previousFrame=$('#product-frame');
     if(state.product?.id==='pluim-ens6plus' && previousFrame.dataset.route?.split('?')[0]==='pluim-ens6plus' && previousFrame.dataset.route!==route){
       previousFrame.dataset.route=route;
@@ -842,6 +846,6 @@
   });
 
   window.addEventListener('storage',event=>{if(!personal&&event.key===storagePrefix+'-saved-pages'){savedPages=readSavedPages();renderNav();refreshPageActions();if(!state.productRoute)render();}});
-  state=personal&&!location.hash?{page:'favorieten',type:'',filters:{},q:''}:readRoute();render();
-  if(personal)personal.init(()=>{favorites=personal.ids();savedPages=personal.savedPages();state=!location.hash&&!personal.loaded()?{page:'favorieten',type:'',filters:{},q:''}:readRoute();render();if(personal.error())say(personal.error(),true);});
+  state=personal&&!location.hash&&!site.preferDefaultOnEntry?{page:'favorieten',type:'',filters:{},q:''}:readRoute();render();
+  if(personal)personal.init(()=>{favorites=personal.ids();savedPages=personal.savedPages();state=!location.hash&&!personal.loaded()&&!site.preferDefaultOnEntry?{page:'favorieten',type:'',filters:{},q:''}:readRoute();render();if(personal.error())say(personal.error(),true);});
 })();
