@@ -94,6 +94,22 @@
   // Terug, titel en beeldvullend staan in dezelfde regel: dat scheelt een hele kopregel boven de kaart.
   pageActions.prepend($('#product-back'),$('#product-title'));
   pageActions.querySelector('.bookmark-help').after($('#product-expand'));
+  const mobileActions=document.createElement('div');mobileActions.className='page-tools';
+  mobileActions.innerHTML='<button type="button" id="page-tools-toggle" aria-expanded="false" aria-controls="page-tools-list">Pagina-opties</button>';
+  const list=document.createElement('div');list.id='page-tools-list';
+  for(const node of ['#product-permalink','#page-copy','#page-save','.bookmark-help'])list.append(pageActions.querySelector(node));
+  mobileActions.append(list);pageActions.insertBefore(mobileActions,pageActions.querySelector('#product-expand'));
+  function closePageTools(focus=false){
+    const button=$('#page-tools-toggle');button.setAttribute('aria-expanded','false');
+    list.querySelector('.bookmark-help').open=false;
+    if(focus)button.focus();
+  }
+  mobileActions.querySelector('#page-tools-toggle').addEventListener('click',event=>{
+    const button=event.currentTarget;if(button.getAttribute('aria-expanded')==='true')closePageTools();
+    else button.setAttribute('aria-expanded','true');
+  });
+  document.addEventListener('pointerdown',event=>{if(!mobileActions.contains(event.target)&&event.target.id!=='page-url')closePageTools();});
+  mobileActions.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('#page-tools-toggle').getAttribute('aria-expanded')==='true'){event.stopPropagation();closePageTools(true);}});
   document.querySelector('.product-heading').remove();
   main.before(pageActions);
   function favoriteCount(){return favorites.length+savedPages.length;}
@@ -110,6 +126,7 @@
         }
       }catch{}
     }
+    if(state.product?.id==='kansenpluim'){const place=new URLSearchParams(state.productRoute.split('?')[1]).get('plaats');if(place)title+=' · '+place;}
     if(state.product?.id==='speciale-mos-mix'){
       // De keuze (kaart of MOS & controle) staat in de pagina zelf; de adresbalk volgt de hash van het frame.
       let tab=new URLSearchParams(state.productRoute.split('?')[1]).get('tab');
@@ -319,6 +336,65 @@
   function productCollection(list,mode=view,context=false){return `<div class="${mode==='cards'?'catalogue-grid':'product-list'}">${list.map(p=>mode==='cards'?productCard(p):productRow(p,context)).join('')}</div>`;}
   function heading(title,description,eyebrow){return `<div class="page-heading"><div>${eyebrow?`<div class="eyebrow">${escape(eyebrow)}</div>`:''}<h1 tabindex="-1">${escape(title)}</h1><p>${escape(description)}</p></div></div>`;}
   function favoriteChips(){return [...savedPages.map(p=>({href:p.url,name:p.title})),...favorites.map(id=>byId.get(id))].slice(0,4).map(p=>`<a class="favorite-chip" href="${escape(p.href)}">${escape(p.name)}${icon('chevron')}</a>`).join('');}
+
+  const HOME_STATIONS = ['Rotterdam Airport','De Bilt','Eelde','Maastricht'];
+  const homeWeatherCache = new Map();
+  function weatherRequest(file){
+    const cached=homeWeatherCache.get(file);
+    if(cached && Date.now()-cached.time<120000)return cached.promise;
+    const url=new URL(file,/^(localhost|127\.)/.test(location.hostname)?location.origin:'https://data.weerlab.nl/');
+    const promise=fetch(url,{cache:'no-cache',signal:AbortSignal.timeout(8000)}).then(r=>{if(!r.ok)throw Error(r.status);return r.json();});
+    homeWeatherCache.set(file,{time:Date.now(),promise});
+    promise.catch(()=>{if(homeWeatherCache.get(file)?.promise===promise)homeWeatherCache.delete(file);});
+    return promise;
+  }
+  function homeWeather(){
+    return '<section class="home-weather" aria-label="Weer op dit moment"><label>Nu bij <select id="home-station" aria-label="Kies een KNMI-meetstation">'+HOME_STATIONS.map(s=>'<option>'+s+'</option>').join('')+'</select></label><div class="home-observation" id="home-observation" role="status">KNMI-meting laden…</div><a id="home-warning" href="index.html#waarschuwingen">KNMI-waarschuwingen ↗</a></section>';
+  }
+  async function renderHomeWeather(){
+    const select=$('#home-station'), obs=$('#home-observation'), link=$('#home-warning');
+    if(!select || !obs || !link)return;
+    const selected=readStorage('weerlab-home-station','Rotterdam Airport');
+    if(HOME_STATIONS.includes(selected))select.value=selected;
+    const format=new Intl.NumberFormat('nl-NL',{maximumFractionDigits:1});
+    const clock=new Intl.DateTimeFormat('nl-NL',{timeZone:'Europe/Amsterdam',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+    let observations=null, failed=false;
+    const show=()=>{
+      if(!obs.isConnected)return;
+      if(failed){obs.textContent='Meting niet beschikbaar';return;}
+      if(!observations){obs.textContent='KNMI-meting laden…';return;}
+      const station=observations.stations?.[select.value], rows=station?.historie;
+      if(!Array.isArray(rows)){obs.textContent='Meting niet beschikbaar';return;}
+      const now=Date.now();
+      const last=[...rows].reverse().find(x=>Number.isFinite(x.ta)&&Number.isFinite(Date.parse(x.t))&&Date.parse(x.t)<=now+120000);
+      if(!last||now-Date.parse(last.t)>45*60000){obs.textContent='Geen recente KNMI-meting';return;}
+      const rain=Number.isFinite(last.rg)&&last.rg>=0?last.rg/6:null;
+      obs.replaceChildren();
+      const temp=document.createElement('strong');temp.textContent=format.format(last.ta)+' °C';
+      const code=last===rows.at(-1)?station.ww:null;
+      const phenomenon=code===null?null:code>=90?'Onweer gemeld':[47,48,54,55,56,64,65,66].includes(code)?'IJzel gemeld':code>=70&&code<=78||code>=85&&code<=87||code===45||code===46?'Sneeuw gemeld':code>=60&&code<=63||code>=67&&code<=68||code>=80&&code<=84||code>=40&&code<=44?'Regen gemeld':code>=50&&code<=58?'Motregen gemeld':null;
+      obs.append(temp,' · '+clock.format(new Date(last.t))+' · ');
+      if(rain!==null)obs.append(rain===0?'Droog in de laatste 10 min':(rain<0.1?'<0,1':format.format(rain))+' mm in 10 min');
+      else if(phenomenon)obs.append(phenomenon);
+      else {const radar=document.createElement('a');radar.href='index.html#radar';radar.textContent='Bekijk buienradar';obs.append(radar);}
+    };
+    select.addEventListener('change',()=>{save('weerlab-home-station',select.value);show();});
+    weatherRequest('actueel.json').then(data=>{observations=data;show();},()=>{failed=true;show();});
+    Promise.all([weatherRequest('waarschuwingen.json'),import('./knmi-warning-core.mjs?v=20261014-polygons')]).then(([data,warning])=>{
+      if(!link.isConnected)return;
+      warning.assertFeed(data);
+      const now=Date.now();
+      // National alert, separate from the selected observation station.
+      if(data.mode!=='polygons' || Object.keys(data.errors||{}).length)return;
+      const upcoming=warning.liveWarnings(data.warnings,now);
+      const active=upcoming.filter(w=>Date.parse(w.onset)<=now);
+      const strongest=list=>list.reduce((max,w)=>warning.rank[w.code]>warning.rank[max]?w.code:max,'groen');
+      const code=strongest(active.length?active:upcoming);
+      link.dataset.level=code;
+      link.textContent=code==='groen'?'Geen KNMI-waarschuwingen':(active.length?'KNMI: code ':'KNMI: later code ')+code+' in Nederland';
+    }).catch(()=>{if(link.isConnected)link.textContent='KNMI-status niet beschikbaar ↗';});
+  }
+
   function home(){
     const browse=site.browse || [
       {id:'nu',description:'Wat gebeurt er op dit moment?',links:[['radar','Radar & buien'],['live-weer','Live weer'],['satelliet','Satellietbeelden']]},
@@ -326,6 +402,7 @@
       {id:'terugkijken',description:'Zoek een eerdere dag, tel warme dagen of bekijk records.',links:[['archief','Weer op een datum'],['records','Records & dagen tellen'],['#terugkijken?type=alles','Alle onderwerpen']]},
     ];
     return heading(site.homeTitle || 'Jouw weeroverzicht',site.homeDescription || 'Snel naar de kaarten, verwachtingen en metingen die je zoekt.',site.welcome || 'Welkom bij Weerlab')+
+      (site.homeWeather?homeWeather():'')+
       `<section aria-labelledby="quick-title"><div class="section-heading"><h2 id="quick-title">Snel naar</h2><p>Direct naar je weerinformatie</p></div><div class="quick-grid">${(site.quickProducts || ['radar','modelkaarten','pluim-viewer','actueel']).map(id=>productCard(byId.get(id),{featured:true})).join('')}</div></section>
       <section class="home-favorites" aria-label="Jouw favorieten"><span class="favorites-label">${icon('star')}Jouw favorieten</span><div class="favorite-chips">${favoriteCount()?favoriteChips():'<span class="favorites-label">Bewaar een onderdeel met het sterretje.</span>'}</div><a class="quiet-link" href="#favorieten">${favoriteCount()>4?'Alle '+favoriteCount():'Bekijken'}${icon('arrow')}</a></section>
       <section aria-labelledby="browse-title"><div class="section-heading"><h2 id="browse-title">Ontdek Weerlab</h2><p>Alles op een logische plek</p></div><div class="category-grid">${browse.map(c=>`<div class="category-block" data-category="${c.id}"><div class="category-title">${icon(categories[c.id].icon)}<h2>${categories[c.id].name}</h2></div><p>${c.description}</p><div class="category-links">${c.links.map(([id,label])=>`<a href="${escape(id.startsWith('#')?id:byId.get(id).href)}">${label}${icon('chevron')}</a>`).join('')}</div><a class="quiet-link" href="#${c.id}">Alles bekijken${icon('arrow')}</a></div>`).join('')}</div></section>`;
@@ -402,13 +479,26 @@
   }
   const normalize=value=>value.toLocaleLowerCase('nl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/mos[\s/-]*mix/g,'mosmix').replace(/[^a-z0-9]+/g,' ').trim();
   const searchIndex=new Map(products.map(p=>[p.id,normalize(p.name+' '+p.description+' '+p.keywords+' '+typeNames[p.type]+' '+categories[p.category].name+' '+({radar:'regen buien neerslag',nowcast:'regen buien neerslag verwachting',satelliet:'wolken',bliksem:'onweer ontladingen',actueel:'actueel temperatuur stations vandaag',normalen:'klimaat normaal',droogte:'droogte neerslagtekort'}[p.id]||''))]));
-  const isPlumeSearch=q=>/^(weer)?pluim(en)?$/.test(normalize(q));
+  const rankedTopics=[
+    [/^(?:weer)?pluim(?:en)?$/,['kansenpluim','pluim-viewer','pluim-ens6','pluimstudio']],
+    [/^(?:regen|bui|buien|neerslag|regenradar|buienradar|radar)$/,['radar','nowcast','modelkaarten']],
+    [/^(?:mist|mistkans|dichte mist|zicht)$/,['speciale-mos-mix','pluim-mist','live-weer']],
+    [/^(?:windstoten?|windkracht|wind)$/,['speciale-mos-mix','weerkaart','live-weer']],
+    [/^ecmwf$/,['weerkaart-europa','pluim-ens6','kansenpluim']],
+  ];
   function findResults(q){
-    if(isPlumeSearch(q))return [byId.get('pluim-ens6')].filter(Boolean);
-    const synonyms={regen:'neerslag',wolken:'bewolking',temperaturen:'temperatuur'};
-    const terms=normalize(q).split(' ').filter(Boolean);
-    const preferred=terms.includes('ecmwf')?'weerkaart-europa':null;
-    return products.filter(p=>terms.every(term=>{const txt=searchIndex.get(p.id);return txt.includes(term) || !!synonyms[term]&&txt.includes(synonyms[term]);})).sort((a,b)=>Number(b.id===preferred)-Number(a.id===preferred)||Number(normalize(b.name).includes(normalize(q)))-Number(normalize(a.name).includes(normalize(q))));
+    const normalized=normalize(q);
+    const synonyms={regen:'neerslag',buien:'neerslag',wolken:'bewolking',temperaturen:'temperatuur',windstoten:'windstoot'};
+    const terms=normalized.split(' ').filter(Boolean);
+    const pinned=(rankedTopics.find(([rx])=>rx.test(normalized))?.[1]||[]).filter(id=>byId.has(id));
+    const score=p=>{
+      const i=pinned.indexOf(p.id), title=normalize(p.name), words=title.split(' ');
+      return (i===-1?0:10000-i*500)+(title===normalized?500:0)+(title.startsWith(normalized)?100:0)
+        +terms.reduce((n,t)=>n+(words.includes(t)?40:title.includes(t)?20:0),0);
+    };
+    return products.filter(p=>pinned.includes(p.id)||terms.every(term=>{
+      const txt=searchIndex.get(p.id);return txt.includes(term)||!!synonyms[term]&&txt.includes(synonyms[term]);
+    })).sort((a,b)=>score(b)-score(a));
   }
   function searchPage(){
     const q=state.q.trim();
@@ -420,7 +510,7 @@
     document.querySelectorAll('a[href^="#"]').forEach(a=>{if(a.id==='product-permalink'||a.hash==='#main'||a.hash.startsWith('#menu/'))return;a.setAttribute('href','#menu/'+a.hash.slice(1));});
   }
   function render(){
-    restoringPageView=false;
+    closePageTools();restoringPageView=false;
     renderNav();
     const showingProduct=!!state.productRoute;
     document.body.classList.toggle('personal-open',!!personal&&!showingProduct&&state.page==='favorieten');
@@ -444,6 +534,7 @@
     $('.search-key').hidden=!!search.value;
     document.title=(state.page==='start'?'Jouw weeroverzicht':state.page==='zoeken'?'Zoeken':categories[state.page].name)+' · Weerlab';
     prefixMenuLinks();refreshPageActions();
+    if(state.page==='start'&&site.homeWeather)renderHomeWeather();
     // Broken thumbnails degrade to the product icon without blocking navigation.
     main.querySelectorAll('.card-image img').forEach(img=>img.addEventListener('error',()=>{
       const p=byId.get(img.closest('[data-product]').dataset.product);
@@ -663,6 +754,11 @@
         const url=new URL(frame.src,location.href),tab=new URLSearchParams(route.split('?')[1]||'').get('tab');
         if(tab==='overzicht')url.hash='overzicht';frame.src=url.href;
       }
+      if(state.product?.id==='kansenpluim'){
+        const url=new URL(frame.src,location.href), params=new URLSearchParams(route.split('?')[1]);
+        for(const key of ['plaats','run'])if(params.has(key))url.searchParams.set(key,params.get(key));
+        frame.src=url.href;
+      }
       if(state.product?.id==='pluim-ens6plus'){
         const url=new URL(frame.src,location.href),params=new URLSearchParams(route.split('?')[1] || '');
         for(const key of ['run','station','lat','lon'])if(params.has(key))url.searchParams.set(key,params.get(key));
@@ -704,6 +800,14 @@
     const data=event.data;
     if(data?.type==='weerlab-europa-tab' && state.product?.id==='weerkaart-europa' && ['kaart','overzicht'].includes(data.tab)){
       const hash='#weerkaart-europa'+(data.tab==='overzicht'?'?tab=overzicht':'');
+      if(location.hash!==hash)history.replaceState(null,'',hash);
+      frame.dataset.route=hash.slice(1);state=readRoute();refreshPageActions();return;
+    }
+    if(data?.type==='weerlab-kansen-route' && state.product?.id==='kansenpluim'){
+      const params=new URLSearchParams();
+      if(typeof data.place==='string' && data.place.length<=100 && data.place)params.set('plaats',data.place);
+      if(typeof data.run==='string' && /^\d{10}-v\d+$/.test(data.run))params.set('run',data.run);
+      const hash='#kansenpluim'+(params.size?'?'+params:'');
       if(location.hash!==hash)history.replaceState(null,'',hash);
       frame.dataset.route=hash.slice(1);state=readRoute();refreshPageActions();return;
     }

@@ -1219,7 +1219,12 @@ async function choose(p, remember = true) {
   st.bf = c.fx ? c.fx.map(toBf) : null; st.bf4 = c.fx4 ? c.fx4.map(r => r.map(toBf)) : null;
   if (!c.gx) st.gx = null;
   $('place').innerHTML = `<b>${p.name}</b><span>${p.area || ''}</span><span>· ECMWF-gridcel ${fmt(c.lat, 2)}° N ${fmt(c.lon, 2)}° O, ${Math.round(km(p.lat, p.lon, c.lat, c.lon))} km van het centrum</span>`;
-  const u = new URL(location); if (p.name === HOME) u.searchParams.delete('plaats'); else u.searchParams.set('plaats', p.name); history.replaceState(null, '', u);
+  const u = new URL(location);
+  const place=p.name===HOME?'':p.name, run=explicitRun?selectedRunFolder:'';
+  if(place)u.searchParams.set('plaats',place);else u.searchParams.delete('plaats');
+  if(run)u.searchParams.set('run',run);else u.searchParams.delete('run');
+  history.replaceState(null,'',u);
+  if(parent!==window)parent.postMessage({type:'weerlab-kansen-route',place,run},location.origin);
   if (remember && p.name !== HOME) { const r = [p.name, ...JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').filter(x => x !== p.name)].slice(0, 5); localStorage.setItem(RECENT_KEY, JSON.stringify(r)); }
   drawQuick(); render(); renderBiltSummary();
 }
@@ -1229,7 +1234,7 @@ function drawQuick() {
 }
 const byName = n => PL.find(p => p.name === n) || PL.find(p => p._n === norm(n));
 
-let explicitRun=false;
+let explicitRun=false, selectedRunFolder='';
 async function init() {
   const json = r => { if (!r.ok) throw new Error(r.status + ' ' + r.url); return r.json(); };
   try {
@@ -1253,8 +1258,12 @@ async function init() {
       }catch{}
     }
     if(!used) throw new Error('Geen complete modelrun');
-    PL=places.places; explicitRun=used===requested;
-    if(u.searchParams.has('run')){u.searchParams.delete('run');history.replaceState(null,'',u);}
+    PL=places.places; explicitRun=used===requested; selectedRunFolder=used.folder;
+    if(u.searchParams.has('run')&&!explicitRun){
+      u.searchParams.delete('run');history.replaceState(null,'',u);
+      const note=document.createElement('p');note.className='muted';note.textContent='Deze modelrun is niet meer beschikbaar. Je ziet de nieuwste complete run.';
+      $('runPicker').after(note);
+    }
     const choice=$('runChoice'), label = value => new Intl.DateTimeFormat('nl-NL',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'UTC'}).format(new Date(value));
     choice.replaceChildren(...refs.map((entry,i)=>new Option(label(entry.run)+' UTC'+(i===0?' · nieuwste':''),entry.folder)));
     choice.value=used.folder;
