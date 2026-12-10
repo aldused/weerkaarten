@@ -43,6 +43,7 @@ const definitions = {...Object.fromEntries(cards.map(c=>[c.model,{...c}])),arome
 const cloudRamp=which=>Array.from({length:11},(_,i)=>'rgb('+cloudColor(...[0,1,2].map(n=>n===which?i*10:0)).join(',')+')');
 const isCloudLayer=layer=>['clouds','cloudRgb','cloudHigh','cloudMiddle','cloudLow'].includes(layer);
 const catalogModeFor=layer=>layer==='radar'?'radar':layer==='cloudBase'?'cloudbase':isCloudLayer(layer)?'clouds':'standard';
+import {rainSumLevels,rainSumColors} from './rain-sum.js';
 const layers={cloudBase:'Wolkenbasis',clouds:'Bewolking H/M/L',cloudRgb:'Wolkenlagen (RGB)',cloudHigh:'Hoge bewolking',cloudMiddle:'Middelbare bewolking',cloudLow:'Lage bewolking',vis:'Zicht',td2m:'Dauwpunt',windchill:'Gevoelstemperatuur',rate:'Neerslag',radar:'Modelradar',weather:'Significant weer',t2m:'Temperatuur',ws:'Windkracht',windDir:'Windrichting',gust:'Windstoten',ptot:'Neerslagsom',ptypeMap:'Neerslagtype',t850:'Temperatuur 850 hPa',t500:'Temperatuur 500 hPa',frz:'0 °C-niveau',sdep:'Sneeuwhoogte',sun:'Zonduur',sunTotal:'Zonuren · dagsom'};
 const units={cloudBase:'m / ft',clouds:'%',cloudRgb:'%',cloudHigh:'%',cloudMiddle:'%',cloudLow:'%',vis:'m / km',td2m:'°C',windchill:'°C',rate:'mm/u',radar:'dBZ',weather:'°C / mm/u',t2m:'°C',t850:'°C',t500:'°C',ws:'Bft',windDir:'10 m',gust:'km/u',ptot:'mm',frz:'m / ft',sdep:'cm',sun:'min/uur',sunTotal:'uur',ptypeMap:''};
 const MODEL_KEYS=Object.keys(definitions);
@@ -91,7 +92,7 @@ function warmFrames(selections){
  // Daily sums may need an entire day's source grids. Only prepare the next
  // sum, and only while playing.
  const times=preloadTimes(state.times,state.index,direction,limit,state.playing);
- const daily=selections[0].layer==='sunTotal';
+ const daily=selections[0].layer==='sunTotal'||!!selections[0].rainHours;
  if(!times.length||(daily&&!state.playing))return;
  warmTimer=setTimeout(async ()=>{
    const controller=new AbortController(),start=state.index;
@@ -140,7 +141,7 @@ function requestSelection(debounce=0){
 }
 function makeSelections(){
  const stamp=currentTime().getTime();
- return cards.map(({model})=>({model,layer:state.layer,time:stamp,feed:state.catalogs[model],sunStart:state.sunStart}));
+ return cards.map(({model})=>({model,layer:state.layer,time:stamp,feed:state.catalogs[model],sunStart:state.sunStart,rainHours:state.layer==='ptot'?Number($('rain-window').value):0}));
 }
 async function prepareSelection(version,cached=false){
  if(version!==selectionVersion||!state.times.length||!state.catalogs||catalogModeFor(state.layer)!==state.catalogMode)return;
@@ -172,7 +173,7 @@ async function prepareSelection(version,cached=false){
    else actualLegends.delete(state.layer);
    updatePresentedTime();
    const priorLayer=$('legend-title').dataset.layer;
-   if(priorLayer!==state.layer||state.layer==='sunTotal'||lastLegend!==firstReady?.legend){
+   if(priorLayer!==state.layer||['sunTotal','ptot'].includes(state.layer)||lastLegend!==firstReady?.legend){
      lastLegend=firstReady?.legend;$('legend-title').dataset.layer=state.layer;
      renderLegend();
    }
@@ -208,14 +209,14 @@ function updatePresentedCard(index,selection,result){
  const period=layer==='gust'?result.period:null,baseKind=layer==='cloudBase'?result.cloudBaseKind:null;
  card.querySelector('.map-label-text').textContent=layers[layer]+(baseKind==='ceiling'?' · ceiling >50%':
    layer==='radar'&&result.radarKind?' · '+radarSources[result.radarKind]:
-   baseKind==='ukv_cbh'?' · ≥2,5 oktas':period?` · ${period} uur`:layer==='sun'&&result.sunSourceHours>1?' · uurgemiddelde':'');
+   baseKind==='ukv_cbh'?' · ≥2,5 oktas':period?` · ${period} uur`:layer==='sun'&&result.sunSourceHours>1?' · uurgemiddelde':layer==='ptot'&&result.rainEstimated?' · tijdvak geschat':'');
  card.querySelector('.layer-unit').textContent=layer==='ws'&&$('wind-style').value==='kmh'?'km/u':units[layer];
- card.dataset.sourceLabel=layer==='radar'||!!period||!!baseKind||layer==='sun'&&result.sunSourceHours>1?'yes':'no';
+ card.dataset.sourceLabel=(layer==='ptot'&&result.rainEstimated)||layer==='radar'||!!period||!!baseKind||layer==='sun'&&result.sunSourceHours>1?'yes':'no';
  card.querySelector('.lead-time').textContent=result.ready?`T+${Math.round((selection.time-run)/HOUR)} u`:'';
  if(!card.classList.contains('focused'))card.querySelector('.card-expand').setAttribute('aria-label',`${d.name} vergroten`);
  time.classList.remove('loading');
- time.classList.toggle('error',result.failed);time.classList.toggle('missing',result.missing&&!result.failed);
- time.textContent=result.failed?'Kaart tijdelijk niet beschikbaar':result.missing?'Geen gegevens voor dit tijdstip':
+ time.classList.toggle('error',result.failed);time.classList.toggle('missing',(result.missing||result.incomplete)&&!result.failed);
+ time.textContent=result.failed?'Kaart tijdelijk niet beschikbaar':result.incomplete?'Onvolledig tijdvak':result.missing?'Geen gegevens voor dit tijdstip':
    `${shortDateFormatter.format(selection.time)} · ${timeFormatter.format(selection.time)}`;
 }
 function updateMobileTabs(){document.querySelectorAll('.mobile-models button').forEach((b,i)=>{const d=definitions[presented.selections[i].model];$('focus-model').options[i].textContent=d.name;b.textContent=d.short;b.style.setProperty('--model',d.color);b.setAttribute('aria-label',`Spring naar kaart ${i+1}: ${d.name}`);b.setAttribute('aria-controls',`card-${i}`);});}
@@ -232,7 +233,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  for(const b of nav.querySelectorAll('button[data-card]'))b.hidden=narrow&&Number(b.dataset.card)>=layout;
 }
-const MAP_URL='map.html?v=20261209-kaartwaarden';
+const MAP_URL='map.html?v=20261210-neerslagsom';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -338,6 +339,7 @@ function setLayer(layer){
  stop();state.layer=layer;$('layer-select').value=layer;
  $('radar-style-label').hidden=!['radar','rate','weather'].includes(layer);
  $('wind-style-label').hidden=layer!=='ws';
+ $('rain-window-label').hidden=layer!=='ptot';
  document.querySelectorAll('button[data-quick]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.quick===layer)));
  $('values-explanation').textContent=['weather','ptypeMap'].includes(layer)?'Temperatuur °C · neerslag mm/u':layers[layer]+' · '+units[layer];
  const mode=catalogModeFor(layer);
@@ -389,7 +391,14 @@ function renderLegend(){
  case 'ws':if($('wind-style').value==='kmh'){html=scale('Gemiddelde wind op 10 m · km/u',windDetailColors,windDetailTicks);break;}html=scale('Windkracht · Bft',['#edf4fc','#c5e5fa','#8bd4ed','#49b8be','#55b384','#98c15b','#d4cc54','#f3bb54','#f3914f','#e55d4a','#c84362','#ac267a','#7c236f'],Array.from({length:13},(_,i)=>String(i)));break;
  case 'windDir':html='<div class="wind-key">Pijlen wijzen met de wind mee. Plaatswaarde: richting waar de wind vandaan komt, in graden en windstreek.</div>';break;
  case 'gust':html=scale('Windstoten · km/u',['#edf4fc','#c5e5fa','#8bd4ed','#49b8be','#55b384','#98c15b','#d4cc54','#f3bb54','#f3914f','#e55d4a','#ac267a'],['0','10','20','30','40','50','60','70','80','100','130']);break;
- case 'ptot':html=scale('Neerslagsom sinds de eigen modelstart · mm',['#eef2f5','#d4eefe','#a5e1f7','#6bcbf4','#32afe9','#258acb','#3269b7','#7851b2','#ca46a1','#e76465','#faba62'],['0','0,5','1','2','5','10','20','50','100','200']);break;
+ case 'ptot':{
+   const selection=presented?.selections[0];
+   const hours=selection?.rainHours;
+   const format=stamp=>shortDateFormatter.format(stamp)+' '+timeFormatter.format(stamp);
+   const name=hours?hours+'-uurssom · '+format(selection.time-hours*HOUR)+' – '+format(selection.time)+' · mm':'Neerslagsom sinds de eigen modelstart · mm';
+   html=scale(name,rainSumColors,rainSumLevels.map((v,i)=>(i===rainSumLevels.length-1?'≥':'')+String(v).replace('.',',')));
+   break;
+ }
  case 'sdep':html=scale('Sneeuwhoogte · cm',['#f3f5f6','#e1f4ff','#c4ebff','#9fddfc','#76c5f2','#4d9bdf','#3672ca','#7851b2'],['0','0,5','1','2','5','10','20','50']);break;
  case 'frz':html=heightScale('Boven zeeniveau · m / ft',freezingColors,freezingLevels,elevationLabels);break;
  case 'sunTotal':{
@@ -401,7 +410,7 @@ function renderLegend(){
  case 'sun':html=scale('Zonduur · minuten per uur',['#697889','#a2a7a7','#c1b995','#ddc58a','#f3d17e','#ffdd70','#ffeb61'],['0','10','20','30','40','50','60']);break;
  }
  $('legend-content').classList.remove('native-summary');
- if(!['weather','ptypeMap','radar','rate','windDir','ws','vis','sun','sunTotal','clouds','cloudRgb','cloudHigh','cloudMiddle','cloudLow','cloudBase','frz'].includes(layer)&&actualLegends.has(layer)){
+ if(!['weather','ptypeMap','radar','rate','ptot','windDir','ws','vis','sun','sunTotal','clouds','cloudRgb','cloudHigh','cloudMiddle','cloudLow','cloudBase','frz'].includes(layer)&&actualLegends.has(layer)){
    const holder=document.createElement('div');holder.innerHTML=actualLegends.get(layer);
    const bar=holder.querySelector('.scale'),ticks=holder.querySelector('.scale-ticks');
    if(bar&&ticks)html=`<div class="scale-group"><div class="scale-name">${layers[layer]} · ${units[layer]}</div>${bar.outerHTML}${ticks.outerHTML}</div>`;
@@ -447,6 +456,7 @@ $('time-mode').onchange=e=>{
  if(state.catalogs)try{updateComparison(stamp,false);}catch(error){state.timeMode=previous;e.target.value=previous;showToast(error.message);}
 };
 $('layer-select').onchange=e=>setLayer(e.target.value);
+$('rain-window').onchange=()=>{stop();cancelWarm();requestSelection();};
  document.querySelectorAll('button[data-quick]').forEach(b=>b.onclick=()=>setLayer(b.dataset.quick));
  $('radar-style').onchange=()=>broadcast({details:details()});$('show-values').onchange=()=>broadcast({details:details()});
 $('prev').onclick=()=>{stop();setTime(state.index-1);};$('next').onclick=()=>{stop();setTime(state.index+1);};$('time-slider').oninput=e=>{stop();setTime(e.target.value,{debounce:33});};$('play').onclick=togglePlay;$('speed').onchange=()=>{if(state.playing&&animation)scheduleNext();};
@@ -461,6 +471,7 @@ $('help').onclick=()=>{$('options-dialog').close();showInfo('Jouw live vierluik'
 $('legend-info').onclick=()=>{
  const layer=presented?.selections[0].layer||state.layer;
  if(layer==='radar')return showInfo(layers.radar,'<p>'+radarExplanation+'</p>');
+ if(layer==='ptot')return showInfo(layers.ptot,'<p>Kies 6, 12 of 24 uur: alle modellen tonen de verwachte som in hetzelfde tijdvak, eindigend op de geselecteerde tijd. Ontbreekt een deel van het tijdvak, dan blijft die kaart leeg. Bij een tussenstap kan de verdeling binnen het broninterval geschat zijn. Sneeuw telt mee als waterequivalent.</p><p>Bij Sinds modelstart kan de duur per model verschillen.</p>');
  if(layer==='windDir')return showInfo('Windrichting','<p>Pijlen tonen waar de lucht naartoe beweegt. Bij aanwijzen staat de meteorologische richting: waar de wind vandaan komt.</p>');
  return showInfo(layers[layer],'<p>Dezelfde kleur betekent op alle modelkaarten dezelfde waarde. Bij significant weer toont grijs de bewolking; de neerslagkleur geeft het type aan en de tint de intensiteit. De volledige type- en kleurschaal staat hieronder.</p><div id="native-legend"></div><p>Windstoten hebben de bronperiode van het model. Neerslagsommen beginnen bij de eigen modelstart. Zonduur wordt altijd getoond in minuten per uur (0–60). Bij een bronperiode van 3 of 6 uur staat er een uurgemiddelde; de bron geeft dan geen exacte verdeling per uur. Vergelijk deze sommen en maxima daarom met hun tijdvak in gedachten.</p>');
 };

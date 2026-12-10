@@ -233,6 +233,7 @@ import {cloudBaseLevels,cloudBaseColors,heightLabels} from './cloud-base.js?v=20
 import {borderLines} from './border-lines.js?v=20261122-bereik';
 import {boundaryLines} from './boundaries.js?v=20261122-bereik';
 import {cloudColor,cloudRgbColor,cloudRgbLegend} from './clouds.js?v=20261123-wolkenlagen-rgb';
+import {rainWindow,differenceRain,rainSumLevels as totals,rainSumColors as totalColors} from './rain-sum.js';
 import {sunshinePerHour,sunshineWindow,sunshinePeriods,addSunshinePeriod,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261123-zonuren-geler';
 'use strict';
 const $ = id => document.getElementById(id);
@@ -266,9 +267,7 @@ const precip = [
   '', 'Regen', 'Sneeuw', 'Natte sneeuw', 'Regen en sneeuw', 'IJzel / onderkoelde regen', 'IJsregen', '',
   'Neerslagtype onbekend', 'Korrelhagel'
 ];
-const totals = [0,.1,.5,1,2,5,10,15,20,30,50,75,100,150,200];
-const totalColors = ['#eef2f5','#d4eefe','#a5e1f7','#6bcbf4','#32afe9','#258acb','#3269b7','#5256b7',
-  '#7851b2','#a348b1','#ca46a1','#de5385','#e76465','#f08c54','#faba62'];
+
 const sunnyColors = ['#697889','#a2a7a7','#c1b995','#ddc58a','#f3d17e','#ffdd70','#ffeb61'];
 const snowLevels = [0,.1,.5,1,2,5,10,15,20,30,50,75,100];
 const snowColors = ['#f3f5f6','#e1f4ff','#c4ebff','#9fddfc','#76c5f2','#4d9bdf','#3672ca',
@@ -649,7 +648,7 @@ function paintRaster(ctx,fields){
         if(layer==='cloudBase'){
           out[pos]=232;out[pos+1]=239;out[pos+2]=244;out[pos+3]=200;
           if((xx+yy)%14===0){out[pos]=142;out[pos+1]=161;out[pos+2]=176;out[pos+3]=90;}
-        }else if(['vis','sdep','frz','td2m','windchill','sunTotal'].includes(layer) && (xx+yy)%8<3){out[pos]=117;out[pos+1]=131;out[pos+2]=149;out[pos+3]=85;}
+        }else if(['vis','sdep','frz','td2m','windchill','sunTotal','ptot'].includes(layer) && (xx+yy)%8<3){out[pos]=117;out[pos+1]=131;out[pos+2]=149;out[pos+3]=85;}
         continue;
       }
       if(['t2m','td2m','windchill'].includes(layer)) color=tempLut[clamp(Math.floor(v)+52,0,tempLut.length-1)];
@@ -942,7 +941,7 @@ function updateLegend(){
   const scaleHours=sunScaleHours(), regional=state.run.regional, ownSunHours=sunHours(step);
   const {types,description} = precipitationLegend(state.run.modelKey,step,regional);
   $('legend-eyebrow').textContent=weather?'COMPOSIET':isWind?'OP 10 METER':
-    ({radar:'MODELVERWACHTING',ptot:'SINDS DE MODELSTART',sun:'ZONNEDUUR',sunTotal:'ZONUREN',sdep:'SNEEUWDEK',frz:'BOVEN ZEENIVEAU',t850:'850 HPA',t500:'500 HPA',
+    ({radar:'MODELVERWACHTING',ptot:state.frame?.rainHours?state.frame.rainHours+' UUR VERWACHT':'SINDS DE MODELSTART',sun:'ZONNEDUUR',sunTotal:'ZONUREN',sdep:'SNEEUWDEK',frz:'BOVEN ZEENIVEAU',t850:'850 HPA',t500:'500 HPA',
       cloudRgb:'HOOG · MIDDEN · LAAG',ptypeMap:'SOORT NEERSLAG',windchill:'WINDCHILL · JAG/TI'})[state.layer]||'OP 2 METER';
   $('units').hidden=true;$('direction-row').hidden=!(weather||isWind);
   $('pressure-row').hidden=!weather;$('fog-row').hidden=!weather;
@@ -984,7 +983,7 @@ function updateLegend(){
     const scale=labelNode('div','','class-legend');
     totals.forEach((t,i)=>scale.append(legendRow(t===0?'0–0,1':t===200?'≥200':num(t,t<1?1:0)+'–'+num(totals[i+1],totals[i+1]<1?1:0),totalColors[i])));
     target.append(labelNode('div','Neerslag in mm','legend-sub'),scale);
-    note('Alle neerslag vanaf de start van de gekozen run tot deze tijdstap. Sneeuw en andere vaste neerslag tellen mee als water.');
+    note((state.frame?.rainHours?'Verwachte neerslag in de '+state.frame.rainHours+' uur vóór deze tijdstap.':'Alle neerslag vanaf de start van de gekozen run tot deze tijdstap.')+' Sneeuw en andere vaste neerslag tellen mee als water.');
   }else if(state.layer==='sdep'){
     const scale=labelNode('div','','class-legend');
     snowLevels.forEach((d,i)=>scale.append(legendRow(i===0?'0–0,1':i===snowLevels.length-1?'≥100':
@@ -1134,7 +1133,7 @@ function valuesAt(lon,lat,f=state.frame){
   }
   if(state.layer==='ptot'){
     const total=bilinear(f.ptot,x,y);
-    return Number.isFinite(total)?['Sinds modelstart: '+num(total,total<10?1:0)+' mm']:[];
+    return Number.isFinite(total)?[(f.rainHours?'Verwachte '+f.rainHours+'-uurssom: ':'Sinds modelstart: ')+num(total,total<10?1:0)+' mm']:[];
   }
   if(state.layer==='sunTotal'){
     const total=bilinear(f.sunTotal,x,y);
@@ -1818,6 +1817,17 @@ function restoreLocation(fragment=location.hash){
 const backCanvas=document.createElement('canvas');
 const backContext=backCanvas.getContext('2d');
 const mapRuns=new WeakMap();
+const rollingRain=createFrameCache(8*1024**2,10,f=>f.ptot?.byteLength||0,
+  async ({plan,run,hours},signal,priority)=>{
+    const [before,after]=await Promise.all([
+      plan.fromRunStart?null:load(plan.startStep,run,signal,priority),
+      load(plan.endStep,run,signal,priority)
+    ]);
+    const ptot=differenceRain(after?.ptot,before?.ptot,plan.fromRunStart);
+    return ptot?{ptot,rainHours:hours,rainEstimated:plan.estimated||
+      (run.modelKey==='iconeu'&&[plan.startStep,plan.endStep].some(s=>s&&s.lead>78&&s.lead%3!==0))}:{incompleteRain:true};
+  });
+const rainKey=(selection,run,step)=>JSON.stringify([run.modelKey,run.id,run.version,step.valid,selection.rainHours]);
 const sunshineTotals=createFrameCache(2*1024**2,8,fields=>fields.sunTotal?.byteLength||0,
   ({step,run,sunStart},signal,priority)=>loadSunshineTotal(step,run,null,sunStart,signal,priority));
 
@@ -1835,6 +1845,11 @@ const sunshineKey=(selection,run,step)=>JSON.stringify([run.modelKey,run.id,run.
 
 async function selectedFields(selection,run,index,signal,priority){
   const step=run.steps[index];
+  if(selection.layer==='ptot'&&selection.rainHours){
+    const plan=rainWindow(run,Date.parse(step.valid),selection.rainHours);
+    if(!plan)return {incompleteRain:true};
+    return rollingRain(rainKey(selection,run,step),{plan,run,hours:selection.rainHours},signal,priority);
+  }
   if(selection.layer==='radar'){
     const fields=await load(step,run,signal,priority);
     if(fields.radar||!fields.rain)return fields;
@@ -1867,9 +1882,12 @@ function paintBack(prepared){
 
 window.prepareVierluikMap=async (selection,signal)=>{
   const run=selectedRun(selection.feed),index=run.byTime.get(selection.time);
-  const prepared={selection,run,index,fields:null,missing:index===undefined,failed:false};
+  const prepared={selection,run,index,fields:null,missing:index===undefined,failed:false,incomplete:index===undefined&&!!selection.rainHours};
   try{
-    if(!prepared.missing)prepared.fields=await selectedFields(selection,run,index,signal,'high');
+    if(!prepared.missing){
+      prepared.fields=await selectedFields(selection,run,index,signal,'high');
+      if(prepared.fields?.incompleteRain){prepared.incomplete=true;prepared.fields=null;}
+    }
     signal.throwIfAborted();
     paintBack(prepared);
   }catch(error){
@@ -1884,6 +1902,7 @@ window.isVierluikMapCached=selection=>{
   const run=selectedRun(selection.feed),index=run.byTime.get(selection.time);
   if(index===undefined)return true;
   const step=run.steps[index];
+  if(selection.layer==='ptot'&&selection.rainHours)return !rainWindow(run,selection.time,selection.rainHours)||rollingRain.has(rainKey(selection,run,step));
   if(selection.layer==='sunTotal')return sunshineTotals.has(sunshineKey(selection,run,step));
   if(decodedFrame.has(decodedKey(step,run)))return true;
   // A six-step transport asset already in memory can be decoded immediately
@@ -1899,7 +1918,7 @@ async function preloadAsset(step,run,signal){
 
 window.preloadVierluikAssets=async (selection,times,signal)=>{
   const run=selectedRun(selection.feed);
-  if(run.native||selection.layer==='sunTotal')return;
+  if(run.native||selection.layer==='sunTotal'||selection.rainHours)return;
   const steps=times.map(time=>run.steps[run.byTime.get(time)]).filter(Boolean);
   if(steps.some(step=>singleHour(step,run))){
     // Losse uren op volgorde: het eerstvolgende uur mag niet wachten op latere uren.
@@ -1913,25 +1932,26 @@ window.preloadVierluikMap=async (selection,time,signal,decode)=>{
   const run=selectedRun(selection.feed),index=run.byTime.get(time);
   if(index===undefined||signal.aborted)return;
   try{
-    if(decode||selection.layer==='sunTotal')await selectedFields(selection,run,index,signal,'low');
+    if(decode||selection.layer==='sunTotal'||selection.rainHours)await selectedFields(selection,run,index,signal,'low');
     else if(!run.native)await preloadAsset(run.steps[index],run,signal);
   }catch{/* Foreground selection can retry. */}
 };
 
 window.presentVierluikMap=prepared=>{
-  const {selection,run,index,fields,missing,failed}=prepared;
+  const {selection,run,index,fields,missing,failed,incomplete}=prepared;
   if(!prepared.buffered||prepared.view!==viewKey())paintBack(prepared);
   modelKey=run.modelKey;grid=run.sourceGrid;runs=[run];state.run=run;
   state.idx=index??0;state.layer=selection.layer;state.unit=state.layer==='ws'?'bft':'kmh';
   state.sunStart=selection.sunStart;state.frame=fields;
   hideTips();
   const phaseSource=state.layer==='ptypeMap' ? run.steps[state.idx].ptypeSource : '';
-  const legendKey=[state.layer,modelKey,run.id,run.version,phaseSource].join('/');
+  const legendKey=[state.layer,modelKey,run.id,run.version,phaseSource,selection.rainHours,!!fields].join('/');
   if(presentedLegend!==legendKey||['weather','sdep','sun','sunTotal','gust'].includes(state.layer)){
     updateLegend();
     presentedLegend=legendKey;
   }
-  if(missing)showNotice('Geen modelgegevens voor dit tijdstip');
+  if(incomplete)showNotice('Onvolledig: geen modelgegevens voor het hele tijdvak.');
+  else if(missing)showNotice('Geen modelgegevens voor dit tijdstip');
   else if(failed)showNotice('Actuele kaart niet beschikbaar. Probeer opnieuw te verversen.');
   else updateNotice();
   cancelAnimationFrame(repaint);repaint=0;
@@ -1942,7 +1962,7 @@ window.presentVierluikMap=prepared=>{
   ctx.drawImage(backCanvas,0,0);
   canvas.dataset.valueCount=backCanvas.dataset.valueCount;
   canvas.setAttribute('aria-label',missing?'Geen modelgegevens voor dit tijdstip':backCanvas.getAttribute('aria-label'));
-  return {ready:!!fields,missing,failed,legend:$('legend').innerHTML,period:run.steps[index]?.gustPeriod,
+  return {ready:!!fields,missing,failed,incomplete,rainEstimated:fields?.rainEstimated,legend:$('legend').innerHTML,period:run.steps[index]?.gustPeriod,
     sunSourceHours:fields?.sun?(fields.sunSourceHours||sunHours(run.steps[index])):0,cloudBaseKind:fields?.cloudBaseKind,radarKind:fields?.radarKind};
 };
 let presentedLegend;
