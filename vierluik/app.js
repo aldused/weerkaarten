@@ -334,9 +334,21 @@ function updateComparison(stamp=Date.now(),followNow=state.followNow){
  requestSelection();
 }
 
+function syncLayerSelect(){
+ $('layer-select').value=state.layer==='ptot'?'ptot'+$('rain-window').value:state.layer;
+}
+function setRainWindow(hours){
+ $('rain-window').value=hours;syncLayerSelect();stop();cancelWarm();requestSelection();
+}
+function selectMenuLayer(value){
+ const match=/^ptot(0|6|12|24)$/.exec(value);
+ if(!match){setLayer(value);return;}
+ if(state.layer==='ptot'){setRainWindow(match[1]);return;}
+ $('rain-window').value=match[1];setLayer('ptot');
+}
 function setLayer(layer){
  if(!layers[layer]||layer===state.layer)return;
- stop();state.layer=layer;$('layer-select').value=layer;
+ stop();state.layer=layer;syncLayerSelect();
  $('radar-style-label').hidden=!['radar','rate','weather'].includes(layer);
  $('wind-style-label').hidden=layer!=='ws';
  $('rain-window-label').hidden=layer!=='ptot';
@@ -455,8 +467,8 @@ $('time-mode').onchange=e=>{
  const previous=state.timeMode,stamp=currentTime().getTime();stop();state.timeMode=e.target.value;
  if(state.catalogs)try{updateComparison(stamp,false);}catch(error){state.timeMode=previous;e.target.value=previous;showToast(error.message);}
 };
-$('layer-select').onchange=e=>setLayer(e.target.value);
-$('rain-window').onchange=()=>{stop();cancelWarm();requestSelection();};
+$('layer-select').onchange=e=>selectMenuLayer(e.target.value);
+$('rain-window').onchange=e=>setRainWindow(e.target.value);
  document.querySelectorAll('button[data-quick]').forEach(b=>b.onclick=()=>setLayer(b.dataset.quick));
  $('radar-style').onchange=()=>broadcast({details:details()});$('show-values').onchange=()=>broadcast({details:details()});
 $('prev').onclick=()=>{stop();setTime(state.index-1);};$('next').onclick=()=>{stop();setTime(state.index+1);};$('time-slider').oninput=e=>{stop();setTime(e.target.value,{debounce:33});};$('play').onclick=togglePlay;$('speed').onchange=()=>{if(state.playing&&animation)scheduleNext();};
