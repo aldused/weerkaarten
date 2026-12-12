@@ -144,6 +144,7 @@
 </details>
 <div class="chart-tooltip" id="chartTooltip" role="status" aria-live="polite"></div>
 
+<script src="pluim-theme.js?v=20261212"></script>
 <script src="pluim_math.js?v=20260808-pluim-audit"></script>
 <script src="pluim_cloud_probability.js?v=20260919-cloud-probability"></script>
 <script src="pluim_ens6_runs.browser.js?v=20260923-pluimnav"></script>
@@ -173,8 +174,9 @@ const MAANDEN_LANG = ["januari","februari","maart","april","mei","juni","juli","
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-const C_GREEN="#2e8b3e", C_BLACK="#1a1a1a", C_RED="#c3212c", C_DARKRED="#8b1414";
-const C_GRID="#d5dde3", C_AXIS="#303842";
+const PT = window.WeerlabPluimTheme, TH = PT.theme;
+const C_GREEN=TH.members.color, C_BLACK=TH.mean.color, C_RED=TH.operational.color, C_DARKRED="#8b1414";
+const C_GRID=TH.grid.horizontal.color, C_AXIS=TH.typography.labels;
 
 let pageSvgString = "";
 let activeModel = null;
@@ -582,6 +584,7 @@ function rangeOf(arrs, extra=[]) {
 }
 
 const PAGE_W=2970, PAGE_H=2100;
+const U = PT.unitFor(PAGE_W);  // SVG-eenheden per CSS-pixel bij normale desktopweergave
 const PAGE_MARGIN_X=30, PAGE_HEADER_H=140, PAGE_FOOTER_H=40;
 const PANEL_GAP=16;
 const COLS=2, ROWS=3;
@@ -648,22 +651,23 @@ function buildPanelSvg({ox, oy, panelW=PANEL_W, panelH=PANEL_H, title, ensemble,
 
   s += `<rect x="${ox}" y="${oy}" width="${panelW}" height="${panelH}" fill="#ffffff"/>`;
 
-  // Temperatuurzones achter het raster, begrensd door de zichtbare schaal.
-  if (shadeBelowFreezing) {
+  // Temperatuurzones achter het raster (pluim-theme.js), begrensd door de zichtbare schaal.
+  if (shadeBelowFreezing && TH.temperatureZones.enabled) {
+    const Z = TH.temperatureZones;
     const top = oy + PM.t, bottom = top + plotH;
     if (yMin < 0) {
       const edge = yToPx(Math.min(0, yMax));
-      s += `<rect class="temp-frost-zone" x="${ox+PM.l}" y="${edge}" width="${plotW}" height="${bottom-edge}" fill="#bedfff" fill-opacity="0.35"/>`;
+      s += `<rect class="temp-frost-zone" x="${ox+PM.l}" y="${edge}" width="${plotW}" height="${bottom-edge}" fill="${Z.belowZero}"/>`;
     }
-    if (yMax > 10) {
+    if (yMax > 10 && PT.aboveTenActive(domainStart)) {
       const edge = yToPx(Math.max(10, yMin));
-      s += `<rect class="temp-warm-zone" x="${ox+PM.l}" y="${top}" width="${plotW}" height="${edge-top}" fill="#ffd2d2" fill-opacity="0.32"/>`;
+      s += `<rect class="temp-warm-zone" x="${ox+PM.l}" y="${top}" width="${plotW}" height="${edge-top}" fill="${Z.aboveTen}"/>`;
     }
   }
 
   for (const tick of timeTicks) {
     const px=timeToPx(tick.time),midnight=tick.local.hour===0;
-    s += `<line x1="${px.toFixed(1)}" y1="${oy+PM.t}" x2="${px.toFixed(1)}" y2="${oy+PM.t+plotH}" stroke="${midnight?'#919ca7':'#e5e9ec'}" stroke-width="${midnight?1.7:1}"/>`;
+    s += `<line x1="${px.toFixed(1)}" y1="${oy+PM.t}" x2="${px.toFixed(1)}" y2="${oy+PM.t+plotH}" ${PT.svgGrid(midnight ? 'majorVertical' : 'minorVertical', U)}/>`;
   }
 
   const fmt = valueFmt || (v => Math.round(v));
@@ -671,7 +675,7 @@ function buildPanelSvg({ox, oy, panelW=PANEL_W, panelH=PANEL_H, title, ensemble,
   if (shadeBelowFreezing && yMin <= 0 && yMax >= 0 && !yticks.includes(0)) yticks.push(0);
   for (const yt of yticks) {
     const py = yToPx(yt);
-    s += `<line x1="${ox+PM.l}" y1="${py.toFixed(1)}" x2="${ox+PM.l+plotW}" y2="${py.toFixed(1)}" stroke="${shadeBelowFreezing&&yt===0?'#242830':C_GRID}" stroke-width="${shadeBelowFreezing&&yt===0?2.75:1}"/>`;
+    s += `<line x1="${ox+PM.l}" y1="${py.toFixed(1)}" x2="${ox+PM.l+plotW}" y2="${py.toFixed(1)}" ${PT.svgGrid('horizontal', U)}/>`;
     s += `<text x="${ox+PM.l-8}" y="${(py+5).toFixed(1)}" font-size="20" text-anchor="end" fill="${C_AXIS}">${fmt(yt)}</text>`;
   }
   if (yMin2 !== undefined) {
@@ -760,14 +764,18 @@ function buildPanelSvg({ox, oy, panelW=PANEL_W, panelH=PANEL_H, title, ensemble,
   } else {
     if (p10 && p90) s += `<path d="${bandPath(p10,p90)}" fill="${fc}" fill-opacity="0.15" stroke="none"/>`;
     if (p25 && p75) s += `<path d="${bandPath(p25,p75)}" fill="${fc}" fill-opacity="0.27" stroke="none"/>`;
-    if (p50)  s += `<path d="${pathOf(p50)}" fill="none" stroke="#aa278e" stroke-width="2.9" stroke-dasharray="10 7" stroke-linecap="round" stroke-linejoin="miter"/>`;
-    if (hasFiniteHres) s += `<path d="${pathOf(hres)}" fill="none" stroke="${C_RED}" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="miter"/>`;
+    if (p50)  s += `<path d="${pathOf(p50)}" ${PT.svgStroke('median', U)}/>`;
+    if (hasFiniteHres) s += `<path d="${pathOf(hres)}" ${PT.svgStroke('operational', U)}/>`;
 
     if (p502) s += `<path d="${pathOf(p502, yToPx2)}" fill="none" stroke="#003366" stroke-width="2" stroke-dasharray="10 6" stroke-linecap="butt" stroke-linejoin="miter"/>`;
     if (hasFiniteHres2) s += `<path d="${pathOf(hres2, yToPx2)}" fill="none" stroke="#0066cc" stroke-width="2.2" stroke-dasharray="10 6" stroke-linecap="butt" stroke-linejoin="miter"/>`;
   }
 
-  s += `<rect x="${ox+PM.l}" y="${oy+PM.t}" width="${plotW}" height="${plotH}" fill="none" stroke="${C_AXIS}" stroke-width="1.2"/>`;
+  if (shadeBelowFreezing && yMin < 0 && yMax > 0) {
+    const pz = yToPx(0).toFixed(1);
+    s += `<line x1="${ox+PM.l}" y1="${pz}" x2="${ox+PM.l+plotW}" y2="${pz}" ${PT.svgStroke('zeroLine', U)}/>`;
+  }
+  s += `<rect x="${ox+PM.l}" y="${oy+PM.t}" width="${plotW}" height="${plotH}" fill="none" ${PT.svgGrid('border', U)}/>`;
 
   const dayGroups=[];
   for(const band of timeBands){
@@ -792,21 +800,23 @@ function buildPanelSvg({ox, oy, panelW=PANEL_W, panelH=PANEL_H, title, ensemble,
     : p502
       ? [
           {color:fc, swatch:'band', txt:"P10–P90 / P25–P75"},
-          {color:'#aa278e', swatch:'dash', txt:"Mediaan"},
-          ...(hasFiniteHres ? [{color:C_RED, swatch:'line', txt:"HRES 9 km"}] : []),
+          {kind:'median', txt:TH.median.label},
+          ...(hasFiniteHres ? [{kind:'operational', txt:TH.operational.label}] : []),
           {color:'#003366', swatch:'dash', txt:"500 hPa mediaan"},
           ...(hasFiniteHres2 ? [{color:'#0066cc', swatch:'dash', txt:"500 hPa HRES"}] : []),
         ]
       : [
           {color:fc, swatch:'band', txt:"P10–P90 (80% kans)"},
           {color:fc, swatch:'band2', txt:"P25–P75 (50% kans)"},
-          {color:'#aa278e', swatch:'dash', txt:"Mediaan (P50)"},
-          ...(hasFiniteHres ? [{color:C_RED, swatch:'line', txt:"HRES 9 km"}] : []),
+          {kind:'median', txt:TH.median.label},
+          ...(hasFiniteHres ? [{kind:'operational', txt:TH.operational.label}] : []),
         ];
   const totalW = panelW - 80, itemW = totalW / legItems.length;
   legItems.forEach((it,i) => {
     const cxL = ox + 40 + i*itemW + 12;
-    if (it.swatch === 'band') {
+    if (it.kind) {
+      s += `<line x1="${cxL}" y1="${legY}" x2="${cxL+50}" y2="${legY}" ${PT.svgStroke(it.kind, U)}/>`;
+    } else if (it.swatch === 'band') {
       s += `<rect x="${cxL}" y="${legY-9}" width="50" height="18" fill="${it.color}" fill-opacity="0.15"/>`;
     } else if (it.swatch === 'band2') {
       s += `<rect x="${cxL}" y="${legY-9}" width="50" height="18" fill="${it.color}" fill-opacity="0.27"/>`;

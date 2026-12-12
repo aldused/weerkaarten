@@ -181,6 +181,8 @@
   </div>
 </div>
 
+<script src="pluim-theme.js?v=20261212"></script>
+<script>const PT = window.WeerlabPluimTheme, TH = PT.theme;</script>
 <script src="pluim_run_switcher_7547452ecdc3.js" data-required="temperature_2m,precipitation,cloud_cover"></script>
 <script>
 /* ──────────────────────────────────────────────────────────────
@@ -889,17 +891,18 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
   // witte achtergrond
   el('rect', { x: 0, y: 0, width: W, height: H, fill: '#ffffff' });
 
-  // alternerende dag-strepen
-  for (let dMs = tStart.getTime(); dMs < tEnd.getTime(); dMs += 24 * 3600 * 1000) {
-    const dStart = new Date(dMs);
-    const dNext  = new Date(dMs + 24 * 3600 * 1000);
-    const day    = Math.round((dMs - tStart.getTime()) / (24 * 3600 * 1000));
-    if (day % 2 === 0) {
-      el('rect', {
-        x: x(dStart), y: M.top, width: x(dNext) - x(dStart), height: IH,
-        fill: '#eef0f2',
-      });
-    }
+  // Huisstijl (pluim-theme.js): SVG van 1180 breed ≈ 1180 CSS-px
+  const U = PT.unitFor(W, 1180);
+  const isTemp = /temp/i.test(opts.title || '');
+  const attrs = str => Object.fromEntries([...str.matchAll(/([a-z-]+)="([^"]*)"/g)].map(m => [m[1], m[2]]));
+  // Temperatuurzones: lichtblauw onder 0 °C, lichtrood boven 10 °C (winterhalfjaar)
+  if (isTemp && TH.temperatureZones.enabled) {
+    const band = (lo, hi, color) => {
+      const a = Math.max(yMin, lo), b = Math.min(yMax, hi);
+      if (b > a) el('rect', { x: M.left, y: y(b), width: IW, height: y(a) - y(b), fill: color });
+    };
+    band(-1e9, 0, TH.temperatureZones.belowZero);
+    if (PT.aboveTenActive(times[0])) band(10, 1e9, TH.temperatureZones.aboveTen);
   }
 
   // Fijne verticale tijdverdeling per 6 uur. De daggrenzen zijn sterker,
@@ -909,8 +912,7 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
     const isDayStart = t.getUTCHours() === 0;
     el('line', {
       x1: x(t), y1: M.top, x2: x(t), y2: M.top + IH,
-      stroke: isDayStart ? '#b2bac3' : '#d9dde2',
-      'stroke-width': isDayStart ? 0.75 : 0.4,
+      ...attrs(PT.svgGrid(isDayStart ? 'majorVertical' : 'minorVertical', U)),
     });
   }
 
@@ -922,7 +924,7 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
       if (majorMultiple) continue;
       el('line', {
         x1: M.left, y1: y(v), x2: M.left + IW, y2: y(v),
-        stroke: '#e0e4e8', 'stroke-width': 0.35,
+        stroke: TH.grid.horizontal.color, 'stroke-width': TH.grid.horizontal.width * U * 0.6,
       });
     }
   }
@@ -932,21 +934,17 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
     const yy = y(v);
     el('line', {
       x1: M.left, y1: yy, x2: M.left + IW, y2: yy,
-      stroke: '#c5cbd1', 'stroke-width': 0.5,
+      ...attrs(PT.svgGrid('horizontal', U)),
     });
     el('text', {
       x: M.left - 6, y: yy + 3,
-      'text-anchor': 'end', 'font-size': FONT_Y_AXIS, 'font-weight': 600, fill: '#333',
+      'text-anchor': 'end', 'font-size': FONT_Y_AXIS, 'font-weight': 600, fill: TH.typography.labels,
     }, String(v));
     el('text', {
       x: M.left + IW + 6, y: yy + 3,
-      'text-anchor': 'start', 'font-size': FONT_Y_AXIS, 'font-weight': 600, fill: '#333',
+      'text-anchor': 'start', 'font-size': FONT_Y_AXIS, 'font-weight': 600, fill: TH.typography.labels,
     }, String(v));
   }
-
-  // kader
-  el('rect', { x: M.left, y: M.top, width: IW, height: IH,
-    fill: 'none', stroke: '#8a97a4', 'stroke-width': 1 });
 
   // X-as labels: onder elke dag, midden — "ma" boven, "04-20" onder
   for (let dMs = tStart.getTime(); dMs < tEnd.getTime(); dMs += 24 * 3600 * 1000) {
@@ -961,10 +959,8 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
       x1: x(dStart), y1: M.top + IH, x2: x(dStart), y2: M.top + IH + 4,
       stroke: '#8a97a4', 'stroke-width': 0.6,
     });
-    el('text', { x: xc, y: M.top + IH + 20,
-      'text-anchor': 'middle', 'font-size': FONT_DAY, 'font-weight': 700, fill: '#333' }, dow);
-    el('text', { x: xc, y: M.top + IH + 40,
-      'text-anchor': 'middle', 'font-size': FONT_DATE, 'font-weight': 600, fill: '#555' }, `${dd}-${mm}`);
+    el('text', { x: xc, y: M.top + IH + 24,
+      'text-anchor': 'middle', 'font-size': FONT_DAY, 'font-weight': 600, fill: TH.typography.labels }, PT.dayLabel(dStart, 'UTC'));
   }
   // sluit de laatste tick
   el('line', {
@@ -986,32 +982,29 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
     return d;
   }
 
-  // 1. 50 verstoorde runs — dunne groene lijnen
-  for (const k of perturbedKeys) {
-    el('path', {
-      d: pathForArr(memArr[k]),
-      fill: 'none', stroke: '#4fa24e', 'stroke-width': 0.55, opacity: 0.75,
-    });
-  }
-  // 2. P50 (mediaan) — donkerrood streepjes
-  el('path', {
-    d: pathForArr(p50),
-    fill: 'none', stroke: '#7a1b1b', 'stroke-width': 1.2,
-    'stroke-dasharray': '6,3',
+  // 1. Leden: elk lid apart, centrale groene kleur en transparantie
+  const memberStyle = attrs(PT.svgStroke('members', U));
+  for (const k of perturbedKeys) el('path', { d: pathForArr(memArr[k]), ...memberStyle });
+  // 2. Mediaan (magenta onderbroken)
+  el('path', { d: pathForArr(p50), ...attrs(PT.svgStroke('median', U)) });
+  // 3. Gemiddelde (zwart gestippeld) over alle leden incl. controle
+  const allKeys = [controlKey, ...perturbedKeys].filter(k => memArr[k]);
+  const meanArr = times.map((_, i) => {
+    let n = 0, sum = 0;
+    for (const k of allKeys) { const v = memArr[k][i]; if (v != null && isFinite(v)) { n++; sum += v; } }
+    return n === allKeys.length && n > 0 ? sum / n : null;
   });
-  // 3. Controle — zwart dikke streepjes
-  el('path', {
-    d: pathForArr(memArr[controlKey]),
-    fill: 'none', stroke: '#000', 'stroke-width': 1.3,
-    'stroke-dasharray': '4,3',
-  });
-  // 4. Hoge resolutie — rood doorgetrokken
-  if (hresArrPlot) {
-    el('path', {
-      d: pathForArr(hresArrPlot),
-      fill: 'none', stroke: '#d62020', 'stroke-width': 1.6,
-    });
+  el('path', { d: pathForArr(meanArr), ...attrs(PT.svgStroke('mean', U)) });
+  // 4. Controle (blauw)
+  if (memArr[controlKey]) el('path', { d: pathForArr(memArr[controlKey]), ...attrs(PT.svgStroke('control', U)) });
+  // 5. Oper. (rood); stopt waar de HRES-reeks stopt
+  if (hresArrPlot) el('path', { d: pathForArr(hresArrPlot), ...attrs(PT.svgStroke('operational', U)) });
+  // 6. Nulgradenlijn
+  if (isTemp && yMin < 0 && yMax > 0) {
+    el('line', { x1: M.left, y1: y(0), x2: M.left + IW, y2: y(0), ...attrs(PT.svgStroke('zeroLine', U)) });
   }
+  // 7. Kader
+  el('rect', { x: M.left, y: M.top, width: IW, height: IH, ...attrs(PT.svgGrid('border', U)), fill: 'none' });
 
   // Blauw copyright-logo linksboven (zelfde stijl als andere pluimen)
   (function drawBadge() {
@@ -1044,7 +1037,7 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
   el('text', {
     x: W / 2, y: 22,
     'text-anchor': 'middle', 'font-size': FONT_TITLE,
-    'font-weight': 600, fill: '#1a3a6d',
+    'font-weight': 600, fill: TH.typography.title,
   }, opts.title);
   const run = times[0];
   const sub = `${stationName}, ${DOW_NL_FULL[run.getUTCDay()]} ${run.getUTCDate()} ${MON_NL[run.getUTCMonth()]} ${run.getUTCFullYear()} `
@@ -1057,25 +1050,19 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
   // Legenda onderaan
   const lgY = H - 10;
   const items = [
-    { label: 'Verstoorde runs', color: '#4fa24e', w: 1.3, dash: null },
-    { label: 'Controle',        color: '#000',    w: 1.6, dash: '4,3' },
-    { label: 'Hoge resolutie',  color: '#d62020', w: 1.8, dash: null },
-    { label: 'Middelste (P50)', color: '#7a1b1b', w: 1.4, dash: '6,3' },
-  ];
+    ...(hresArrPlot ? ['operational'] : []), 'control', 'members', 'mean', 'median',
+  ].map(kind => ({ kind, label: TH[kind].label }));
   // centreer legenda
-  const cellW = 150;
+  const cellW = 215;
   const totalW = items.length * cellW;
   let lx = (W - totalW) / 2;
   for (const it of items) {
-    const attrs = {
-      x1: lx, y1: lgY, x2: lx + 22, y2: lgY,
-      stroke: it.color, 'stroke-width': it.w,
-    };
-    if (it.dash) attrs['stroke-dasharray'] = it.dash;
-    el('line', attrs);
+    const st = attrs(PT.svgStroke(it.kind, U));
+    if (it.kind === 'members') st['stroke-opacity'] = String(Math.min(1, TH.members.opacity * 2));
+    el('line', { x1: lx, y1: lgY, x2: lx + 26, y2: lgY, ...st });
     el('text', {
-      x: lx + 28, y: lgY + 4,
-      'font-size': FONT_LEGEND, 'font-weight': 600, fill: '#222',
+      x: lx + 32, y: lgY + 4,
+      'font-size': FONT_LEGEND, 'font-weight': 600, fill: TH.typography.labels,
     }, it.label);
     lx += cellW;
   }
