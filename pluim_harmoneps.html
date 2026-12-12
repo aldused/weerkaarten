@@ -6,6 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>HARMONIE Ensemble Pluim – Ed Aldus WM</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="pluim-theme.js?v=20261212"></script>
+<script>const PT = window.WeerlabPluimTheme, TH = PT.theme;</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-adapter-date-fns/3.0.0/chartjs-adapter-date-fns.bundle.min.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -122,8 +124,10 @@ if (window.parent !== window || /[?&]embedded=1/.test(location.search)) {
     <div id="tldr-harmonie" class="tldr-chips" style="display:none"></div>
     <div class="legenda-row" id="legenda-harmonie">
       <span><span class="sw" style="background:rgba(40,160,40,0.18)"></span>p25–p75 (banden van de 6 members)</span>
-      <span><span class="ln" style="border-color:#b024a5;border-top-style:dashed"></span>Mediaan (P50)</span>
-      <span><span class="ln" style="border-color:#2453b3;border-width:2.4px"></span>Controle</span>
+      <span><span class="ln" data-reeks="control"></span>Controle</span>
+      <span><span class="ln" data-reeks="members"></span>Leden</span>
+      <span><span class="ln" data-reeks="mean"></span>gemiddelde</span>
+      <span><span class="ln" data-reeks="median"></span>mediaan (middelste waarde)</span>
       <span class="tgl-pill" id="hh-tgl-banden" onclick="toggleHHBanden()" title="Toon/verberg p25–p75 band"><span class="dot"></span>Banden (p25–p75)</span>
       <span class="tgl-pill on" id="hh-tgl-oper" onclick="toggleHHOper()" title="Toon/verberg de controleberekening"><span class="dot"></span>Controle</span>
       <span class="tgl-pill on" id="hh-tgl-spaghetti" onclick="toggleHHSpaghetti()" title="Toon/verberg de vijf verstoorde leden"><span class="dot"></span>5 verstoorde leden</span>
@@ -545,9 +549,9 @@ function render(){
   const datasets = members.map((series, mi) => ({
     label: mi===0 ? 'Controle' : `Lid ${STATION_DATA.member_ids[mi]}`,
     data: series,
-    borderColor: COLORS[mi % COLORS.length] + (mi===0 ? 'cc' : '88'),
-    borderWidth: mi===0 ? 2 : 0.8, pointRadius: 0, fill: false, tension:0,
-    borderCapStyle:'butt', borderJoinStyle:'miter',
+    borderColor: mi===0 ? TH.control.color : PT.rgba(TH.members.color, TH.members.opacity),
+    borderWidth: mi===0 ? TH.control.width : TH.members.width, pointRadius: 0, fill: false, tension:0,
+    borderCapStyle:'butt', borderJoinStyle:'round', order: mi===0 ? 2 : 5,
     _isMember: mi !== 0,
     _isOper: mi === 0,
     hidden: mi===0 ? !window.HH_TOON_OPER : !window.HH_TOON_SPAGHETTI,
@@ -564,7 +568,8 @@ function render(){
   datasets.push(
     {label:'p25', data:p25, borderColor:'transparent', backgroundColor:'rgba(40,160,40,0.18)', fill:'+1', pointRadius:0, tension:0, order:9, _isBand:true, hidden:!window.HH_TOON_BANDEN},
     {label:'p75', data:p75, borderColor:'transparent', fill:false, pointRadius:0, tension:0, order:9, _isBand:true, hidden:!window.HH_TOON_BANDEN},
-    {label:'Mediaan', data:median, borderColor:'#b024a5', borderWidth:2, borderDash:[7,4], pointRadius:0, fill:false, tension:0, order:1, borderCapStyle:'butt', borderJoinStyle:'miter'},
+    {label:TH.median.label, data:median, borderColor:TH.median.color, borderWidth:TH.median.width, borderDash:TH.median.dash, pointRadius:0, fill:false, tension:0, order:4, borderCapStyle:'butt', borderJoinStyle:'round'},
+    {label:TH.mean.label, data:mean, borderColor:TH.mean.color, borderWidth:TH.mean.width, borderDash:TH.mean.dash, pointRadius:0, fill:false, tension:0, order:3, borderCapStyle:'butt', borderJoinStyle:'round'},
   );
   const ctx = document.getElementById('plume');
   const existing = Chart.getChart(ctx);
@@ -578,13 +583,25 @@ const frostBackground = {
   id: 'frostBackground',
   beforeDraw({ctx, chartArea, scales}) {
     const axis = scales.y;
-    if (!chartArea || !axis || axis.min >= 0) return;
+    if (!chartArea || !axis || !TH.temperatureZones.enabled) return;
     const zero = axis.getPixelForValue(0);
     const top = Math.max(chartArea.top, Math.min(chartArea.bottom, zero));
     ctx.save();
-    ctx.fillStyle = 'rgba(190, 223, 255, 0.35)';
+    ctx.fillStyle = axis.min < 0 ? TH.temperatureZones.belowZero : 'transparent';
     ctx.fillRect(chartArea.left, top, chartArea.right - chartArea.left, chartArea.bottom - top);
+    if (PT.aboveTenActive() && axis.max > 10) {
+      const y10 = Math.max(chartArea.top, axis.getPixelForValue(10));
+      ctx.fillStyle = TH.temperatureZones.aboveTen;
+      ctx.fillRect(chartArea.left, chartArea.top, chartArea.right - chartArea.left, y10 - chartArea.top);
+    }
     ctx.restore();
+  },
+  afterDatasetsDraw({ctx, chartArea, scales}) {
+    const axis = scales.y;
+    if (!chartArea || !axis || axis.min >= 0 || axis.max <= 0) return;
+    const y = axis.getPixelForValue(0);
+    ctx.save(); PT.applyCanvas(ctx, 'zeroLine');
+    ctx.beginPath(); ctx.moveTo(chartArea.left, y); ctx.lineTo(chartArea.right, y); ctx.stroke(); ctx.restore();
   }
 };
 
@@ -599,7 +616,7 @@ const frostBackground = {
           { type:'bar', label:'Mediaan (P50)', data: median, backgroundColor:'#0066cc', borderWidth:0, order:2 },
           // Per-member dunne lijntjes erover
           ...members.map((s,mi) => ({ type:'line', label: mi===0?'Controle':`Lid ${STATION_DATA.member_ids[mi]}`, data:s,
-              borderColor: COLORS[mi%COLORS.length]+'aa', borderWidth:1, pointRadius:0, fill:false, order:1, tension:0,
+              borderColor: mi===0 ? TH.control.color : PT.rgba(TH.members.color, TH.members.opacity), borderWidth: mi===0 ? 2 : TH.members.width, pointRadius:0, fill:false, order:1, tension:0,
               borderCapStyle:'butt', borderJoinStyle:'miter' }))
         ]
       : datasets },
@@ -607,7 +624,7 @@ const frostBackground = {
       responsive:true, maintainAspectRatio:false, animation:false,
       scales: (function(){
         const sc = {
-          x: { ticks:{ maxRotation:0, autoSkip:false, font:{size:11}, callback:(_,i)=>{const d=times[i];if(!d)return '';const h=d.getUTCHours();return h===0?[''+['zo','ma','di','wo','do','vr','za'][d.getUTCDay()],d.getUTCDate()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')]:h%6===0?String(h).padStart(2,'0'):'';} }, grid:{color:c=>times[c.index]?.getUTCHours()===0?'#bdc6cd':'#f2f3f4'} },
+          x: { ticks:{ maxRotation:0, autoSkip:false, font:{size:11}, callback:(_,i)=>{const d=times[i];if(!d)return '';const h=d.getUTCHours();return h===0?PT.dayLabel(d,'UTC'):h%6===0?String(h).padStart(2,'0'):'';} }, grid:{color:c=>times[c.index]?.getUTCHours()===0?TH.grid.majorVertical.color:TH.grid.minorVertical.color, lineWidth:c=>times[c.index]?.getUTCHours()===0?TH.grid.majorVertical.width:TH.grid.minorVertical.width} },
           y: { title:{ display:true, text: label } },
         };
         // Beaufort is alleen gedefinieerd voor gemiddelde wind op 10 meter.
@@ -818,5 +835,14 @@ function buildDagTabel(times, members, vName){
   zoekInput.value = def.naam;
   await laadStation(def, {queryNaam: def.naam, lat: def.lat, lon: def.lon, km: 0});
 })();
+</script>
+<script>
+// Legendastalen uit de centrale pluimstijl
+document.querySelectorAll('#legenda-harmonie .ln[data-reeks]').forEach(el => {
+  const r = TH[el.dataset.reeks], dash = r.dash && r.dash.length ? (r.dash[0] <= 3 ? 'dotted' : 'dashed') : 'solid';
+  el.style.borderTop = `${r.width}px ${dash} ${r.opacity < 1 ? PT.rgba(r.color, Math.min(1, r.opacity * 2)) : r.color}`;
+  el.textContent = '';
+  el.nextSibling && (el.nextSibling.textContent = r.label);
+});
 </script>
 </body></html>

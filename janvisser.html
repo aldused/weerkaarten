@@ -120,8 +120,8 @@
 <div class="wrap" id="content" style="display:none;">
   <h1>Jan Visser — ECMWF Pluimen</h1>
   <div class="sub">
-    Temperatuur: ECMWF IFS ENS (51 leden) ensemble-gemiddelde 6-uursmaxima/-minima · stippellijn = vorige beschikbare 00/12 UTC ENS-run.
-    Neerslag: ECMWF IFS ENS ensemble-gemiddelde 12-uurs-sommen · donkergroen = nieuwste run, lichtgroen = vorige beschikbare 00/12 UTC ENS-run.
+    Temperatuur: ECMWF IFS ENS (51 leden) ensemble-gemiddelde 6-uursmaxima/-minima · stippellijn = vorige ENS-run.
+    Neerslag: ECMWF IFS ENS ensemble-gemiddelde 12-uurs-sommen · donkergroen = nieuwste run, lichtgroen = gisteren.
     Update <code id="updated">…</code> · volgende auto-ververs <code id="nextReload">…</code>.
   </div>
 
@@ -145,9 +145,9 @@
       <button class="dl-btn" id="dl-t" data-svg="chart-t" data-fn="temp_minmax">⬇ PNG</button>
       <svg viewBox="0 0 1180 420" preserveAspectRatio="xMidYMid meet" id="chart-t"></svg>
       <div class="legend-box">
-        <div class="item"><span class="sw previous" style="border-color:#1155cc"></span>TMin vorige 00/12 UTC ENS-run (stippellijn)</div>
+        <div class="item"><span class="sw previous" style="border-color:#1155cc"></span>TMin vorige ENS-run (stippellijn)</div>
         <div class="item"><span class="sw" style="border-color:#1155cc"></span>TMin nieuwste ENS-run</div>
-        <div class="item"><span class="sw previous" style="border-color:#d62020"></span>TMax vorige 00/12 UTC ENS-run (stippellijn)</div>
+        <div class="item"><span class="sw previous" style="border-color:#d62020"></span>TMax vorige ENS-run (stippellijn)</div>
         <div class="item"><span class="sw" style="border-color:#d62020"></span>TMax nieuwste ENS-run</div>
       </div>
     </div>
@@ -181,7 +181,9 @@
   </div>
 </div>
 
-<script src="pluim_run_switcher_7547452ecdc3.js" data-required="temperature_2m,precipitation,cloud_cover"></script>
+<script src="pluim-theme.js?v=20261212"></script>
+<script>const PT = window.WeerlabPluimTheme, TH = PT.theme;</script>
+<script src="pluim_run_switcher_48ffbf926db6.js" data-required="temperature_2m,precipitation,cloud_cover"></script>
 <script>
 /* ──────────────────────────────────────────────────────────────
    Stations
@@ -215,15 +217,11 @@ const FONT_LEGEND = 16;
    ────────────────────────────────────────────────────────────── */
 const CACHE_KEY = 'jvens_v3';   /* v3 = 6h temp + 12h ENS-mean neerslag */
 
-let memoryCache;
 function loadCache() {
-  if (memoryCache) return memoryCache;
-  try { memoryCache = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}') || {}; }
-  catch { memoryCache = {}; }
-  return memoryCache;
+  try { return JSON.parse(localStorage.getItem(CACHE_KEY) || '{}'); }
+  catch { return {}; }
 }
 function saveCache(c) {
-  memoryCache = c;
   try { localStorage.setItem(CACHE_KEY, JSON.stringify(c)); } catch {}
 }
 /**
@@ -260,7 +258,7 @@ function findPrevRun(stationName, currentRunStart) {
   const cache = loadCache();
   const st = cache[stationName] || {};
   const currentISO = currentRunStart.toISOString();
-  const earlier = Object.keys(st).filter(k => k < currentISO && [0, 12].includes(new Date(k).getUTCHours())).sort();
+  const earlier = Object.keys(st).filter(k => k < currentISO).sort();
   if (!earlier.length) return null;
   const key   = earlier[earlier.length - 1];
   const keyDate = new Date(key);
@@ -295,12 +293,12 @@ async function fetchWithRetry(url, tries = 3) {
   let lastErr;
   for (let i = 0; i < tries; i++) {
     try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
+      const r = await fetch(url);
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return await r.json();
     } catch (e) {
       lastErr = e;
-      if (i + 1 < tries) await new Promise(res => setTimeout(res, 400 * (i + 1)));
+      await new Promise(res => setTimeout(res, 400 * (i + 1)));
     }
   }
   throw lastErr;
@@ -400,11 +398,11 @@ function alignHresRun(raw, targetTimes, expectedRun, label) {
 async function fetchHresPrecipTempPrev(st, ensPromise) {
   const runs = window.WeerlabPlumeRuns;
   if (runs?.state?.ready) await runs.state.ready;
-  const ensData = await ensPromise;
   const selectedIso = runs?.selectedRunIso ? runs.selectedRunIso() : null;
   if (!selectedIso) throw new Error('Exacte ECMWF-run voor HRES ontbreekt');
   const selected = new Date(selectedIso);
   const previous = new Date(selected.getTime() - 24 * 3600000);
+  const ensData = await ensPromise;
   const targetTimes = ensembleTargetTimes(ensData);
   if (!targetTimes.length) throw new Error('ECMWF-ensemble heeft geen geldige tijdas');
 
@@ -889,17 +887,18 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
   // witte achtergrond
   el('rect', { x: 0, y: 0, width: W, height: H, fill: '#ffffff' });
 
-  // alternerende dag-strepen
-  for (let dMs = tStart.getTime(); dMs < tEnd.getTime(); dMs += 24 * 3600 * 1000) {
-    const dStart = new Date(dMs);
-    const dNext  = new Date(dMs + 24 * 3600 * 1000);
-    const day    = Math.round((dMs - tStart.getTime()) / (24 * 3600 * 1000));
-    if (day % 2 === 0) {
-      el('rect', {
-        x: x(dStart), y: M.top, width: x(dNext) - x(dStart), height: IH,
-        fill: '#eef0f2',
-      });
-    }
+  // Huisstijl (pluim-theme.js): SVG van 1180 breed ≈ 1180 CSS-px
+  const U = PT.unitFor(W, 1180);
+  const isTemp = /temp/i.test(opts.title || '');
+  const attrs = str => Object.fromEntries([...str.matchAll(/([a-z-]+)="([^"]*)"/g)].map(m => [m[1], m[2]]));
+  // Temperatuurzones: lichtblauw onder 0 °C, lichtrood boven 10 °C (winterhalfjaar)
+  if (isTemp && TH.temperatureZones.enabled) {
+    const band = (lo, hi, color) => {
+      const a = Math.max(yMin, lo), b = Math.min(yMax, hi);
+      if (b > a) el('rect', { x: M.left, y: y(b), width: IW, height: y(a) - y(b), fill: color });
+    };
+    band(-1e9, 0, TH.temperatureZones.belowZero);
+    if (PT.aboveTenActive(times[0])) band(10, 1e9, TH.temperatureZones.aboveTen);
   }
 
   // Fijne verticale tijdverdeling per 6 uur. De daggrenzen zijn sterker,
@@ -909,8 +908,7 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
     const isDayStart = t.getUTCHours() === 0;
     el('line', {
       x1: x(t), y1: M.top, x2: x(t), y2: M.top + IH,
-      stroke: isDayStart ? '#b2bac3' : '#d9dde2',
-      'stroke-width': isDayStart ? 0.75 : 0.4,
+      ...attrs(PT.svgGrid(isDayStart ? 'majorVertical' : 'minorVertical', U)),
     });
   }
 
@@ -922,7 +920,7 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
       if (majorMultiple) continue;
       el('line', {
         x1: M.left, y1: y(v), x2: M.left + IW, y2: y(v),
-        stroke: '#e0e4e8', 'stroke-width': 0.35,
+        stroke: TH.grid.horizontal.color, 'stroke-width': TH.grid.horizontal.width * U * 0.6,
       });
     }
   }
@@ -932,21 +930,17 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
     const yy = y(v);
     el('line', {
       x1: M.left, y1: yy, x2: M.left + IW, y2: yy,
-      stroke: '#c5cbd1', 'stroke-width': 0.5,
+      ...attrs(PT.svgGrid('horizontal', U)),
     });
     el('text', {
       x: M.left - 6, y: yy + 3,
-      'text-anchor': 'end', 'font-size': FONT_Y_AXIS, 'font-weight': 600, fill: '#333',
+      'text-anchor': 'end', 'font-size': FONT_Y_AXIS, 'font-weight': 600, fill: TH.typography.labels,
     }, String(v));
     el('text', {
       x: M.left + IW + 6, y: yy + 3,
-      'text-anchor': 'start', 'font-size': FONT_Y_AXIS, 'font-weight': 600, fill: '#333',
+      'text-anchor': 'start', 'font-size': FONT_Y_AXIS, 'font-weight': 600, fill: TH.typography.labels,
     }, String(v));
   }
-
-  // kader
-  el('rect', { x: M.left, y: M.top, width: IW, height: IH,
-    fill: 'none', stroke: '#8a97a4', 'stroke-width': 1 });
 
   // X-as labels: onder elke dag, midden — "ma" boven, "04-20" onder
   for (let dMs = tStart.getTime(); dMs < tEnd.getTime(); dMs += 24 * 3600 * 1000) {
@@ -961,10 +955,8 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
       x1: x(dStart), y1: M.top + IH, x2: x(dStart), y2: M.top + IH + 4,
       stroke: '#8a97a4', 'stroke-width': 0.6,
     });
-    el('text', { x: xc, y: M.top + IH + 20,
-      'text-anchor': 'middle', 'font-size': FONT_DAY, 'font-weight': 700, fill: '#333' }, dow);
-    el('text', { x: xc, y: M.top + IH + 40,
-      'text-anchor': 'middle', 'font-size': FONT_DATE, 'font-weight': 600, fill: '#555' }, `${dd}-${mm}`);
+    el('text', { x: xc, y: M.top + IH + 24,
+      'text-anchor': 'middle', 'font-size': FONT_DAY, 'font-weight': 600, fill: TH.typography.labels }, PT.dayLabel(dStart, 'UTC'));
   }
   // sluit de laatste tick
   el('line', {
@@ -986,32 +978,29 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
     return d;
   }
 
-  // 1. 50 verstoorde runs — dunne groene lijnen
-  for (const k of perturbedKeys) {
-    el('path', {
-      d: pathForArr(memArr[k]),
-      fill: 'none', stroke: '#4fa24e', 'stroke-width': 0.55, opacity: 0.75,
-    });
-  }
-  // 2. P50 (mediaan) — donkerrood streepjes
-  el('path', {
-    d: pathForArr(p50),
-    fill: 'none', stroke: '#7a1b1b', 'stroke-width': 1.2,
-    'stroke-dasharray': '6,3',
+  // 1. Leden: elk lid apart, centrale groene kleur en transparantie
+  const memberStyle = attrs(PT.svgStroke('members', U));
+  for (const k of perturbedKeys) el('path', { d: pathForArr(memArr[k]), ...memberStyle });
+  // 2. Mediaan (magenta onderbroken)
+  el('path', { d: pathForArr(p50), ...attrs(PT.svgStroke('median', U)) });
+  // 3. Gemiddelde (zwart gestippeld) over alle leden incl. controle
+  const allKeys = [controlKey, ...perturbedKeys].filter(k => memArr[k]);
+  const meanArr = times.map((_, i) => {
+    let n = 0, sum = 0;
+    for (const k of allKeys) { const v = memArr[k][i]; if (v != null && isFinite(v)) { n++; sum += v; } }
+    return n === allKeys.length && n > 0 ? sum / n : null;
   });
-  // 3. Controle — zwart dikke streepjes
-  el('path', {
-    d: pathForArr(memArr[controlKey]),
-    fill: 'none', stroke: '#000', 'stroke-width': 1.3,
-    'stroke-dasharray': '4,3',
-  });
-  // 4. Hoge resolutie — rood doorgetrokken
-  if (hresArrPlot) {
-    el('path', {
-      d: pathForArr(hresArrPlot),
-      fill: 'none', stroke: '#d62020', 'stroke-width': 1.6,
-    });
+  el('path', { d: pathForArr(meanArr), ...attrs(PT.svgStroke('mean', U)) });
+  // 4. Controle (blauw)
+  if (memArr[controlKey]) el('path', { d: pathForArr(memArr[controlKey]), ...attrs(PT.svgStroke('control', U)) });
+  // 5. Oper. (rood); stopt waar de HRES-reeks stopt
+  if (hresArrPlot) el('path', { d: pathForArr(hresArrPlot), ...attrs(PT.svgStroke('operational', U)) });
+  // 6. Nulgradenlijn
+  if (isTemp && yMin < 0 && yMax > 0) {
+    el('line', { x1: M.left, y1: y(0), x2: M.left + IW, y2: y(0), ...attrs(PT.svgStroke('zeroLine', U)) });
   }
+  // 7. Kader
+  el('rect', { x: M.left, y: M.top, width: IW, height: IH, ...attrs(PT.svgGrid('border', U)), fill: 'none' });
 
   // Blauw copyright-logo linksboven (zelfde stijl als andere pluimen)
   (function drawBadge() {
@@ -1044,7 +1033,7 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
   el('text', {
     x: W / 2, y: 22,
     'text-anchor': 'middle', 'font-size': FONT_TITLE,
-    'font-weight': 600, fill: '#1a3a6d',
+    'font-weight': 600, fill: TH.typography.title,
   }, opts.title);
   const run = times[0];
   const sub = `${stationName}, ${DOW_NL_FULL[run.getUTCDay()]} ${run.getUTCDate()} ${MON_NL[run.getUTCMonth()]} ${run.getUTCFullYear()} `
@@ -1057,25 +1046,19 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
   // Legenda onderaan
   const lgY = H - 10;
   const items = [
-    { label: 'Verstoorde runs', color: '#4fa24e', w: 1.3, dash: null },
-    { label: 'Controle',        color: '#000',    w: 1.6, dash: '4,3' },
-    { label: 'Hoge resolutie',  color: '#d62020', w: 1.8, dash: null },
-    { label: 'Middelste (P50)', color: '#7a1b1b', w: 1.4, dash: '6,3' },
-  ];
+    ...(hresArrPlot ? ['operational'] : []), 'control', 'members', 'mean', 'median',
+  ].map(kind => ({ kind, label: TH[kind].label }));
   // centreer legenda
-  const cellW = 150;
+  const cellW = 215;
   const totalW = items.length * cellW;
   let lx = (W - totalW) / 2;
   for (const it of items) {
-    const attrs = {
-      x1: lx, y1: lgY, x2: lx + 22, y2: lgY,
-      stroke: it.color, 'stroke-width': it.w,
-    };
-    if (it.dash) attrs['stroke-dasharray'] = it.dash;
-    el('line', attrs);
+    const st = attrs(PT.svgStroke(it.kind, U));
+    if (it.kind === 'members') st['stroke-opacity'] = String(Math.min(1, TH.members.opacity * 2));
+    el('line', { x1: lx, y1: lgY, x2: lx + 26, y2: lgY, ...st });
     el('text', {
-      x: lx + 28, y: lgY + 4,
-      'font-size': FONT_LEGEND, 'font-weight': 600, fill: '#222',
+      x: lx + 32, y: lgY + 4,
+      'font-size': FONT_LEGEND, 'font-weight': 600, fill: TH.typography.labels,
     }, it.label);
     lx += cellW;
   }
@@ -1089,11 +1072,11 @@ function downloadSvgAsPng(svgEl, filename) {
   const vb = svgEl.viewBox.baseVal;
   const w = vb.width, hh = vb.height;
   // Supersample-factor (rasterize-resolutie); output blijft op 2× (retina-scherp).
-  const superScale = 2;
+  const superScale = 4;
   const outScale   = 2;
 
   const clone = svgEl.cloneNode(true);
-  clone.removeAttribute('xmlns');
+  clone.setAttribute('xmlns',       'http://www.w3.org/2000/svg');
   clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
   clone.setAttribute('width',  w * superScale);
   clone.setAttribute('height', hh * superScale);
@@ -1113,22 +1096,35 @@ function downloadSvgAsPng(svgEl, filename) {
 
   const img = new Image();
   img.onload = () => {
-    // Direct rasteriseren op de uiteindelijke retina-resolutie.
+    // Hoge-res canvas (4×, voor antialiasing)
+    const hi = document.createElement('canvas');
+    hi.width  = Math.round(w  * superScale);
+    hi.height = Math.round(hh * superScale);
+    const hiCtx = hi.getContext('2d');
+    hiCtx.imageSmoothingEnabled = true;
+    hiCtx.imageSmoothingQuality = 'high';
+    hiCtx.fillStyle = '#ffffff';
+    hiCtx.fillRect(0, 0, hi.width, hi.height);
+    hiCtx.drawImage(img, 0, 0, hi.width, hi.height);
+
+    // Output op 2×-resolutie (downsample → soft antialiasing, niet onnodig groot)
     const out = document.createElement('canvas');
-    out.width = Math.round(w * outScale);
+    out.width  = Math.round(w  * outScale);
     out.height = Math.round(hh * outScale);
     const outCtx = out.getContext('2d');
+    outCtx.imageSmoothingEnabled = true;
+    outCtx.imageSmoothingQuality = 'high';
     outCtx.fillStyle = '#ffffff';
     outCtx.fillRect(0, 0, out.width, out.height);
-    outCtx.drawImage(img, 0, 0, out.width, out.height);
+    outCtx.drawImage(hi, 0, 0, out.width, out.height);
 
     out.toBlob(b => {
-      if (!b) { URL.revokeObjectURL(url); alert('PNG-encode mislukt; probeer opnieuw.'); return; }
+      if (!b) { alert('PNG-encode mislukt'); return; }
       const a = document.createElement('a');
       a.href = URL.createObjectURL(b);
       a.download = filename + '.png';
       document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       URL.revokeObjectURL(url);
     }, 'image/png');
   };
@@ -1143,12 +1139,6 @@ function downloadSvgAsPng(svgEl, filename) {
 /* ──────────────────────────────────────────────────────────────
    Temp-pluim
    ────────────────────────────────────────────────────────────── */
-function runLabelNL(d) {
-  return DOW_NL[d.getUTCDay()] + ' ' + d.getUTCDate() + ' '
-       + MON_NL[d.getUTCMonth()].slice(0,3) + ' '
-       + String(d.getUTCHours()).padStart(2,'0') + 'Z';
-}
-
 function drawTempChart(svgId, stationName, ensStats, prevRun, hresHourly) {
   const svg = document.getElementById(svgId);
   svg.innerHTML = '';
@@ -1199,6 +1189,11 @@ function drawTempChart(svgId, stationName, ensStats, prevRun, hresHourly) {
   const x = t => M.left + ((t.getTime() - tStart.getTime()) / tSpan) * IW_(M, W);
   const y = v => M.top + (1 - (v - yMin) / (yMax - yMin)) * IH_(M, H);
 
+  function runLabelNL(d) {
+    return DOW_NL[d.getUTCDay()] + ' ' + d.getUTCDate() + ' '
+         + MON_NL[d.getUTCMonth()].slice(0,3) + ' '
+         + String(d.getUTCHours()).padStart(2,'0') + 'Z';
+  }
   const runStr  = runLabelNL(ensStats.runStart);
   const prevStr = prevSource ? ' · vs ' + prevSource : '';
   drawAxes(svg, W, H, M, x, y, yMin, yMax, 1, 'C', tStart, tEnd,
@@ -1579,13 +1574,6 @@ async function ensureStationData(i) {
         throw new Error('De ECMWF-bron wisselde tijdens het laden; vernieuw voor één exacte run');
       }
     }
-    // Het reeds geladen archief bevat ook de exacte vorige hoofdrun.
-    // De oude dagelijkse samenvatting bevat niet altijd de 12 UTC-run.
-    const previous = await window.WeerlabPlumeRuns?.previousMainEnsemble?.(st.lat, st.lon, expectedRun);
-    if (previous) {
-      const stats = compute6hEnsMinMax(previous);
-      writeRunToCache(st.name, stats.runStart, stats.series, compute12hEnsPrecipMean(previous));
-    }
     const d = { ensData, hresData };
     stationData.set(i, d);
     return d;
@@ -1629,7 +1617,6 @@ async function renderStation(i) {
   document.getElementById('coords').textContent =
     `· ${st.lat.toFixed(2)}°N ${st.lon.toFixed(2)}°E`;
 
-  clearAllPanels(`${st.name} wordt geladen…`);
   let d = stationData.get(i);
   if (!d) {
     loadstate.textContent = `⏳ ${st.name} wordt opgehaald…`;
@@ -1639,10 +1626,9 @@ async function renderStation(i) {
       if (requestId !== renderRequestId || Number(stationSelect.value) !== i) return;
       loadstate.textContent = `· ${stationData.size}/${STATIONS.length} stations geladen`;
     } catch (e) {
-      if (requestId !== renderRequestId || Number(stationSelect.value) !== i) return [];
       clearAllPanels(`Geen pluim getoond: ${e.message}`);
-      loadstate.textContent = `❌ ${st.name}: ${e.message} · kies de plaats opnieuw om te proberen`;
-      return [{ error: e }];
+      loadstate.textContent = `❌ ${st.name}: ${e.message}`;
+      return;
     }
   }
 
@@ -1663,7 +1649,7 @@ async function renderStation(i) {
     drawTempChart('chart-t', st.name, ensStats, prevRun, d.hresData.hourly);
     const binsCurr = compute12hEnsPrecipMean(d.ensData);
     const binsPrev = (prevRun && prevRun.precipBins) ? prevRun.precipBins : [];
-    drawPrecipChart('chart-p', st.name, binsCurr, binsPrev, runStart, 'EC-Ens · ENS-mean 12u-sommen' + (prevRun ? ' · vs ' + runLabelNL(prevRun.runDate) : ' · eerdere 00/12 UTC-run ontbreekt'));
+    drawPrecipChart('chart-p', st.name, binsCurr, binsPrev, runStart, 'EC-Ens · ENS-mean 12u-sommen');
     const hresBinsCurr = compute12hPrecip(d.hresData.hourly, 'precipitation');
     const hresBinsPrev = compute12hPrecip(d.hresData.hourly, 'precipitation_previous_day1');
     drawPrecipChart('chart-p-op', st.name, hresBinsCurr, hresBinsPrev, runStart, 'EC-OP · HRES 12u-sommen');
@@ -1687,8 +1673,85 @@ async function renderStation(i) {
   return [];
 }
 
-// Download-knoppen zijn ook na een tijdelijke laadfout beschikbaar.
-document.querySelectorAll('.dl-btn').forEach(btn => {
+/* Server-side run-cache (door dagelijkse cron geüpload naar R2).
+   Bevat per station ENS-mean 6h temp + 12h precip voor laatste runs.
+   Wordt in localStorage gemerged zodat findPrevRun ook werkt bij eerste bezoek. */
+async function loadServerCache() {
+  try {
+    const r = await fetch('https://data.weerlab.nl/jvens.json?t=' + Date.now(),
+      { cache: 'no-cache' });
+    if (!r.ok) return 0;
+    const doc = await r.json();
+    if (!doc || !doc.stations) return 0;
+    const localCache = loadCache();
+    let merged = 0;
+    for (const [name, runs] of Object.entries(doc.stations)) {
+      const st = localCache[name] || {};
+      for (const [runISO, entry] of Object.entries(runs)) {
+        if (!st[runISO]) {
+          st[runISO] = entry;
+          merged++;
+        }
+      }
+      // beperk tot CACHE_KEEP recentste
+      const keys = Object.keys(st).sort();
+      while (keys.length > CACHE_KEEP) {
+        delete st[keys.shift()];
+      }
+      localCache[name] = st;
+    }
+    saveCache(localCache);
+    return merged;
+  } catch (e) {
+    console.warn('Server-cache laden faalde:', e);
+    return 0;
+  }
+}
+
+(async () => {
+  const loadstate = document.getElementById('loadstate');
+  // Cache en De Bilt tegelijk laden. Voorheen blokkeerde de eerste render
+  // totdat alle zeven stations sequentieel waren opgehaald.
+  let defaultIdx = 0;
+  const [cacheResult, firstResult] = await Promise.allSettled([
+    loadServerCache(),
+    ensureStationData(defaultIdx),
+  ]);
+  if (cacheResult.status === 'fulfilled' && cacheResult.value > 0) {
+    console.log(`Server-cache: ${cacheResult.value} runs gemerged.`);
+  }
+
+  if (firstResult.status === 'rejected') {
+    console.warn('De Bilt fetch failed', firstResult.reason);
+    for (let i = 1; i < STATIONS.length; i++) {
+      try {
+        await ensureStationData(i);
+        defaultIdx = i;
+        break;
+      } catch (e) {
+        console.warn('Station fetch failed', STATIONS[i].name, e);
+      }
+    }
+  }
+
+  if (!stationData.has(defaultIdx)) {
+    loadstate.textContent = '❌ Geen stationsdata beschikbaar';
+    return;
+  }
+
+  cacheStationRun(defaultIdx, stationData.get(defaultIdx));
+  stationSelect.value = String(defaultIdx);
+  stationSelect.onchange = () => renderStation(Number(stationSelect.value));
+  const initialPanelErrors = await renderStation(defaultIdx);
+
+  document.getElementById('updated').textContent =
+    new Date().toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short' });
+  if (!initialPanelErrors.length) {
+    loadstate.textContent = `· ${STATIONS[defaultIdx].name} · alle 6 grafieken geladen · overige stations op achtergrond`;
+  }
+
+  // Download-knoppen
+  document.querySelectorAll('.dl-btn').forEach(btn => {
     btn.onclick = () => {
       const svgId = btn.dataset.svg;
       const fn    = btn.dataset.fn || btn.id.replace(/^dl-/, '');
@@ -1697,11 +1760,21 @@ document.querySelectorAll('.dl-btn').forEach(btn => {
     };
   });
 
-(async () => {
-  stationSelect.onchange = () => renderStation(Number(stationSelect.value));
-  await renderStation(0);
-  document.getElementById('updated').textContent =
-    new Date().toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short' });
+  // Overige stations pas na de eerste zichtbare pluim en bewust sequentieel
+  // voorladen om de Open-Meteo rate-limit te ontzien.
+  (async function preloadRemainingStations() {
+    for (let i = 0; i < STATIONS.length; i++) {
+      if (i === defaultIdx || stationData.has(i)) continue;
+      try {
+        const d = await ensureStationData(i);
+        cacheStationRun(i, d);
+      } catch (e) {
+        console.warn('Station preload failed', STATIONS[i].name, e);
+      }
+      loadstate.textContent = `· ${stationData.size}/${STATIONS.length} stations geladen`;
+    }
+  })();
+
 })();
 
 /* ──────────────────────────────────────────────────────────────

@@ -53,7 +53,6 @@
   .page-wrap{padding:14px 20px;background:var(--bg)}
   .page-card{background:#fff;border-radius:10px;box-shadow:0 1px 2px rgba(15,23,42,.04),0 6px 20px rgba(15,23,42,.04);overflow:hidden;position:relative;min-height:360px}
   .page-card svg{display:block;width:100%;height:auto}
-  @media(max-width:740px){.page-wrap{padding:10px 6px}.page-card{min-height:220px}}
   .loader{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(247,250,255,0.92);z-index:20}
   .loader.verborgen{display:none}
   .spinner{width:38px;height:38px;border:4px solid #dce9f7;border-top-color:#0067cc;border-radius:50%;animation:draaien 0.8s linear infinite}
@@ -63,9 +62,10 @@
 <link rel="stylesheet" href="pluim-presentatie.css?v=20261117-pluimmenu">
 <link rel="stylesheet" href="weerbewaking_workspace.css?v=20260910-v1">
 <script src="weerbewaking_return.js?v=20260910-v2" defer></script>
+<script src="pluim-presentatie.js?v=20261117-pluimmenu" defer></script>
 <script src="pluim_ens6_nav.js?v=20261024-zonder-trend" defer></script>
 <link rel="stylesheet" href="pluim-top3.css?v=20261122-top1">
-<script src="pluim-presentatie.js?v=20261021-shared-location" defer></script>
+<script src="pluim-top3.js?v=20261122-top1" defer></script>
 </head>
 <body>
 
@@ -94,6 +94,9 @@
   <button class="btn" id="btnRefresh">🔄 Vernieuw</button>
   <span class="lbl">MOSMIX</span>
   <button class="btn btn-toggle" id="btnMosmixWaarden" type="button" aria-pressed="true">🌡 Waarden aan</button>
+  <span class="lbl">Weergave</span>
+  <button class="btn btn-toggle" id="btnZones" type="button" aria-pressed="false">Temperatuurzones</button>
+  <button class="btn btn-toggle" id="btnNacht" type="button" aria-pressed="false">Nachtschaduw</button>
   <span class="lbl">Dagen PNG</span>
   <input id="pngVan" type="number" min="1" max="15" value="1" disabled style="width:42px;padding:4px 6px;border-radius:6px;border:1px solid #c5d3e3;font-size:12px;font-weight:600;color:#2a4a70;text-align:center">
   <span style="font-size:11px;color:#7a95b0">t/m</span>
@@ -113,6 +116,7 @@
 </div>
 
 <script src="pluim_run_switcher_e15aa66195fa.js" data-required="temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m"></script>
+<script src="pluim-theme.js?v=20261212"></script>
 <script src="pluim_math.js?v=20260808-expertpluim"></script>
 <script src="pluim-top3-plaats.js?v=20261122-top1"></script>
 <script>
@@ -141,10 +145,11 @@ const DAY_MS = 24 * HOUR_MS;
 const PLUME_MATH = window.WeerlabPlumeMath;
 if (!PLUME_MATH) throw new Error('pluim_math.js kon niet worden geladen');
 
-const C_GREEN="#48833e", C_BLACK="#242830", C_RED="#c3212c", C_BLUE="#264ab1", C_MAGENTA="#aa278e";
-const C_GRID="#d5dde3", C_GRID6="#e5e9ec", C_DAG="#919ca7", C_AXIS="#303842";
-const PLOT_LINES = { member:1.4, mean:2.9, median:2.9, control:4, oper:4.3 };
-const stackedPanels = window.matchMedia('(max-width:740px)');
+const PT = window.WeerlabPluimTheme, TH = PT.theme;
+const C_GREEN=TH.members.color, C_BLACK=TH.mean.color, C_RED=TH.operational.color, C_BLUE=TH.control.color, C_MAGENTA=TH.median.color;
+const C_GRID=TH.grid.horizontal.color, C_GRID6=TH.grid.minorVertical.color, C_DAG=TH.grid.majorVertical.color, C_AXIS=TH.typography.labels;
+const pluimWeergave = { zones: !!TH.temperatureZones.enabled, nacht: false, reeksen: {} };
+try { Object.assign(pluimWeergave, JSON.parse(localStorage.getItem('pluim_weergave_v2') || '{}')); } catch (e) {}
 
 let pageSvgString = "";
 let currentModel = null;
@@ -287,9 +292,34 @@ btnMosmixWaarden.addEventListener('click', () => {
   try { localStorage.setItem('pluim_mosmix_waarden', toonMosmixWaarden ? 'aan' : 'uit'); } catch (e) {}
   updateMosmixWaardenKnop();
   if (currentModel) {
-    renderPageLayout();
+    pageSvgString = buildPageSvg(currentModel);
+    document.getElementById('pageHost').innerHTML = pageSvgString;
   }
 });
+function hertekenPluim() {
+  try { localStorage.setItem('pluim_weergave_v2', JSON.stringify(pluimWeergave)); } catch (e) {}
+  for (const [id, key] of [['btnZones','zones'],['btnNacht','nacht']]) {
+    const b = document.getElementById(id);
+    if (b) b.setAttribute('aria-pressed', pluimWeergave[key] ? 'true' : 'false');
+  }
+  if (currentModel) {
+    pageSvgString = buildPageSvg(currentModel);
+    document.getElementById('pageHost').innerHTML = pageSvgString;
+  }
+}
+document.getElementById('btnZones')?.addEventListener('click', () => { pluimWeergave.zones = !pluimWeergave.zones; hertekenPluim(); });
+document.getElementById('btnNacht')?.addEventListener('click', () => { pluimWeergave.nacht = !pluimWeergave.nacht; hertekenPluim(); });
+document.getElementById('pageHost').addEventListener('click', ev => {
+  const g = ev.target.closest && ev.target.closest('[data-reeks]');
+  if (!g) return;
+  const k = g.getAttribute('data-reeks');
+  pluimWeergave.reeksen[k] = pluimWeergave.reeksen[k] === false;
+  hertekenPluim();
+});
+for (const [id, key] of [['btnZones','zones'],['btnNacht','nacht']]) {
+  const b = document.getElementById(id);
+  if (b) b.setAttribute('aria-pressed', pluimWeergave[key] ? 'true' : 'false');
+}
 updateMosmixWaardenKnop();
 
 async function zoekPlaats() {
@@ -483,9 +513,9 @@ async function fetchCoherentPlumeBatch(lat, lon, force = false) {
   const selectedRunMs = Date.parse(runControl?.selectedRunIso?.() || '');
   const liveRunMs = Number(runControl?.state?.liveMeta?.last_run_initialisation_time) * 1000;
   if (Number.isFinite(selectedRunMs) && selectedRunMs === liveRunMs) {
-    // Controleer sneeuwval voor precies
-    // dezelfde actuele cyclus; gebruik de complete bronrespons waar beschikbaar.
-    // Oudere runs blijven exact; ontbrekende sneeuwgegevens blijven leeg.
+    // De snelle 00/06-voorlevering bevat geen CAPE. Gebruik voor precies
+    // dezelfde actuele cyclus de inmiddels complete Open-Meteo-respons, zodat
+    // het zesde paneel niet structureel leeg blijft. Oudere runs blijven exact.
     await runControl?.ensureVariables?.(['snowfall']);
   }
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -659,17 +689,20 @@ const COLS=2, ROWS=3;
 const PANEL_W = (PAGE_W - 2*PAGE_MARGIN_X - (COLS-1)*PANEL_GAP) / COLS;
 const GRID_H = PAGE_H - PAGE_HEADER_H - PAGE_FOOTER_H - 2*PAGE_MARGIN_X;
 const PANEL_H = (GRID_H - (ROWS-1)*PANEL_GAP) / ROWS;
-const PM = { l: 74, r: 84, t: 118, b: 70 };
+const PM = { l: 80, r: 80, t: 118, b: 70 };
+const U = PT.unitFor(PAGE_W);  // SVG-eenheden per CSS-pixel bij normale desktopweergave
 const PLOT_W = PANEL_W - PM.l - PM.r;
 const PLOT_H = PANEL_H - PM.t - PM.b;
 
-function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yMax, yStep, station, datumTxt, runLabel, footLeft, footRight, times, domainStart, domainEnd, rightAxis, refLines, markers, operationalControl, shadeBelowFreezing, compact=false}) {
+function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yMax, yStep, station, datumTxt, runLabel, footLeft, footRight, times, domainStart, domainEnd, rightAxis, refLines, markers, tickColors, operationalControl, shadeBelowFreezing, bars, legend, sourceLabel, unavailableLabel}) {
+  // Huisstijl: alle kleuren/diktes/patronen uit pluim-theme.js (WeerlabPluimTheme).
+  const G = TH.grid, TY = TH.typography;
   if (arguments[0].unavailableText) {
     const cx = ox + PANEL_W/2;
     const cy = oy + PANEL_H/2;
     return `<rect x="${ox}" y="${oy}" width="${PANEL_W}" height="${PANEL_H}" fill="#fafcff" stroke="#aaaaaa" stroke-width="1"/>`
-      + `<text x="${cx}" y="${oy+42}" font-size="30" font-weight="700" text-anchor="middle" fill="#1a1a1a">${title}</text>`
-      + `<text x="${cx}" y="${cy-8}" font-size="23" font-weight="700" text-anchor="middle" fill="#5a7090">Tijdelijk niet beschikbaar voor deze ECMWF-run</text>`
+      + `<text x="${cx}" y="${oy+42}" font-size="30" font-weight="700" text-anchor="middle" fill="${TY.title}">${title}</text>`
+      + `<text x="${cx}" y="${cy-8}" font-size="23" font-weight="700" text-anchor="middle" fill="#5a7090">${unavailableLabel || "Tijdelijk niet beschikbaar voor deze ECMWF-run"}</text>`
       + `<text x="${cx}" y="${cy+28}" font-size="18" text-anchor="middle" fill="#7a8da5">Geen nulwaarden of gegevens uit een andere cyclus ingevuld.</text>`;
   }
   const startMs = domainStart instanceof Date ? domainStart.getTime() : times[0].getTime();
@@ -679,56 +712,46 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
     const timeMs = value instanceof Date ? value.getTime() : Number(value);
     return ox + PM.l + ((timeMs-startMs)/(endMs-startMs))*PLOT_W;
   };
-  const plotTop = compact ? 151 : PM.t;
-  const plotHeight = PLOT_H - (plotTop-PM.t);
-  const yToPx = y => oy + plotTop + (1 - (y-yMin)/(yMax-yMin))*plotHeight;
+  const yToPx = y => oy + PM.t + (1 - (y-yMin)/(yMax-yMin))*PLOT_H;
+  const clipId = `clip${Math.round(ox)}_${Math.round(oy)}`;
   let s = '';
 
-  s += `<rect x="${ox}" y="${oy}" width="${PANEL_W}" height="${PANEL_H}" fill="#ffffff"/>`;
+  // 1. Witte achtergrond
+  s += `<rect x="${ox}" y="${oy}" width="${PANEL_W}" height="${PANEL_H}" fill="${TH.background}"/>`;
+  s += `<clipPath id="${clipId}"><rect x="${ox+PM.l}" y="${oy+PM.t}" width="${PLOT_W}" height="${PLOT_H}"/></clipPath>`;
 
-  // Temperatuurzones achter het raster, begrensd door de zichtbare schaal.
-  if (shadeBelowFreezing) {
-    const top = oy + plotTop, bottom = top + plotHeight;
-    if (yMin < 0) {
-      const edge = yToPx(Math.min(0, yMax));
-      s += `<rect class="temp-frost-zone" x="${ox+PM.l}" y="${edge}" width="${PLOT_W}" height="${bottom-edge}" fill="#bedfff" fill-opacity="0.35"/>`;
-    }
-    if (yMax > 10) {
-      const edge = yToPx(Math.max(10, yMin));
-      s += `<rect class="temp-warm-zone" x="${ox+PM.l}" y="${top}" width="${PLOT_W}" height="${edge-top}" fill="#ffd2d2" fill-opacity="0.32"/>`;
+  // (optioneel) nachtschaduw — standaard uit voor de rustige referentiestijl
+  if (pluimWeergave.nacht) {
+    for (const [a,b] of computeNightBlocks(startMs, endMs)) {
+      const x0 = Math.max(ox+PM.l, xToPx(a));
+      const x1 = Math.min(ox+PM.l+PLOT_W, xToPx(b));
+      if (x1>x0) s += `<rect x="${x0.toFixed(1)}" y="${oy+PM.t}" width="${(x1-x0).toFixed(1)}" height="${PLOT_H}" fill="#f4f5f6"/>`;
     }
   }
 
-  // Lichte hulplijnen per zes uur; elke Nederlandse kalenderdag begint bij de donkere lijn.
-  const dayLabels = [];
-  let dayStart = startMs;
-  let day = localPlotTime(startMs);
-  const closeDay = end => { if (end > dayStart) dayLabels.push({ start:dayStart, end, ...day }); };
-  for (let timeMs=Math.ceil(startMs/HOUR_MS)*HOUR_MS; timeMs<=endMs; timeMs+=HOUR_MS) {
-    const local = localPlotTime(timeMs);
-    if (local.key !== day.key) {
-      closeDay(timeMs);
-      dayStart = timeMs;
-      day = local;
-    }
-    if (local.hour % 6 !== 0 || timeMs <= startMs || timeMs >= endMs) continue;
-    const px = xToPx(timeMs).toFixed(1), midnight = local.hour === 0;
-    s += `<line class="${midnight?'plot-day-divider':'plot-subgrid'}" x1="${px}" y1="${oy+plotTop}" x2="${px}" y2="${oy+plotTop+plotHeight}" stroke="${midnight?C_DAG:C_GRID6}" stroke-width="${midnight?1.7:1}"/>`;
+  // 2. Temperatuurzones (alleen temperatuurpanelen, schakelbaar; standaard uit)
+  if (shadeBelowFreezing && pluimWeergave.zones) {
+    const Z = TH.temperatureZones;
+    const band = (lo, hi, color) => {
+      const a = Math.max(yMin, lo), b = Math.min(yMax, hi);
+      if (b <= a || color.toUpperCase() === '#FFFFFF') return '';
+      const y0 = yToPx(b), y1 = yToPx(a);
+      return `<rect x="${ox+PM.l}" y="${y0.toFixed(1)}" width="${PLOT_W}" height="${(y1-y0).toFixed(1)}" fill="${color}"/>`;
+    };
+    s += band(-1e9, 0, Z.belowZero);
+    if (PT.aboveTenActive(startMs)) s += band(10, 1e9, Z.aboveTen);
   }
-  closeDay(endMs);
 
+  // 3. Horizontale rasterlijnen + aswaarden
   const yticks = [];
   if (yStep) { for (let v=yMin; v<=yMax+1e-9; v+=yStep) yticks.push(Number(v.toFixed(10))); }
   else yticks.push(...niceTicks(yMin, yMax, 6));
   for (const yt of yticks) {
     const py = yToPx(yt);
-    const zero = shadeBelowFreezing && yt === 0;
-    const ten = shadeBelowFreezing && yt === 10;
-    const color = ten ? '#964650' : C_AXIS;
-    s += `<line class="${zero?'plot-freezing':ten?'plot-ten-degrees':'plot-y-grid'}" x1="${ox+PM.l}" y1="${py.toFixed(1)}" x2="${ox+PM.l+PLOT_W}" y2="${py.toFixed(1)}" stroke="${zero?C_BLACK:ten?'#b8787f':C_GRID}" stroke-width="${zero?2.75:1}"${ten?' stroke-dasharray="3 5"':''}/>`;
-    s += `<text x="${ox+PM.l-12}" y="${(py+7).toFixed(1)}" font-size="${compact?29:22}" text-anchor="end" fill="${color}">${yt}</text>`;
+    s += `<line x1="${ox+PM.l}" y1="${py.toFixed(1)}" x2="${ox+PM.l+PLOT_W}" y2="${py.toFixed(1)}" ${PT.svgGrid('horizontal', U)}/>`;
+    s += `<text x="${ox+PM.l-8}" y="${(py+5).toFixed(1)}" font-size="18" text-anchor="end" fill="${TY.labels}">${yt}</text>`;
     if (rightAxis !== 'beaufort') {
-      s += `<text x="${ox+PM.l+PLOT_W+8}" y="${(py+7).toFixed(1)}" font-size="${compact?29:22}" text-anchor="start" fill="${color}">${yt}</text>`;
+      s += `<text x="${ox+PM.l+PLOT_W+8}" y="${(py+5).toFixed(1)}" font-size="18" text-anchor="start" fill="${TY.labels}">${yt}</text>`;
     }
   }
   if (rightAxis === 'beaufort') {
@@ -736,10 +759,30 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
     thresholds.forEach((value, bft) => {
       if (value < yMin || value > yMax) return;
       const py = yToPx(value);
-      s += `<text x="${ox+PM.l+PLOT_W+8}" y="${(py+5).toFixed(1)}" font-size="16" text-anchor="start" fill="${C_AXIS}">${bft} Bft</text>`;
+      s += `<text x="${ox+PM.l+PLOT_W+8}" y="${(py+5).toFixed(1)}" font-size="16" text-anchor="start" fill="${TY.labels}">${bft} Bft</text>`;
     });
-    const tx = ox + PANEL_W - 8, ty = oy + plotTop + plotHeight/2;
-    s += `<text x="${tx}" y="${ty}" font-size="15" font-weight="700" text-anchor="middle" fill="${C_AXIS}" transform="rotate(-90 ${tx} ${ty})">Beaufort-rechteras</text>`;
+    const tx = ox + PANEL_W - 8, ty = oy + PM.t + PLOT_H/2;
+    s += `<text x="${tx}" y="${ty}" font-size="15" font-weight="700" text-anchor="middle" fill="${TY.labels}" transform="rotate(-90 ${tx} ${ty})">Beaufort-rechteras</text>`;
+  }
+
+  // 4 + 5. Verticale hulplijnen (elke 6 uur) en hoofdlijnen (dagovergang 00 UTC)
+  const stepMs = (G.minorVertical.everyHours || 6) * HOUR_MS;
+  const firstStep = Math.ceil(startMs/stepMs) * stepMs;
+  let major = '';
+  for (let timeMs=firstStep; timeMs<=endMs; timeMs+=stepMs) {
+    const px = xToPx(timeMs).toFixed(1);
+    const line = kind => `<line x1="${px}" y1="${oy+PM.t}" x2="${px}" y2="${oy+PM.t+PLOT_H}" ${PT.svgGrid(kind, U)}/>`;
+    if (new Date(timeMs).getUTCHours() === 0) major += line('majorVertical');
+    else s += line('minorVertical');
+  }
+  s += major;
+
+  if (bars) {
+    for (const {time, chance, hits, count} of bars) {
+      if (chance === null) continue;
+      const x=xToPx(time), width=(xToPx(time+24*HOUR_MS)-x)*0.6;
+      s += `<rect x="${x-width/2}" y="${yToPx(chance)}" width="${width}" height="${Math.max(1,yToPx(0)-yToPx(chance))}" fill="#516baf"><title>${Math.round(chance)}% (${hits}/${count} leden)</title></rect>`;
+    }
   }
 
   const pathOf = arr => {
@@ -755,17 +798,22 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
     }
     return d;
   };
+  const has = arr => Array.isArray(arr) && arr.some(Number.isFinite);
+  const zicht = kind => pluimWeergave.reeksen[kind] !== false;
 
-  const clip = `plot-${ox}-${oy}`.replace(/[^a-zA-Z0-9-]/g, '-');
-  s += `<defs><clipPath id="${clip}"><rect x="${ox+PM.l}" y="${oy+plotTop}" width="${PLOT_W}" height="${plotHeight}"/></clipPath></defs><g clip-path="url(#${clip})">`;
-  const line = (values, name, color, width, dash='', opacity=1) => `<path class="plume-${name}" d="${pathOf(values)}" fill="none" stroke="${color}" stroke-width="${width}" stroke-opacity="${opacity}" stroke-linejoin="round" stroke-linecap="round"${dash?` stroke-dasharray="${dash}"`:''}/>`;
-  for (const m of ensemble) s += line(m, 'member', C_GREEN, PLOT_LINES.member, '', 0.38);
-  if (mean) s += line(mean, 'mean', C_BLACK, PLOT_LINES.mean, '2 6');
-  if (p50) s += line(p50, 'median', C_MAGENTA, PLOT_LINES.median, '10 7');
-  if (ctrl) s += line(ctrl, 'control', operationalControl ? C_RED : C_BLUE, operationalControl ? PLOT_LINES.oper : PLOT_LINES.control);
-  const hasHres = hres?.some(Number.isFinite);
-  if (hasHres) s += line(hres, 'oper', C_RED, PLOT_LINES.oper);
-  s += '</g>';
+  // 6-10. Meteorologische lijnen, van achter naar voren
+  const ctrlKind = operationalControl ? 'operational' : 'control';
+  const hasHres = has(hres);
+  s += `<g clip-path="url(#${clipId})">`;
+  if (zicht('members')) {
+    const st = PT.svgStroke('members', U);
+    for (const m of ensemble) s += `<path d="${pathOf(m)}" ${st}/>`;  // elk lid apart: echte alpha-stapeling
+  }
+  if (has(p50) && zicht('median')) s += `<path d="${pathOf(p50)}" ${PT.svgStroke('median', U)}/>`;
+  if (has(mean) && zicht('mean'))  s += `<path d="${pathOf(mean)}" ${PT.svgStroke('mean', U)}/>`;
+  if (has(ctrl) && zicht(ctrlKind) && !(operationalControl && hasHres)) s += `<path d="${pathOf(ctrl)}" ${PT.svgStroke(ctrlKind, U)}/>`;
+  if (has(ctrl) && operationalControl && hasHres && zicht('control')) s += `<path d="${pathOf(ctrl)}" ${PT.svgStroke('control', U)}/>`;
+  if (hasHres && zicht('operational')) s += `<path d="${pathOf(hres)}" ${PT.svgStroke('operational', U)}/>`;
 
   if (refLines) {
     for (const rl of refLines) {
@@ -774,6 +822,13 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
       s += `<line x1="${ox+PM.l}" y1="${py.toFixed(1)}" x2="${ox+PM.l+PLOT_W}" y2="${py.toFixed(1)}" stroke="${rl.color||C_RED}" stroke-width="1.2" stroke-dasharray="6 4"/>`;
       s += `<text x="${ox+PM.l+PLOT_W-6}" y="${(py-4).toFixed(1)}" font-size="16" text-anchor="end" fill="${rl.color||C_RED}" font-weight="600">${rl.label||rl.value+"°"}</text>`;
     }
+  }
+  s += `</g>`;
+
+  // 11. Nulgradenlijn (alleen temperatuurpanelen)
+  if (shadeBelowFreezing && yMin < 0 && yMax > 0) {
+    const py = yToPx(0).toFixed(1);
+    s += `<line x1="${ox+PM.l}" y1="${py}" x2="${ox+PM.l+PLOT_W}" y2="${py}" ${PT.svgStroke('zeroLine', U)}/>`;
   }
 
   if (markers && toonMosmixWaarden) {
@@ -791,98 +846,113 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
     }
   }
 
-  const bottom = oy + plotTop + plotHeight;
-  s += `<rect x="${ox+PM.l}" y="${oy+plotTop}" width="${PLOT_W}" height="${plotHeight}" fill="none" stroke="${C_AXIS}" stroke-width="1.25"/>`;
-  for (const d of dayLabels) {
-    const x0 = xToPx(d.start), x1 = xToPx(d.end);
-    if (x1-x0 < (compact ? 67 : 39)) continue;
-    const date = d.day === '1' && !compact ? `${d.day} ${d.month}` : d.day;
-    s += `<text class="plot-day-label" x="${((x0+x1)/2).toFixed(1)}" y="${bottom+29}" font-size="${compact?30:23}" text-anchor="middle" fill="${C_AXIS}">${d.weekday} ${date}</text>`;
+  // 12. Grafiekrand
+  s += `<rect x="${ox+PM.l}" y="${oy+PM.t}" width="${PLOT_W}" height="${PLOT_H}" fill="none" ${PT.svgGrid('border', U)}/>`;
+
+  // Dagvakken: "Za 12", gecentreerd; smalle randvakken krijgen geen label (geen overlap)
+  const firstUtcDay = new Date(startMs);
+  let dayMs = Date.UTC(firstUtcDay.getUTCFullYear(), firstUtcDay.getUTCMonth(), firstUtcDay.getUTCDate());
+  const minLabelW = 62;
+  for (; dayMs<endMs; dayMs+=DAY_MS) {
+    const segmentStart = Math.max(startMs, dayMs);
+    const segmentEnd = Math.min(endMs, dayMs+DAY_MS);
+    if (segmentEnd <= segmentStart) continue;
+    if (xToPx(segmentEnd) - xToPx(segmentStart) < minLabelW) continue;
+    const labelX = xToPx((segmentStart+segmentEnd)/2);
+    s += `<text x="${labelX.toFixed(1)}" y="${oy+PM.t+PLOT_H+30}" font-size="20" text-anchor="middle" fill="${TY.labels}">${PT.dayLabel(new Date(dayMs), 'UTC')}</text>`;
   }
 
-  s += `<text x="${ox+PM.l}" y="${oy+37}" font-size="${compact?43:33}" font-weight="700" fill="#192433">${title}</text>`;
-  s += `<text x="${ox+PM.l+PLOT_W}" y="${oy+68}" font-size="${compact?24:19}" text-anchor="end" fill="#4a5766">${station} · ${datumTxt} · ENS-run ${runLabel}</text>`;
+  const cx = ox + PANEL_W/2;
+  s += `<text x="${cx}" y="${oy+30}" font-size="30" font-weight="700" text-anchor="middle" fill="${TY.title}">${title}</text>`;
+  s += `<text x="${cx}" y="${oy+58}" font-size="20" text-anchor="middle" fill="${TY.metadata}">${station}${datumTxt ? ", "+datumTxt : ""} (${sourceLabel || "ENS-run"} ${runLabel})</text>`;
 
-  let legY = oy + (compact ? 101 : 95);
-  const legItems = [
-    ...(hasHres ? [{color:C_RED, w:PLOT_LINES.oper, txt:"Oper. (HRES)"}] : []),
-    operationalControl
-      ? {color:C_RED, w:PLOT_LINES.oper, txt:"Oper. ENS-controle"}
-      : {color:C_BLUE, w:PLOT_LINES.control, txt:"Controle"},
-    {color:C_GREEN, w:2, txt:"ENS-leden"},
-    {color:C_BLACK, w:PLOT_LINES.mean, dash:"2 6", txt:"Gemiddelde"},
-    {color:C_MAGENTA, w:PLOT_LINES.median, dash:"10 7", txt:"Mediaan (P50)"},
-    ...(toonMosmixWaarden ? markers || [] : []).map(m => ({ color:m.color, txt:m.label, marker:true })),
-  ];
-  let lx = ox+PM.l;
-  legItems.forEach(it => {
-    const advance = 67 + it.txt.length * (compact ? 16 : 11);
-    if (compact && lx + advance > ox+PM.l+PLOT_W && lx > ox+PM.l) {
-      lx = ox+PM.l;
-      legY += 32;
+  // Legenda boven het grafiekvlak; klikbaar (data-reeks) om reeksen aan/uit te zetten
+  const legY = oy + 80;
+  const legItems = [];
+  if (hasHres || operationalControl) legItems.push({ kind:'operational', txt: TH.operational.label });
+  if (has(ctrl) && (!operationalControl || hasHres)) legItems.push({ kind:'control', txt: TH.control.label });
+  if (ensemble && ensemble.length) legItems.push({ kind:'members', txt: TH.members.label });
+  if (has(mean)) legItems.push({ kind:'mean', txt: TH.mean.label });
+  if (has(p50)) legItems.push({ kind:'median', txt: TH.median.label });
+  if (legend) {
+    legItems.length = 0;
+    legend.forEach(it => legItems.push({ custom: it, kind: it.kind || '', txt: it.txt }));
+  }
+  const mos = (toonMosmixWaarden ? markers || [] : []);
+  const swW = 46, gap = 34, charW = 10.2;
+  const widths = legItems.map(it => swW + 10 + it.txt.length*charW)
+    .concat(mos.map(m => 26 + m.label.length*charW));
+  const totalW = widths.reduce((a,b)=>a+b,0) + gap*(widths.length-1);
+  let lx = ox + PANEL_W/2 - totalW/2;
+  legItems.forEach((it, i) => {
+    if (it.custom) {
+      const c = it.custom;
+      s += c.marker || c.block
+        ? `<rect x="${lx}" y="${legY-8}" width="16" height="16" fill="${c.color}"/>`
+        : `<line x1="${lx}" y1="${legY}" x2="${lx+swW}" y2="${legY}" stroke="${c.color}" stroke-width="${(c.w||2)}"${c.dash ? ` stroke-dasharray="${c.dash}"` : ''}/>`;
+      s += `<text x="${lx+swW+10}" y="${legY+6}" font-size="19" fill="${TY.labels}">${it.txt}</text>`;
+      lx += widths[i] + gap;
+      return;
     }
-    if (it.marker) {
-      s += `<circle cx="${lx+16}" cy="${legY}" r="6" fill="${it.color}"/>`;
-    } else {
-      const dash = it.dash ? `stroke-dasharray="${it.dash}"` : '';
-      s += `<line x1="${lx}" y1="${legY}" x2="${lx+37}" y2="${legY}" stroke="${it.color}" stroke-width="${it.w}" stroke-linecap="round" ${dash}/>`;
-    }
-    s += `<text x="${lx+46}" y="${legY+7}" font-size="${compact?29:21}" fill="#26313d">${it.txt}</text>`;
-    lx += advance;
+    const aan = zicht(it.kind);
+    const swatch = PT.svgStroke(it.kind, U).replace(/stroke-opacity="[^"]*"/, '');
+    // Ledenstaal met iets meer dekking zodat één dunne lijn in de legenda leesbaar is
+    const op = it.kind === 'members' ? ` stroke-opacity="${Math.min(1, TH.members.opacity*2)}"` : '';
+    s += `<g data-reeks="${it.kind}" style="cursor:pointer" opacity="${aan ? 1 : 0.3}">`
+      + `<rect x="${lx-4}" y="${legY-14}" width="${widths[i]+8}" height="26" fill="#fff" fill-opacity="0"/>`
+      + `<line x1="${lx}" y1="${legY}" x2="${lx+swW}" y2="${legY}" ${swatch}${op}/>`
+      + `<text x="${lx+swW+10}" y="${legY+6}" font-size="19" fill="${TY.labels}"${aan ? '' : ' text-decoration="line-through"'}>${it.txt}</text></g>`;
+    lx += widths[i] + gap;
+  });
+  mos.forEach((m, j) => {
+    s += `<circle cx="${lx+8}" cy="${legY}" r="7" fill="${m.color}" fill-opacity="0.72" stroke="#ffffff" stroke-opacity="0.9" stroke-width="2"/>`;
+    s += `<text x="${lx+22}" y="${legY+6}" font-size="19" fill="${TY.labels}">${m.label}</text>`;
+    lx += widths[legItems.length+j] + gap;
   });
 
   const footY = oy + PANEL_H - 18;
-  s += `<text x="${ox+20}" y="${footY}" font-size="15" font-style="italic" fill="#666">${footLeft}</text>`;
-  s += `<text x="${ox+PANEL_W-20}" y="${footY}" font-size="15" font-style="italic" text-anchor="end" fill="#666">${footRight}</text>`;
-  s += `<rect x="${ox}" y="${oy}" width="${PANEL_W}" height="${PANEL_H}" fill="none" stroke="#aaaaaa" stroke-width="1"/>`;
+  s += `<text x="${ox+20}" y="${footY}" font-size="15" font-style="italic" fill="${TY.metadata}">${footLeft}</text>`;
+  s += `<text x="${ox+PANEL_W-20}" y="${footY}" font-size="15" font-style="italic" text-anchor="end" fill="${TY.metadata}">${footRight}</text>`;
+  s += `<rect x="${ox}" y="${oy}" width="${PANEL_W}" height="${PANEL_H}" fill="none" stroke="#cccccc" stroke-width="1"/>`;
   return s;
 }
 
-const NL_PLOT_CLOCK = new Intl.DateTimeFormat('nl-NL', {
-  timeZone:'Europe/Amsterdam', weekday:'short', month:'short', day:'numeric', hour:'2-digit', hourCycle:'h23'
-});
-const plotClockCache = new Map();
-function localPlotTime(ms) {
-  if (plotClockCache.has(ms)) return plotClockCache.get(ms);
-  const values = Object.fromEntries(NL_PLOT_CLOCK.formatToParts(ms).map(part => [part.type, part.value]));
-  const weekday = values.weekday.replace('.', '');
-  const result = { key:values.month+values.day, day:values.day, month:values.month.replace('.', ''),
-    weekday:weekday.charAt(0).toUpperCase()+weekday.slice(1), hour:Number(values.hour) };
-  if (plotClockCache.size >= 1200) plotClockCache.clear();
-  plotClockCache.set(ms, result);
-  return result;
-}
-
-function buildPageSvg(model, singleColumn=false) {
-  const pageWidth = singleColumn ? PANEL_W + 2*PAGE_MARGIN_X : PAGE_W;
-  const panels = singleColumn ? [0,2,1,3,4,5].map(i => model.panels[i]).filter(Boolean) : model.panels;
-  const pageHeight = singleColumn
-    ? PAGE_HEADER_H + PAGE_FOOTER_H + 2*PAGE_MARGIN_X + panels.length*PANEL_H + Math.max(0, panels.length-1)*PANEL_GAP
-    : PAGE_H;
-  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${pageWidth} ${pageHeight}" font-family="Arial, sans-serif" role="img" aria-label="ECMWF-ensemblepluim met zes grafieken">`;
-  s += `<rect x="0" y="0" width="${pageWidth}" height="${pageHeight}" fill="#ffffff"/>`;
-  s += `<text x="${pageWidth/2}" y="60" font-size="42" font-weight="700" text-anchor="middle" fill="#192433">Ensemblepluim ${model.station}</text>`;
-  const coverage = model.coverageLabel ? ` · ${model.coverageLabel}` : '';
-  const summary = singleColumn
-    ? `ECMWF IFS-ENS · ${model.nStatsMembers} berekeningen · ENS-run ${model.runLabel}`
-    : `ECMWF IFS-ENS · ${model.nMembers} verstoorde leden + Controle (${model.nStatsMembers} berekeningen) · ${model.hresStatus} · ENS-run ${model.runLabel}${coverage}`;
-  s += `<text x="${pageWidth/2}" y="92" font-size="22" text-anchor="middle" fill="#555">${summary}</text>`;
-  const columns = singleColumn ? 1 : COLS;
-  for (let i=0; i<panels.length; i++) {
-    const ox = PAGE_MARGIN_X + (i%columns)*(PANEL_W+PANEL_GAP);
-    const oy = PAGE_HEADER_H + PAGE_MARGIN_X + Math.floor(i/columns)*(PANEL_H+PANEL_GAP);
-    s += buildPanelSvg({ ox, oy, station:model.station, datumTxt:model.datumTxt, runLabel:model.runLabel, footLeft:model.footLeft, footRight:model.footRight, times:model.times, operationalControl:model.operationalControl, compact:singleColumn, ...panels[i] });
+const NL_HOUR_FORMAT = new Intl.DateTimeFormat('en-GB', { timeZone:'Europe/Amsterdam', hour:'2-digit', hourCycle:'h23' });
+function computeNightBlocks(startMs, endMs) {
+  const blocks = [];
+  let open = null;
+  const firstHour = Math.floor(startMs/HOUR_MS)*HOUR_MS;
+  for (let timeMs=firstHour; timeMs<endMs; timeMs+=HOUR_MS) {
+    const hour = Number(NL_HOUR_FORMAT.format(new Date(timeMs)));
+    const night = hour >= 18 || hour < 6;
+    const a = Math.max(startMs, timeMs), b = Math.min(endMs, timeMs+HOUR_MS);
+    if (night && b>a) {
+      if (open == null) open = a;
+    } else if (open != null) {
+      blocks.push([open, a]);
+      open = null;
+    }
   }
-  s += `<text x="${pageWidth/2}" y="${pageHeight-15}" font-size="19" text-anchor="middle" fill="#55616f">© Weerlab.nl · ECMWF IFS-ENS · tijdas: Nederlandse tijd · modelrun: UTC</text></svg>`;
-  return s;
+  if (open != null) blocks.push([open, endMs]);
+  return blocks;
 }
 
-function renderPageLayout() {
-  if (!currentModel) return;
-  pageSvgString = buildPageSvg(currentModel, stackedPanels.matches);
-  document.getElementById('pageHost').innerHTML = pageSvgString;
+function buildPageSvg(model) {
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PAGE_W} ${PAGE_H}" font-family="Arial, sans-serif">`;
+  s += `<rect x="0" y="0" width="${PAGE_W}" height="${PAGE_H}" fill="#ffffff"/>`;
+  s += `<text x="${PAGE_W/2}" y="60" font-size="42" font-weight="700" text-anchor="middle" fill="${TH.typography.title}">Ensemble pluim ${model.station}</text>`;
+  s += `<text x="${PAGE_W/2}" y="92" font-size="22" text-anchor="middle" fill="#555">ECMWF IFS-ENS · ${model.nMembers} verstoorde leden + Controle (${model.nStatsMembers} berekeningen) · ${model.hresStatus} · ENS-run ${model.runLabel}${model.coverageLabel ? ` · ${model.coverageLabel}` : ''}</text>`;
+
+  for (let i=0; i<model.panels.length; i++) {
+    const r = Math.floor(i/COLS), c = i%COLS;
+    const ox = PAGE_MARGIN_X + c*(PANEL_W+PANEL_GAP);
+    const oy = PAGE_HEADER_H + PAGE_MARGIN_X + r*(PANEL_H+PANEL_GAP);
+    s += buildPanelSvg({ ox, oy, station: model.station, datumTxt: model.datumTxt, runLabel: model.runLabel, footLeft: model.footLeft, footRight: model.footRight, nDays: model.nDays, times: model.times, operationalControl: model.operationalControl, ...model.panels[i] });
+  }
+  s += `<text x="${PAGE_W/2}" y="${PAGE_H-15}" font-size="16" text-anchor="middle" fill="#777" font-style="italic">© Weerlab.nl · ECMWF IFS-ENS · UTC-modeltijden · A4 landscape</text>`;
+  s += `</svg>`;
+  return s;
 }
-stackedPanels.addEventListener('change', renderPageLayout);
 
 function runMetaTeksten(meta) {
   const verified = verifiedRunMeta(meta);
@@ -937,7 +1007,8 @@ async function renderCurrentPlume(force = false, edgeFresh = false) {
     model.runLabel = rm.runLabel;
     model.coverageLabel = rm.coverageLabel;
     currentModel = model;
-    renderPageLayout();
+    pageSvgString = buildPageSvg(model);
+    host.innerHTML = pageSvgString;
     ['pngVan','pngTot'].forEach(id => { const el = document.getElementById(id); el.disabled = false; el.max = model.nDays; });
     document.getElementById('pngVan').value = 1;
     document.getElementById('pngTot').value = model.nDays;
@@ -950,7 +1021,6 @@ async function renderCurrentPlume(force = false, edgeFresh = false) {
     loader.innerHTML = `<div class="err">⚠ ${e.message}</div><button class="btn btn-primair" onclick="loadAndRender(isFastUpdateWindow())">Opnieuw</button>`;
   }
 }
-
 
 // Sneeuwval is in cm per broninterval; eerst per lid sommeren, dan statistieken.
 function buildSnowSeries(variable, hresTimes, hresSnow, times) {
@@ -1067,7 +1137,7 @@ function buildModel(ens, hres, mosmix = null) {
   const tAxisMax = Math.max(15, Math.ceil(tMx/5)*5);
 
   const panels = [
-    { title:"Temperatuur (°C)", times:useTimes, domainStart, domainEnd, ensemble:temp.perturbed, ctrl:temp.control, hres:tempHres, p50:tempP50, mean:tempMean, yMin:tAxisMin, yMax:tAxisMax, yStep:5, shadeBelowFreezing:true, refLines:[{value:25, label:"25°"},{value:30, label:"30°"}], markers:mosmixTemp ? [{label:"MOSMIX max", color:"#ff4444", data:mosmixTemp.tx, showValues:true, labelDy:-12},{label:"MOSMIX min", color:"#4488ff", data:mosmixTemp.tn, showValues:true, labelDy:21}] : [], footRight:mosmixTemp ? `Bron: ECMWF IFS-ENS · MOSMIX ${mosmixTemp.station}` : "Bron: ECMWF IFS-ENS" },
+    { title:"Temperatuur (°C)", times:useTimes, domainStart, domainEnd, ensemble:temp.perturbed, ctrl:temp.control, hres:tempHres, p50:tempP50, mean:tempMean, yMin:tAxisMin, yMax:tAxisMax, yStep:5, shadeBelowFreezing:true, tickColors:{0:C_BLUE, 10:C_RED}, refLines:[{value:25, label:"25°"},{value:30, label:"30°"}], markers:mosmixTemp ? [{label:"MOSMIX max", color:"#ff4444", data:mosmixTemp.tx, showValues:true, labelDy:-12},{label:"MOSMIX min", color:"#4488ff", data:mosmixTemp.tn, showValues:true, labelDy:21}] : [], footRight:mosmixTemp ? `Bron: ECMWF IFS-ENS · MOSMIX ${mosmixTemp.station}` : "Bron: ECMWF IFS-ENS" },
     { title:"Windsnelheid (km/uur)", times:useTimes, domainStart, domainEnd, ensemble:wind.perturbed, ctrl:wind.control, hres:windHres, p50:windP50, mean:windMean, yMin:0, yMax:Math.max(5, Math.ceil(wMx/5)*5), rightAxis:'beaufort' },
     { title:"Neerslag (mm, voorafgaande 6 uur)", times:rrTimes6, domainStart, domainEnd, precedingWindowHours:6, ensemble:rrEns6, ctrl:rrCtrl6, hres:rrHres6, p50:rr6P50, mean:rr6Mean, yMin:0, yMax:Math.max(8, Math.ceil(rMx/2)*2) },
     gust
@@ -1130,39 +1200,57 @@ function sliceModel(model, dagVan, dagTot) {
   };
 }
 
-function exportPng() {
+async function exportPng() {
   const btn = document.getElementById('btnPng');
+  if (btn.disabled) return;
   if (!currentModel) { alert("Pluim eerst laden"); return; }
   const dagVan = Math.max(1, parseInt(document.getElementById('pngVan').value) || 1);
   const dagTot = Math.min(currentModel.nDays, parseInt(document.getElementById('pngTot').value) || currentModel.nDays);
-  const exportModel = (dagVan === 1 && dagTot === currentModel.nDays) ? currentModel : sliceModel(currentModel, dagVan, dagTot);
-  btn.disabled = true; const old = btn.textContent; btn.textContent = "PNG renderen…";
-  const blob = new Blob([buildPageSvg(exportModel)], { type:'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const img = new Image();
-  img.onload = () => {
+  if (dagVan > dagTot) { alert("Kies een einddag die op of na de begindag ligt"); return; }
+  const old = btn.textContent;
+  let svgUrl;
+  btn.disabled = true;
+  btn.textContent = "PNG renderen…";
+  try {
+    const exportModel = (dagVan === 1 && dagTot === currentModel.nDays) ? currentModel : sliceModel(currentModel, dagVan, dagTot);
+    svgUrl = URL.createObjectURL(new Blob([buildPageSvg(exportModel)], { type:'image/svg+xml;charset=utf-8' }));
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = () => reject(new Error("SVG laden mislukt"));
+      img.src = svgUrl;
+    });
     const SCALE = 1.18;
     const w = Math.round(PAGE_W * SCALE);
     const h = Math.round(PAGE_H * SCALE);
     const canvas = document.createElement('canvas');
     canvas.width = w; canvas.height = h;
     const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error("Canvas niet beschikbaar");
     ctx.fillStyle = "#ffffff"; ctx.fillRect(0,0,w,h);
     ctx.drawImage(img, 0, 0, w, h);
-    canvas.toBlob(b => {
-      const blobUrl = URL.createObjectURL(b);
-      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      if(isIOS){ window.open(blobUrl, '_blank'); URL.revokeObjectURL(url); btn.disabled = false; btn.textContent = old; return; }
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = `pluim_${currentStation.name.toLowerCase().replace(/\s+/g,'_')}_a4.png`;
-      a.click();
-      URL.revokeObjectURL(blobUrl); URL.revokeObjectURL(url);
-      btn.disabled = false; btn.textContent = old;
-    }, 'image/png');
-  };
-  img.onerror = () => { alert("PNG-render mislukt"); btn.disabled = false; btn.textContent = old; };
-  img.src = url;
+    const png = await new Promise((resolve, reject) => {
+      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("PNG maken mislukt")), 'image/png');
+    });
+    const blobUrl = URL.createObjectURL(png);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = `pluim_${currentStation.name.toLowerCase().replace(/\s+/g,'_')}_a4.png`;
+    document.body.appendChild(a);
+    try { a.click(); }
+    finally {
+      a.remove();
+      // Geef de browser tijd om de download te openen, ook in Safari/iOS.
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    }
+  } catch (err) {
+    console.error('Pluimexport mislukt', err);
+    alert("PNG-download mislukt: " + err.message);
+  } finally {
+    if (svgUrl) URL.revokeObjectURL(svgUrl);
+    btn.disabled = false;
+    btn.textContent = old;
+  }
 }
 
 function scheduleAutoRefresh() {
