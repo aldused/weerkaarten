@@ -1,5 +1,5 @@
 'use strict';
-const editions=[['vroeg','Vroege editie','05.00 uur'],['ochtend07','Ochtendeditie','07.00 uur'],['laat','Eind van de ochtend','rond 11.00 uur'],['middag13','Middageditie','13.00 uur'],['middag','Eind van de middag','16.30 uur'],['avond18','Avondeditie','18.00 uur']];
+const editions=[['vroeg','Vroege editie','04.00 uur'],['ochtend07','Ochtendeditie','07.00 uur'],['laat','Eind van de ochtend','10.30 uur'],['middag13','Middageditie','12.30 uur'],['middag','Eind van de middag','15.30 uur'],['avond18','Avondeditie','19.30 uur']];
 const root=document.querySelector('#edities'),form=document.querySelector('#unlock'),input=document.querySelector('#code'),notice=document.querySelector('#login-status'),btn=form.querySelector('button');
 const dayNL=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam'}).format(new Date());
 const fmt=new Intl.DateTimeFormat('nl-NL',{timeZone:'Europe/Amsterdam',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
