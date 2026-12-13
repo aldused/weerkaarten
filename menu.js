@@ -291,11 +291,12 @@
   function navLink(id){const cat=categories[id];return `<a class="nav-link" href="#${id}" data-route="${id}" ${state.page===id?'aria-current="page"':''}>${icon(cat.icon)}<span>${cat.name}</span>${id==='favorieten'?`<span class="nav-count">${favoriteCount()}</span>`:''}</a>`;}
   function renderNav(){
     $('#desktop-nav').innerHTML=navLink('start')+'<div class="nav-label">Ontdek het weer</div>'+(site.navItems || ['nu','verwachting','terugkijken']).map(navLink).join('')+'<div class="nav-divider"></div>'+navLink('favorieten');
-    $('.sidebar-bottom [data-route]')?.setAttribute('aria-current',state.page==='professioneel'?'page':'false');
+    const appLink=$('.sidebar .nav-weerlab-app');
+    if(!appLink) $('.sidebar-bottom [data-route]')?.setAttribute('aria-current',state.page==='professioneel'?'page':'false');
     $('#mobile-nav').innerHTML=['start',...(site.navItems || ['nu','verwachting','terugkijken'])].map(id=>`<a href="#${id}" ${state.page===id?'aria-current="page"':''}>${icon(categories[id].icon)}<span>${categories[id].name}</span></a>`).join('')+`<button id="open-menu" aria-haspopup="dialog" aria-controls="menu-dialog" aria-expanded="${dialog.open}">${icon('menu')}<span>Menu</span></button>`;
     const extraLinks=site.extraLinks || [{href:'index.html#krantenredactie',name:'Krantenredactie',icon:'text',product:'krantenredactie'},{href:'index.html#radio-tekst-kort',name:'Radio Tekst Kort',icon:'text',product:'radio-tekst-kort'},{href:'index.html#nieuws',name:'Wat is nieuw'},{href:'index_be.html',name:'Weer in België'},{href:'/cdn-cgi/access/logout',name:'Uitloggen'}];
     const dialogNav=$('#dialog-nav');
-    dialogNav.innerHTML=['start',...(site.navItems || ['nu','verwachting','terugkijken']),'favorieten',...(categories.professioneel?['professioneel']:[])].map(navLink).join('')+extraLinks.map(link=>`<a href="${escape(link.href)}" class="nav-link"${link.product?` data-product-link="${escape(link.product)}"`:''}>${link.icon?icon(link.icon):''}${link.prefix?`<span aria-hidden="true">${escape(link.prefix)}</span>`:''}${escape(link.name)}</a>`).join('');
+    dialogNav.innerHTML=['start',...(site.navItems || ['nu','verwachting','terugkijken']),'favorieten',...(categories.professioneel&&!appLink?['professioneel']:[])].map(navLink).join('')+extraLinks.map(link=>`<a href="${escape(link.href)}" class="nav-link"${link.product?` data-product-link="${escape(link.product)}"`:''}>${link.icon?icon(link.icon):''}${link.prefix?`<span aria-hidden="true">${escape(link.prefix)}</span>`:''}${escape(link.name)}</a>`).join('');
     // De groepen "Snel naar" en "Winter" staan één keer in index.html; het
     // mobiele menu krijgt een kopie, zodat beide menu's dezelfde indeling houden.
     const dialogAnchor=dialogNav.querySelector('[data-route="professioneel"]')||dialogNav.querySelector('[href="index.html#krantenredactie"]')||dialogNav.querySelector('[href="index.html#nieuws"]');
@@ -306,6 +307,7 @@
       if(label){copy.setAttribute('aria-label',label.textContent);label.removeAttribute('id');}
       dialogNav.insertBefore(copy,dialogAnchor);
     }
+    if(appLink)dialogNav.insertBefore(appLink.cloneNode(true),dialogAnchor);
     const productId=state.product?.id;
     const isWarning=productId==='waarschuwingen'||productId==='waarschuwingen-archief';
     document.querySelectorAll('[data-product-link]').forEach(link=>{
