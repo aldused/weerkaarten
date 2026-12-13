@@ -299,13 +299,16 @@ function scrollDuringCardDrag(){
  }
  d.raf=requestAnimationFrame(scrollDuringCardDrag);
 }
-function attachCardReordering(handle,id){
- handle.addEventListener('pointerdown',e=>{
-  if(e.button!==0||cardDrag||Number($('maps').dataset.layout)<2||document.querySelector('.map-card.focused'))return;
-  handle.setPointerCapture(e.pointerId);
+function attachCardReordering(header,id){
+ const grip=header.querySelector('.card-grip');
+ header.addEventListener('pointerdown',e=>{
+  const layout=$('maps').dataset.layout;
+  if(e.button!==0||!e.isPrimary||cardDrag||layout==='1'||document.querySelector('.map-card.focused'))return;
+  if(!grip.contains(e.target)&&(layout!=='4'||e.target.closest('button,select,input,label,a')))return;
+  header.setPointerCapture(e.pointerId);
   cardDrag={id,pointer:e.pointerId,x:e.clientX,y:e.clientY,originX:e.clientX,originY:e.clientY,target:null,active:false};
  });
- handle.addEventListener('pointermove',e=>{
+ header.addEventListener('pointermove',e=>{
   const d=cardDrag;if(!d||d.pointer!==e.pointerId)return;
   d.x=e.clientX;d.y=e.clientY;
   if(!d.active&&Math.hypot(d.x-d.originX,d.y-d.originY)>=5){
@@ -322,10 +325,10 @@ function attachCardReordering(handle,id){
   if(d.target!==null)$('card-'+cardOrder[d.target]).classList.remove('card-drop-target');
   if(pos!==null)reorderCard(id,pos);
  };
- handle.addEventListener('pointerup',e=>finish(e,true));
- handle.addEventListener('pointercancel',e=>finish(e,false));
- handle.addEventListener('lostpointercapture',e=>finish(e,false));
- handle.addEventListener('keydown',e=>{
+ header.addEventListener('pointerup',e=>finish(e,true));
+ header.addEventListener('pointercancel',e=>finish(e,false));
+ header.addEventListener('lostpointercapture',e=>finish(e,false));
+ grip.addEventListener('keydown',e=>{
   const current=cardOrder.indexOf(id),last=Number($('maps').dataset.layout)-1;
   const where={ArrowLeft:current-1,ArrowUp:current-1,ArrowRight:current+1,ArrowDown:current+1,Home:0,End:last}[e.key];
   if(where===undefined||last<1)return;
@@ -381,7 +384,7 @@ function buildCards(){
      try{updateComparison(prior,false);if(refreshing){refreshing.controller.abort();refreshing=null;refreshCatalogs();}}
      catch(error){c.model=previous;e.target.value=previous;showToast(error.message);}});
    $(`card-${i}`).querySelector('.card-expand').addEventListener('click',()=>toggleFocus(i));
-   attachCardReordering($('card-'+i).querySelector('.card-grip'),i);
+   attachCardReordering($('card-'+i).querySelector('.card-header'),i);
  });
  document.querySelectorAll('[data-card]').forEach(b=>b.onclick=()=>setActive(Number(b.dataset.card)));
  applyCardOrder();new ResizeObserver(resizeNavigation).observe($('maps'));
