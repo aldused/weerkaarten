@@ -95,6 +95,30 @@
     if(!hours.some(h=>+h.date>=now-H))throw Error('Geen actuele uurwaarden op dit punt.');
     return {days:daysFrom(hours,c),hours,obs:null,modelRun:r.time,partial:failed>0,fetched:Date.now()};
   }
+  WP.loadMOSDetail=async(c,force=false)=>{
+    if(!['Nederland','Netherlands'].includes(c.country))return {values:new Map(),stamps:[]};
+    const [ground,vis]=await Promise.all(['wgt_latest.json','wgt_zicht.json'].map(path=>json(path,force).catch(()=>null)));
+    const values=new Map(), stamps=[];
+    const row=(t)=>{const k=Date.parse(t);if(!values.has(k))values.set(k,{});return values.get(k);};
+    const pct=v=>Number.isFinite(v)&&v>=0&&v<=100?v:null;
+    if(ground){
+      const g=ground.rooster,i=mosCell(g,c),n=g.iy.length,l=ground.tijden.length;
+      const t=dv(ground.velden.t10),p=bytes(ground.velden.p0);
+      if(i>=0&&t.byteLength===l*n*2&&p.length===l*n){
+        for(let k=0;k<l;k++){const a=row(ground.tijden[k]);a.t10=t2(t,k*n+i);a.frost=pct(p[k*n+i]);}
+        stamps.push(['Grondtemperatuur en vorst',ground.gemaakt_utc]);
+      }
+    }
+    if(vis){
+      const g=vis.rooster,i=mosCell(g,c),n=g.iy.length,l=vis.tijden.length;
+      const v=bytes(vis.klasse),p=bytes(vis.kans['1000']);
+      if(i>=0&&v.length===l*n&&p.length===l*n){
+        for(let k=0;k<l;k++){const a=row(vis.tijden[k]);a.visibility=vis.klassen[v[k*n+i]]??null;a.fog=pct(p[k*n+i]);}
+        stamps.push(['Zicht en mist',vis.gemaakt_utc]);
+      }
+    }
+    return {values,stamps};
+  };
   const old=WP.loadModel;
   WP.SOURCES=[['weatherpro','WeatherPro'],['harmonie','HARMONIE 43 (KNMI)'],['harmonie46','HARMONIE 46 (KNMI, testdata)'],['ecmwf','ECMWF IFS'],['specialeMOS','Speciale MOS/MIX (Weerlab)'],['iconRUC','ICON-RUC (DWD)']];
   Object.assign(WP.SHORT,{specialeMOS:'Speciale MOS/MIX',harmonie46:'HARMONIE 46',iconRUC:'ICON-RUC'});delete WP.SHORT.icond2;

@@ -25,6 +25,18 @@
     try { models[key] = await WP.loadModel(c, s, forecasts[c.id], force); delete modelErr[key]; } catch (e) { modelErr[key] = e.message || String(e); }
     modelLoading.delete(key); if(draw)renderAll();
   }
+  const mosDetail=new Map();
+  function getMOSDetail(c,force=false){
+    const old=mosDetail.get(c.id);
+    if(old?.loading||(!force&&old&&Date.now()-old.at<300000))return old;
+    const record={at:Date.now(),loading:true,data:old?.data??null};
+    mosDetail.set(c.id,record);
+    WP.loadMOSDetail(c,force).then(d=>{record.data=d;},()=>{}).finally(()=>{
+      record.loading=false;
+      if(city()?.id===c.id&&WeerlabAppView.mode==='hours'&&src()==='specialeMOS')renderGrid();
+    });
+    return record;
+  }
   let dayOffset = 0, popFor = null;
 
   // ---------- web-adapter: data komt uit R2-bestanden (de WeatherPro-feed heeft geen CORS) ----------
@@ -102,7 +114,8 @@
     const c = city(), el = $('#grid'); if (!c) { el.innerHTML = ''; return; }
     const fc = active(c), s = src();
     if(WeerlabAppView.mode!=='week'){
-      WeerlabAppView.render(el,{c,f:fc,source:s,forecast:id=>active(c,id),error:id=>id==='weatherpro'?errors[c.id]:modelErr[c.id+'|'+id],draw:renderGrid,load:loadComparison});return;
+      const detail=s==='specialeMOS'&&WeerlabAppView.mode==='hours'?getMOSDetail(c):null;
+      WeerlabAppView.render(el,{c,f:fc,source:s,detail,forecast:id=>active(c,id),error:id=>id==='weatherpro'?errors[c.id]:modelErr[c.id+'|'+id],draw:renderGrid,load:loadComparison});return;
     }
     if (!fc) { el.innerHTML = `<div class="empty">${s !== 'weatherpro' && modelErr[c.id + '|' + s] ? `${WP.SHORT[s]}: geen gegevens. ${modelErr[c.id + '|' + s]} Kies een andere bron.` : errors[c.id] ? 'Kan gegevens niet ophalen: ' + errors[c.id] : 'Laden…'}</div>`; return; }
     Grid.render(el, { city: c, fc, starts: starts(), alertsList: WP.alerts(c, fc), onDay: (i) => {const d=starts()[i];if(d){WeerlabAppView.forDate(d,c);renderGrid();}}, sourceLabel: s === 'weatherpro' ? WP.SHORT[s] : `${WP.SHORT[s]} · t/m ${WP.wdShort(fc.hours[fc.hours.length - 1].date, c.tz)} ${WP.ddmm(fc.hours[fc.hours.length - 1].date, c.tz)}`, ens: prefs.showSpread === false ? null : ensembles[c.id], knmi: WP.knmiFor(c, knmiList) });
@@ -121,7 +134,7 @@
     }).join('');
     const kw = WP.knmiFor(c, knmiList), al = WP.alerts(c, fc), rs = WP.riseSet(WP.todayStart(tz), c.lat, c.lon), dayToday = fc.days.find(d => d.date.toISOString().slice(0, 10) === WP.ymd(new Date(), tz));
     el.innerHTML = `
-      <div class="cur-top"><div><b>Huidig</b><br>${o ? WP.ddmm(o.date, tz) + '-' + o.date.getFullYear() + ', ' + WP.hm(o.date, tz) : ''}</div><div>${c.name}</div></div>
+      <div class="cur-top"><div><b>Huidig${src()==='specialeMOS'?' · WeatherPro':''}</b><br>${o ? WP.ddmm(o.date, tz) + '-' + o.date.getFullYear() + ', ' + WP.hm(o.date, tz) : ''}</div><div>${c.name}</div></div>
       <div class="cur-ic">${o ? Icons.icon(WP.decode(o.symbol, o.ww, o.cloud), night, 120) : ''}</div>
       <div class="cur-t">${WP.fTC(o?.temp)}</div><div>${o ? WP.describe(o.ww, o.cloud) : ''}</div>
       ${o ? `<div class="cur-list">
@@ -270,7 +283,10 @@
     $('#selTemp').onchange = (e) => { prefs.temp = e.target.value; savePrefs(); renderAll(); };
     $('#prev').onclick = () => { dayOffset = Math.max(0, dayOffset - 1); renderGrid(); };
     $('#next').onclick = () => { dayOffset++; clampOffset(); renderGrid(); };
-    $('#refresh').onclick = () => WeerlabAppView.mode==='compare' ? loadComparison(true) : refreshAll(true);
+    $('#refresh').onclick = () => {
+      if(WeerlabAppView.mode==='hours'&&src()==='specialeMOS'&&city())getMOSDetail(city(),true);
+      return WeerlabAppView.mode==='compare' ? loadComparison(true) : refreshAll(true);
+    };
     document.querySelectorAll('[data-app-mode-btn]').forEach(b=>{b.onclick=()=>{WeerlabAppView.pick(b.dataset.appModeBtn);renderGrid();loadComparison();};});
     WeerlabAppView.pick('week');
     drawViewMenu(); $('#viewBtn').onclick = (e) => { e.stopPropagation(); $('#viewMenu').hidden = !$('#viewMenu').hidden; };
