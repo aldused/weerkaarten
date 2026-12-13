@@ -7,11 +7,27 @@
 
   // ---------- staat ----------
   const DEFAULT_CITIES = [];
-  let cities = null, ALL = [];
-  let selected = +localStorage.getItem('raster.selected') || null;
+  let cities = null, ALL = [], stationCities = [], wpCities = [], customCities = [];
+  let stationObservations = new Map(), stationAt = 0;
+  let selected = +localStorage.getItem('raster.knmi.selected') || null;
+  let searchingRequest;
+  const rosterKey='raster.knmi.places.v1';
   const forecasts = {}, errors = {}, loading = new Set(), ensembles = {}, ensLoading = new Set();
   let knmiList = [], knmiFetched = 0, editing = false;
   const models = {}, modelErr = {}, modelLoading = new Set();
+  const clean=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[x]);
+  const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+  const coordDistance=(a,b)=>111.2*Math.hypot(a.lat-b.lat,(a.lon-b.lon)*Math.cos(a.lat*Math.PI/180));
+  function forecastPlace(c){
+    const alias={'rotterdamairport':'rotterdam','twenthe':'enschede','denhelder':'denhelder'};
+    const n=norm(c.name), exact=wpCities.find(w=>w.id===c.id||norm(w.name)===(alias[n]||n));
+    if(exact)return exact;
+    const nearest=wpCities.reduce((best,w)=>!best||coordDistance(c,w)<coordDistance(c,best)?w:best,null);
+    return nearest&&coordDistance(c,nearest)<=30?nearest:null;
+  }
+  const wpPlaceLabel=c=>{
+    const f=forecasts[c.id];return f?.wpPlace&&norm(f.wpPlace)!==norm(c.name)?'WeatherPro · '+clean(f.wpPlace):'WeatherPro';
+  };
   const src = () => prefs.source || 'weatherpro';
   const wpMix = {};   // cache: herberekende WeatherPro-symbolen per plaats (sleutel: ophaalmoment van de feed)
   const active = (c, s = src()) => {
@@ -42,32 +58,91 @@
   // ---------- web-adapter: data komt uit R2-bestanden (de WeatherPro-feed heeft geen CORS) ----------
   const LOCAL = ['localhost', '127.0.0.1', ''].includes(location.hostname);
   const DATA = LOCAL ? '' : 'https://data.weerlab.nl/';
+  let stationRequest=null;
+  async function stations(force=false){
+    if(!force&&stationCities.length&&Date.now()-stationAt<240000)return stationCities;
+    if(stationRequest)return stationRequest;
+    stationRequest=(async()=>{
+      const res=await fetch(DATA+'actueel.json',{cache:'no-cache',signal:AbortSignal.timeout(12000)});
+      if(!res.ok)throw Error('KNMI-stations tijdelijk niet bereikbaar.');
+      const j=await res.json(), items=[], obs=new Map();
+      for(const [name,v] of Object.entries(j.stations||{})){
+        const suffix=String(v.wigos||'').match(/-06(\d{3})$/),id=suffix?Number(suffix[1]):NaN;
+        if(!Number.isFinite(id)||!Number.isFinite(v.lat)||!Number.isFinite(v.lon)||obs.has(id))continue;
+        items.push({id,name,lat:v.lat,lon:v.lon,tz:'Europe/Amsterdam',region:'KNMI-station',country:'Netherlands',station:true});
+        const pointTime=v.historie?.at(-1)?.t;
+        if(pointTime&&Number.isFinite(Date.parse(pointTime)))obs.set(id,{date:new Date(pointTime),temp:v.ta??null,dew:v.td??null,ww:v.ww??null,cloud:v.n??null,kn:v.ff==null?null:v.ff/0.514444,dir:v.dd??null,gust:v.fx==null?null:v.fx/0.514444,p:v.p0??null,rain:null,symbol:null});
+      }
+      if(!items.length)throw Error('Geen KNMI-stations ontvangen.');
+      stationAt=Date.now();stationObservations=obs;stationCities=items.sort((a,b)=>a.name.localeCompare(b.name,'nl-NL'));return stationCities;
+    })().finally(()=>{stationRequest=null;});
+    return stationRequest;
+  }
+  function allPlaces(){ALL=[...stationCities,...wpCities,...customCities];}
   window.api = { fetchText: (u) => fetch(u).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }), trayTooltip() {} };
   let rasterJson = null, rasterAt = 0;
   async function rasterData(force) {
     if (!force && rasterJson && Date.now() - rasterAt < 240e3) return rasterJson;
     const r = await fetch(DATA + 'weatherpro_raster.json', { cache: 'no-cache' }); if (!r.ok) throw new Error('weatherpro_raster.json niet beschikbaar (HTTP ' + r.status + ')');
     rasterJson = await r.json(); rasterAt = Date.now();
-    ALL = rasterJson.cities.map(c => ({ id: c.lid, name: c.name, region: c.region, country: 'Netherlands', lat: c.lat, lon: c.lon, tz: 'Europe/Amsterdam' }));
+    wpCities = rasterJson.cities.map(c => ({ id: c.lid, name: c.name, region: c.region, country: 'Netherlands', lat: c.lat, lon: c.lon, tz: 'Europe/Amsterdam' }));
+    allPlaces();
     return rasterJson;
   }
-  WP.loadFeed = async (lid) => { const d = await rasterData(); const c = d.cities.find(x => x.lid === lid); if (!c) throw new Error('plaats niet in het weekraster'); return WP.parseFeed(c.xml); };
+  WP.loadFeed = async (id) => {
+    const d=await rasterData(), c=ALL.find(x=>x.id===id), w=c&&forecastPlace(c);
+    const raw=w&&d.cities.find(x=>x.lid===w.id);
+    if(!raw)throw Error('Geen WeatherPro-plaats binnen 30 km. Kies in Bron een ander model.');
+    const f=WP.parseFeed(raw.xml);f.wpPlace=w.name;return f;
+  };
   WP.loadKnmi = async () => { const r = await fetch(DATA + 'knmi_warnings.json', { cache: 'no-cache' }); if (!r.ok) throw new Error('KNMI-bestand niet beschikbaar'); const d = await r.json();
     return d.warnings.map(w => ({ id: w.id, level: w.level, type: w.type, area: w.area, onset: new Date(w.onset), expires: new Date(w.expires), text: w.text, typeName: (WP.TYPE[w.type] || ['Weer'])[0], icon: (WP.TYPE[w.type] || ['', '⚠️'])[1] }))
       .filter(w => w.expires > new Date()).sort((a, b) => b.level - a.level || a.onset - b.onset); };
-  WP.search = async (q) => { await rasterData(); const s = q.toLowerCase(); return ALL.filter(c => c.name.toLowerCase().includes(s)); };
+  WP.search = async (q,signal) => {
+    const key=norm(q);if(!key)return [];
+    const local=ALL.filter(c=>norm(c.name).includes(key));
+    if(key.length<3||local.some(c=>norm(c.name)===key))return local.slice(0,20);
+    const u=new URL('https://api.pdok.nl/bzk/locatieserver/search/v3_1/free');
+    u.search=new URLSearchParams({q,fq:'type:woonplaats',fl:'weergavenaam,woonplaatsnaam,centroide_ll',rows:'8'});
+    try{
+      const r=await fetch(u,{signal});if(!r.ok)return local.slice(0,20);
+      const data=await r.json(), parsed=[];
+      for(const item of data.response?.docs||[]){
+        const m=String(item.centroide_ll||'').match(/^POINT\(([-.0-9]+) ([-.0-9]+)\)$/),name=item.weergavenaam||item.woonplaatsnaam;
+        if(!m||typeof name!=='string'||local.some(c=>norm(c.name)===norm(name)))continue;
+        const lon=Number(m[1]),lat=Number(m[2]);if(!Number.isFinite(lon)||!Number.isFinite(lat))continue;
+        let hash=0;for(const ch of name+'|'+lon+'|'+lat)hash=(Math.imul(31,hash)+ch.charCodeAt(0))|0;
+        parsed.push({id:-1-(hash>>>0),name,lat,lon,tz:'Europe/Amsterdam',region:'Woonplaats',country:'Netherlands'});
+      }
+      return [...local,...parsed].slice(0,20);
+    }catch{ return local.slice(0,20); }
+  };
   WP.notify = () => {}; WP.notifyKnmi = () => {};   // geen meldingen op een website
 
   async function init() {
-    try { await rasterData(true); } catch (e) { document.getElementById('grid').innerHTML = `<div class="empty">Geen gegevens beschikbaar: ${e.message}</div>`; return; }
-    const ids = WP.safeJSON(localStorage.getItem('raster.cities'), null); cities = ids ? ALL.filter(c => ids.includes(c.id)) : [...ALL]; if (!cities.length) cities = [...ALL];
-    if (!cities.some(c => c.id === selected)) selected = cities.find(c=>c.name==="Rotterdam")?.id??cities[0]?.id;
-    bindUI(); renderAll();
-    await refreshAll();
+    try { await stations(); } catch (e) { document.getElementById('grid').textContent=e.message; return; }
+    await rasterData(true).catch(()=>null);
+    const saved=WP.safeJSON(localStorage.getItem(rosterKey),null);
+    customCities=Array.isArray(saved?.custom)?saved.custom.filter(c=>Number.isSafeInteger(c?.id)&&c.id<0&&typeof c.name==='string'&&Number.isFinite(c.lat)&&Number.isFinite(c.lon)):[];
+    allPlaces();
+    cities=Array.isArray(saved?.ids)?saved.ids.map(id=>ALL.find(c=>c.id===id)).filter(Boolean):[...stationCities];
+    if(!cities.some(c=>c.id===selected))selected=cities.find(c=>c.name==='Rotterdam Airport')?.id??cities[0]?.id??null;
+    bindUI();renderAll();await refreshAll();
     setInterval(() => refreshAll(), 5 * 60e3);
   }
-  const city = () => cities.find(c => c.id === selected);
-  const saveCities = () => { localStorage.setItem('raster.cities', JSON.stringify(cities.map(c => c.id))); localStorage.setItem('raster.selected', selected); };
+  const city = () => cities?.find(c => c.id === selected);
+  const saveCities = () => {
+    localStorage.setItem(rosterKey,JSON.stringify({ids:cities.map(c=>c.id),custom:customCities}));
+    if(selected!=null)localStorage.setItem('raster.knmi.selected',String(selected));else localStorage.removeItem('raster.knmi.selected');
+  };
+  function addCity(c){
+    if(!cities.some(x=>x.id===c.id)){
+      cities.push(c);cities.sort((a,b)=>a.name.localeCompare(b.name,'nl-NL'));
+      if(c.id<0&&!customCities.some(x=>x.id===c.id)){customCities.push(c);allPlaces();}
+    }
+    selected=c.id;dayOffset=0;saveCities();$('#q').value='';searchActive=false;renderAll();
+    refresh(c.id);ensureEnsemble(c);ensureModel(c);loadComparison();
+  }
 
   async function refresh(id, force) {
     if (loading.has(id)) return;
@@ -80,7 +155,7 @@
     } catch (e) { errors[id] = e.message || String(e); }
     loading.delete(id); renderAll();
   }
-  async function refreshAll(force) { for (const c of [...cities]) await refresh(c.id, force); await refreshKnmi(force); await ensureEnsemble(city(), force); await ensureModel(city(), force); await loadComparison(force); updateTray(); renderAll(); }
+  async function refreshAll(force) { await stations(force).catch(()=>null); if(force)await rasterData(true).catch(()=>null); if(city())await refresh(city().id,force); await refreshKnmi(force); await ensureEnsemble(city(), force); await ensureModel(city(), force); await loadComparison(force); updateTray(); renderAll(); }
 
   async function ensureEnsemble(c, force) {
     if (!c || prefs.showSpread === false) return;
@@ -111,37 +186,38 @@
   }
 
   function renderGrid() {
-    const c = city(), el = $('#grid'); if (!c) { el.innerHTML = ''; return; }
+    const c = city(), el = $('#grid'); if (!c) { el.innerHTML = '<div class="empty">Geen plaatsen gekozen. Gebruik <strong>＋ Plaats</strong> om een KNMI-station of plaats toe te voegen.</div>'; return; }
     const fc = active(c), s = src();
     if(WeerlabAppView.mode!=='week'){
       const detail=s==='specialeMOS'&&WeerlabAppView.mode==='hours'?getMOSDetail(c):null;
-      WeerlabAppView.render(el,{c,f:fc,source:s,detail,forecast:id=>active(c,id),error:id=>id==='weatherpro'?errors[c.id]:modelErr[c.id+'|'+id],draw:renderGrid,load:loadComparison});return;
+      WeerlabAppView.render(el,{c,f:fc,source:s,detail,wpSource:wpPlaceLabel(c),forecast:id=>active(c,id),error:id=>id==='weatherpro'?errors[c.id]:modelErr[c.id+'|'+id],draw:renderGrid,load:loadComparison});return;
     }
     if (!fc) { el.innerHTML = `<div class="empty">${s !== 'weatherpro' && modelErr[c.id + '|' + s] ? `${WP.SHORT[s]}: geen gegevens. ${modelErr[c.id + '|' + s]} Kies een andere bron.` : errors[c.id] ? 'Kan gegevens niet ophalen: ' + errors[c.id] : 'Laden…'}</div>`; return; }
-    Grid.render(el, { city: c, fc, symbolForecast: s==="specialeMOS"?forecasts[c.id]:null, starts: starts(), alertsList: WP.alerts(c, fc), onDay: (i) => {const d=starts()[i];if(d){WeerlabAppView.forDate(d,c);renderGrid();}}, sourceLabel: s === 'weatherpro' ? WP.SHORT[s] : `${WP.SHORT[s]} · t/m ${WP.wdShort(fc.hours[fc.hours.length - 1].date, c.tz)} ${WP.ddmm(fc.hours[fc.hours.length - 1].date, c.tz)}`, ens: prefs.showSpread === false ? null : ensembles[c.id], knmi: WP.knmiFor(c, knmiList) });
+    Grid.render(el, { city: c, fc, symbolForecast: s==="specialeMOS"?forecasts[c.id]:null, starts: starts(), alertsList: WP.alerts(c, fc), onDay: (i) => {const d=starts()[i];if(d){WeerlabAppView.forDate(d,c);renderGrid();}}, sourceLabel: s === 'weatherpro' ? wpPlaceLabel(c) : `${WP.SHORT[s]} · t/m ${WP.wdShort(fc.hours[fc.hours.length - 1].date, c.tz)} ${WP.ddmm(fc.hours[fc.hours.length - 1].date, c.tz)}`, ens: prefs.showSpread === false ? null : ensembles[c.id], knmi: WP.knmiFor(c, knmiList) });
   }
 
   function renderLeft() {
-    const c = city(), el = $('#left'); if (!c) return;
-    const fc = (src()==="specialeMOS"?forecasts[c.id]:active(c)) || forecasts[c.id]; if (!fc) { el.innerHTML = `<div class="empty">${errors[c.id] || 'Laden…'}</div>`; return; }
-    const o = fc.obs, night = WP.isNight(new Date(), c.lat, c.lon), tz = c.tz;
-    const out = WP.rainOutlook(fc.hours, tz), rh = o ? WP.humidity(o.temp, o.dew) : null;
+    const c = city(), el = $('#left'); if (!c) {el.innerHTML='';return;}
+    const meting=c.station?stationObservations.get(c.id):null;
+    const fc = (src()==="specialeMOS"?forecasts[c.id]:active(c)) || forecasts[c.id]; if (!fc && !meting) { el.innerHTML = `<div class="empty">${clean(errors[c.id] || 'Laden…')}</div>`; return; }
+    const o = meting || fc?.obs, night = WP.isNight(new Date(), c.lat, c.lon), tz = c.tz;
+    const out = fc?WP.rainOutlook(fc.hours, tz):null, rh = o ? WP.humidity(o.temp, o.dew) : null;
     // kortetermijn: blokken 02-08, 08-14, 14-20
     const base = new Date(Math.floor(Date.now() / 3600e3) * 3600e3);   // blokken van 6 uur vanaf het huidige uur (zoals de originele app)
     const blocks = [0, 1, 2].map(i => new Date(base.getTime() + i * 6 * 3600e3)).map(b0 => {
-      const b1 = new Date(b0.getTime() + 6 * 3600e3), inB = fc.hours.filter(h => h.start >= b0 && h.start < b1), mid = inB[3] || inB[0], rain = inB.reduce((s, h) => s + (h.rain || 0), 0);
+      const b1 = new Date(b0.getTime() + 6 * 3600e3), inB = (fc?.hours||[]).filter(h => h.start >= b0 && h.start < b1), mid = inB[3] || inB[0], rain = inB.reduce((s, h) => s + (h.rain || 0), 0);
       return `<div>${WP.hh(b0, tz)}:00<br>${mid ? Icons.icon(WP.decode(mid.symbol, mid.ww, mid.cloud), WP.isNight(new Date(+b0 + 3 * 3600e3), c.lat, c.lon), 46) : ''}<div class="t">${WP.fTC(mid?.temp)}</div><small>${rain < 0.1 ? '<0,1mm' : WP.num(WP.rconv(rain)) + WP.ru()}</small></div>`;
     }).join('');
-    const kw = WP.knmiFor(c, knmiList), al = WP.alerts(c, fc), rs = WP.riseSet(WP.todayStart(tz), c.lat, c.lon), dayToday = fc.days.find(d => d.date.toISOString().slice(0, 10) === WP.ymd(new Date(), tz));
+    const kw = WP.knmiFor(c, knmiList), al = fc?WP.alerts(c, fc):[], rs = WP.riseSet(WP.todayStart(tz), c.lat, c.lon), dayToday = fc?.days.find(d => d.date.toISOString().slice(0, 10) === WP.ymd(new Date(), tz));
     el.innerHTML = `
-      <div class="cur-top"><div><b>Huidig${src()==='specialeMOS'?' · WeatherPro':''}</b><br>${o ? WP.ddmm(o.date, tz) + '-' + o.date.getFullYear() + ', ' + WP.hm(o.date, tz) : ''}</div><div>${c.name}</div></div>
-      <div class="cur-ic">${o ? Icons.icon(WP.decode(o.symbol, o.ww, o.cloud), night, 120) : ''}</div>
-      <div class="cur-t">${WP.fTC(o?.temp)}</div><div>${o ? WP.describe(o.ww, o.cloud) : ''}</div>
+      <div class="cur-top"><div><b>Huidig · ${meting?'KNMI':wpPlaceLabel(c)}</b><br>${o ? WP.ddmm(o.date, tz) + '-' + o.date.getFullYear() + ', ' + WP.hm(o.date, tz) : ''}</div><div>${clean(c.name)}</div></div>
+      <div class="cur-ic">${o&&(o.symbol||o.ww!=null||o.cloud!=null) ? Icons.icon(WP.decode(o.symbol, o.ww, o.cloud), night, 120) : ''}</div>
+      <div class="cur-t">${WP.fTC(o?.temp)}</div><div>${o&&(o.ww!=null||o.cloud!=null) ? WP.describe(o.ww, o.cloud) : ''}</div>
       ${o ? `<div class="cur-list">
-        ${[['💧', 'Neerslag', WP.num(o.rain != null ? WP.rconv(o.rain) / Math.max(o.rainH || 1, 1) : 0) + ' ' + WP.ru() + '/u'], ...(prefs.showFeels !== false ? [['🌡', 'Voelt als', WP.fTC(WP.feelsLike(o.temp, o.dew, o.kn))]] : []), ['🚩', 'Wind', WP.compass(o.dir) + ' ' + (WP.isBft() ? WP.half(WP.bft(o.kn || 0)) + ' Bft' : WP.fW(o.kn))], ['💨', 'Windstoten', WP.fG(o.gust)], ['〰', 'Vochtigheid', rh == null ? '–' : Math.round(rh) + '%'], ['◌', 'Dauwpunt', WP.fTC(o.dew)], ['🧭', 'Luchtdruk', WP.fP(o.p)]].map(([ic, k, v]) => `<div><span class="ic">${ic}</span><span class="k">${k}</span><span class="v">${v}</span></div>`).join('')}</div>` : ''}
+        ${[['💧', 'Neerslag', o.rain==null?'–':WP.num(WP.rconv(o.rain)/Math.max(o.rainH||1,1))+' '+WP.ru()+'/u'], ...(prefs.showFeels !== false ? [['🌡', 'Voelt als', WP.fTC(WP.feelsLike(o.temp, o.dew, o.kn))]] : []), ['🚩', 'Wind', WP.compass(o.dir) + ' ' + (WP.isBft() ? WP.half(WP.bft(o.kn || 0)) + ' Bft' : WP.fW(o.kn))], ['💨', 'Windstoten', WP.fG(o.gust)], ['〰', 'Vochtigheid', rh == null ? '–' : Math.round(rh) + '%'], ['◌', 'Dauwpunt', WP.fTC(o.dew)], ['🧭', 'Luchtdruk', WP.fP(o.p)]].map(([ic, k, v]) => `<div><span class="ic">${ic}</span><span class="k">${k}</span><span class="v">${v}</span></div>`).join('')}</div>` : ''}
       <div class="sunline">${prefs.showSunTimes !== false ? `${Icons.horizon(true)} ${rs.rise ? WP.hm(rs.rise, tz) : '–'} &nbsp; ${Icons.horizon(false)} ${rs.set ? WP.hm(rs.set, tz) : '–'} &nbsp;` : ''} ☀ ${dayToday?.sun != null ? WP.num(dayToday.sun) + 'h' : '–'}</div>
-      <div class="outlook">${out.wetNow ? '🌧' : '☂'} ${out.long}</div>
-      <div>Kortetermijnverwachting</div><div class="short">${blocks}</div>
+      <div class="outlook">${out?(out.wetNow?'🌧 ':'☂ ')+out.long:''}</div>
+      ${fc?'<div>Kortetermijnverwachting</div><div class="short">'+blocks+'</div>':''}
       ${kw.length ? `<div class="alerts"><h4>🛡 KNMI-waarschuwingen</h4>${kw.map(w => `<div class="kbox" style="background:${WP.levelColor(w.level)}"><b>${w.icon} Code ${WP.levelName(w.level)}: ${w.typeName}</b><small>${WP.wdShort(w.onset, tz)} ${WP.hh(w.onset, tz)}:00 – ${WP.wdShort(w.expires, tz)} ${WP.hh(w.expires, tz)}:00 · ${w.area}</small></div>`).join('')}</div>` : ''}
       ${al.length ? `<div class="alerts"><h4>⚠ Waarschuwingen</h4>${al.map(a => `<div class="alert">${WP.alertIcon[a.kind]} ${WP.alertText(a, tz)}</div>`).join('')}</div>` : ''}`;
   }
@@ -150,8 +226,8 @@
   function renderList() {
     const el = $('#list'); if (searchActive) return;
     el.innerHTML = `<div class="listhead"><span>Plaatsen</span><button id="editBtn">${editing ? 'Klaar' : 'Bewerk'}</button></div>` + cities.map(c => {
-      const f = forecasts[c.id], night = WP.isNight(new Date(), c.lat, c.lon), warn = f && WP.alerts(c, f).length, kmax = WP.knmiFor(c, knmiList).sort((a, b) => b.level - a.level)[0];
-      return `<div class="city${c.id === selected ? ' sel' : ''}" data-id="${c.id}">${editing ? `<button class="minus" data-del="${c.id}" title="Verwijder ${c.name}">−</button>` : ''}<div class="nm"><b>${c.name}</b><small>${dutch(c.country)}</small></div>${kmax ? `<span class="kn" style="background:${WP.levelColor(kmax.level)}">${kmax.icon}</span>` : warn ? '<span class="warn">⚠</span>' : ''}${f?.obs ? `<span class="t">${WP.fTC(f.obs.temp)}</span>${Icons.icon(WP.decode(f.obs.symbol, f.obs.ww, f.obs.cloud), night, 36)}` : ''}</div>`;
+      const f = forecasts[c.id], o=c.station?stationObservations.get(c.id):f?.obs, night = WP.isNight(new Date(), c.lat, c.lon), warn = f && WP.alerts(c, f).length, kmax = WP.knmiFor(c, knmiList).sort((a, b) => b.level - a.level)[0];
+      return `<div class="city${c.id === selected ? ' sel' : ''}" data-id="${c.id}">${editing ? `<button class="minus" data-del="${c.id}" title="Verwijder ${c.name}">−</button>` : ''}<div class="nm"><b>${clean(c.name)}</b><small>${c.station?'KNMI-station':clean(dutch(c.country))}</small></div>${kmax ? `<span class="kn" style="background:${WP.levelColor(kmax.level)}">${kmax.icon}</span>` : warn ? '<span class="warn">⚠</span>' : ''}${o? `<span class="t">${WP.fTC(o.temp)}</span>${o.symbol||o.ww!=null||o.cloud!=null?Icons.icon(WP.decode(o.symbol,o.ww,o.cloud),night,36):''}` : ''}</div>`;
     }).join('');
     el.querySelector('#editBtn').onclick = () => { editing = !editing; renderList(); };
     el.querySelectorAll('.minus').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); removeCity(+b.dataset.del); }));
@@ -160,7 +236,7 @@
       d.addEventListener('contextmenu', (e) => { e.preventDefault(); ctxMenu(e.clientX, e.clientY, +d.dataset.id); });
     });
   }
-  function removeCity(id) { cities = cities.filter(c => c.id !== id); delete forecasts[id]; if (selected === id) selected = cities[0] && cities[0].id; saveCities(); renderAll(); }
+  function removeCity(id) { cities = cities.filter(c => c.id !== id); delete forecasts[id]; if(selected===id)selected=cities[0]?.id??null; saveCities(); renderAll(); if(city()){refresh(city().id);ensureModel(city());loadComparison();} }
   const NL = { Netherlands: 'Nederland', Belgium: 'België', Germany: 'Duitsland', France: 'Frankrijk', 'United Kingdom': 'Verenigd Koninkrijk', Spain: 'Spanje', Italy: 'Italië', Switzerland: 'Zwitserland', Austria: 'Oostenrijk', Luxembourg: 'Luxemburg' };
   const dutch = (s) => NL[s] || s;
 
@@ -180,13 +256,15 @@
     q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(searchTimer); const v = q.value.trim(); const first = $('#list .city[data-i]'); if (first) first.click(); else if (v.length >= 2) runSearch(v); } if (e.key === 'Escape') { q.value = ''; searchActive = false; renderList(); } });
     q.addEventListener('input', () => { clearTimeout(searchTimer); const v = q.value.trim(); if (v.length < 2) { searchActive = false; renderList(); return; } searchTimer = setTimeout(() => runSearch(v), 350); });
   }
-  async function runSearch(v) {
-    searchActive = true; const el = $('#list'); el.innerHTML = '<div class="empty">Zoeken…</div>';
-    try {
-      const r = await WP.search(v);
-      el.innerHTML = r.length ? r.map((c, i) => `<div class="city" data-i="${i}"><div class="nm"><b>${c.name}</b><small>${[c.region, dutch(c.country)].filter(Boolean).join(', ')}</small></div><span>＋</span></div>`).join('') : '<div class="empty">Geen resultaten</div>';
-      el.querySelectorAll('.city').forEach(d => d.addEventListener('click', () => { const c = r[+d.dataset.i]; if (!cities.some(x => x.id === c.id)) cities.push(c); selected = c.id; saveCities(); $('#q').value = ''; searchActive = false; renderAll(); refresh(c.id, true); }));
-    } catch (e) { el.innerHTML = `<div class="empty">Zoeken mislukt: ${e.message}</div>`; }
+  async function runSearch(q) {
+    if(q.length<2)return;
+    searchingRequest?.abort();const req=new AbortController();searchingRequest=req;searchActive=true;
+    const el=$('#list');el.textContent='Zoeken…';
+    const results=await WP.search(q,req.signal);
+    if(req.signal.aborted||$('#q').value.trim()!==q)return;
+    if(!results.length){el.textContent='Geen KNMI-station of Nederlandse plaats gevonden.';return;}
+    el.innerHTML=results.map((c,i)=>`<button type="button" class="city app-add-result" data-i="${i}"><span class="nm"><b>${clean(c.name)}</b><small>${c.station?'KNMI-station':'Woonplaats'}</small></span><span aria-hidden="true">${cities.some(x=>x.id===c.id)?'✓':'+'}</span></button>`).join('');
+    for(const btn of el.querySelectorAll('[data-i]'))btn.onclick=()=>addCity(results[+btn.dataset.i]);
   }
 
   // ---------- popover per datum ----------
@@ -293,6 +371,7 @@
     document.addEventListener('click', (e) => { if (!e.target.closest('.viewwrap')) $('#viewMenu').hidden = true; });
     $('#gear').onclick = openPrefs; $('#report').onclick = openReport;
     const toggle = (side) => { const cur = document.body.dataset[side], visible = getComputedStyle($(side === 'left' ? '#left' : '#right')).display !== 'none'; document.body.dataset[side] = visible ? 'off' : 'on'; renderGrid(); };
+    $('#addPlace').onclick=()=>{document.body.dataset.right='on';$('#q').focus();};
     $('#tgLeft').onclick = () => toggle('left'); $('#tgRight').onclick = () => toggle('right');
     $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') $('#modal').hidden = true; });
     new ResizeObserver(() => {if(WeerlabAppView.mode==="week")renderGrid();}).observe($('#grid'));

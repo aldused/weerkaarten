@@ -19,6 +19,7 @@
  function sourceStamp(f,c){
    if(f?.modelRun)return 'Run '+WP.hm(new Date(f.modelRun),'UTC')+' UTC';
    if(f?.sourceIssued)return 'Bron '+WP.hm(new Date(f.sourceIssued),c.tz);
+   if(f?.wpPlace&&f.wpPlace!==c.name)return f.wpPlace;
    if(f?.fetched)return 'Opgehaald '+WP.hm(new Date(f.fetched),c.tz);
    return 'Ophalen…';
  }
@@ -79,13 +80,13 @@
    }
    const dayOptions='<option value="">Komende 24 uur</option>'+keys.map(k=>'<option value="'+k+'" '+(day===k?'selected':'')+'>'+WP.wdLong(new Date(k+'T12:00Z'),tz)+' '+WP.ddmm(new Date(k+'T12:00Z'),tz)+'</option>').join('');
    target.innerHTML='<div class="app-mode-inner"><div class="app-controls"><strong>'+html(c.name)+'</strong><label>Dag <select id="app-day">'+dayOptions+'</select></label></div>'+
-     '<p class="app-note">'+html(WP.SHORT[ctx.source]||ctx.source)+' · '+html(sourceStamp(f,c))+' · Een streepje betekent: geen waarde beschikbaar.</p>'+
+     '<p class="app-note">'+(ctx.source==='weatherpro'?ctx.wpSource:html(WP.SHORT[ctx.source]||ctx.source))+' · '+html(sourceStamp(f,c))+' · Een streepje betekent: geen waarde beschikbaar.</p>'+
      (f?.sourceIssued&&f.periods?.length?'<div class="app-periods"><strong>Wind per dagdeel · '+html(f.station)+'</strong><div>'+
        f.periods.filter(w=>+w.start<end&&+w.end>start).map(w=>'<span>'+html(w.label)+' '+fmtTime(+w.start,c)+'–'+fmtTime(+w.end,c)+': '+html(WP.compass(w.richting))+' '+(w.bft??'–')+' Bft'+(Number.isFinite(w.stoot)?' · stoten '+w.stoot+' km/u':'')+'</span>').join('')+'</div></div>':'')+
      (mos?'<h3 class="app-source-heading">Speciale MOS/MIX · per uur</h3>'+
        '<div class="app-scroll app-horizontal">'+hourTable(mosRows)+'</div>'+
        '<p class="app-note">'+(ctx.detail?.loading?'Extra MOS-gegevens worden geladen…':details?.stamps.length?details.stamps.map(([label,stamp])=>html(label)+' bijgewerkt om '+fmtTime(Date.parse(stamp),c)).join(' · '):'Extra MOS-gegevens niet beschikbaar.')+'</p>'+
-       '<h3 class="app-source-heading app-wp-heading">Aanvullend · WeatherPro</h3>'+
+       '<h3 class="app-source-heading app-wp-heading">Aanvullend · '+ctx.wpSource+'</h3>'+
        '<p class="app-note">Neerslag en luchtdruk komen niet uit Speciale MOS/MIX. Hieronder staan de WeatherPro-waarden, apart vermeld.</p>'+
        (weather?'<div class="app-scroll app-horizontal">'+hourTable(supplements)+'</div>':'<p class="app-note">WeatherPro is nog niet beschikbaar voor deze plaats.</p>')
        :'<div class="app-scroll app-horizontal">'+hourTable([['Temperatuur',t=>format('temp',tm.get(t))],['Neerslag',t=>format('rain',iv.get(t))],['Wind',t=>format('kn',wk.get(t))],['Windstoten',t=>format('gust',iv.get(t))],['Luchtdruk',t=>format('p',pr.get(t))]])+'</div>')+
