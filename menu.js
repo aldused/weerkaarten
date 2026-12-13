@@ -41,17 +41,11 @@
   }
   const selfPage = site.selfPage || 'index.html';
   const overviewHash = site.startOpVierluik ? '#menu/overzicht' : '#menu/start';
-  const temperatureTabs = new Map([
-    ['grondtemp','Gras · 10 cm'],
-    ['tn','Minimum'],
-    ['tx','Maximum'],
-    ['mist','Mist en zicht'],
-    ['wind','Wind en windstoten'],
-    ['mos','MOS & controle'],
-  ]);
+  const mosMenu=window.WeerlabMosMenu;
+  const temperatureTabs=mosMenu?.bekendeTabs || new Set(['grondtemp','tn','tx','mist','wind','mos']);
   const movedTemperatureTabs = {"rijnmond":"temperatuur-rijnmond.html","neerslag":"neerslag-rijnmond.html"};
   function temperatureRoute(tab) {
-    return tab !== 'grondtemp' && temperatureTabs.has(tab)
+    return temperatureTabs.has(tab)
       ? 'speciale-mos-mix?tab=' + tab
       : 'speciale-mos-mix';
   }
@@ -136,16 +130,25 @@
         if(frameURL.origin===url.origin&&/\/beta_temperaturen(?:\.html)?$/.test(frameURL.pathname))tab=frameURL.hash.slice(1);
       }catch{}
       url.hash = temperatureRoute(tab);
+      if(mosMenu)title=mosMenu.titelVoor(tab);
     }
     const basic=!!state.product&&url.hash===new URL(state.product.href,location.href).hash;
     return {url:url.href,title,basic,id:state.product?.id};
   }
   function refreshPageActions(){
     if(restoringPageView)return;
+    // Een nagekomen update van het oude frame mag een nieuwe link niet terugzetten.
+    if(state.product?.id==='speciale-mos-mix' && location.hash.slice(1)!==state.productRoute)return;
     const page=currentPageLink();
     if(personal)$('#page-personal-back').hidden=!state.productRoute;
     if(['beta','speciale-mos-mix'].includes(state.product?.id)&&location.hash!==new URL(page.url).hash){
       history.replaceState(null,'',new URL(page.url).hash);$('#product-frame').dataset.route=location.hash.slice(1);state=readRoute();
+    }
+    if(page.id==='speciale-mos-mix' && mosMenu){
+      const frame=$('#product-frame');
+      if($('#product-title').textContent!==page.title)$('#product-title').textContent=page.title;
+      if(frame.title!==page.title)frame.title=page.title;
+      if(document.title!==page.title+' · Weerlab')document.title=page.title+' · Weerlab';
     }
     $('#product-permalink').href=page.url;$('#product-permalink').title=page.url;
     $('#page-copy').title='Kopieer de directe link naar '+page.title;
@@ -327,13 +330,6 @@
         else link.removeAttribute('aria-current');
       });
     }
-    const mosLink=$('.sidebar .sidebar-mos');
-    if(mosLink){
-      if(state.product?.id==='speciale-mos-mix')mosLink.setAttribute('aria-current','page');
-      else mosLink.removeAttribute('aria-current');
-      const mobileNav=$('#dialog-nav');
-      mobileNav.insertBefore(mosLink.cloneNode(true),mobileNav.querySelector('[href="index.html#nieuws"]'));
-    }
   }
   function pin(p){const pinned=favorites.includes(p.id);return `<button class="pin-button" data-pin="${p.id}" ${personal&&!personal.ready()?'disabled':''} aria-pressed="${pinned}" aria-label="${escape(p.name)} ${pinned?'verwijderen uit':'toevoegen aan'} favorieten" title="${pinned?'Verwijderen uit':'Toevoegen aan'} favorieten">${icon('star')}</button>`;}
   function productCard(p,{featured=false}={}){
@@ -418,6 +414,8 @@
   }
   function isInType(p){
     if(p.category!==state.page)return false;
+    // Kansenpluim staat al in Pluimstudio. Behoud de oude route en favorieten.
+    if(p.id==='kansenpluim' && byId.has('pluimstudio'))return false;
     if(!state.type || state.page==='terugkijken'&&state.type==='alles')return true;
     const sections={beeld:'Beeld',metingen:'Metingen',water:'Water & kust',analyse:'Analyse',tv:'TV / uitzending',studio:'Studio (afgeschermd)'};
     return sections[state.type]?p.section===sections[state.type]:p.type===state.type || p.alsoTypes?.includes(state.type);
@@ -466,13 +464,13 @@
     const climate=state.page==='terugkijken' && state.type==='klimaat';
     const archive=state.page==='terugkijken' && state.type==='terug';
     const maps=!site.directProducts && state.page==='verwachting' && state.type==='kaarten';
-    if(maps){const order={'mosmix-werkstation':-1,'mosmix-minikaarten':0,'mosmix-parameter':1,'mosmix-neerslagkans':2};result.sort((a,b)=>(order[a.id]??3)-(order[b.id]??3));}
+    if(maps){const order={'speciale-mos-mix':-2,'mosmix-werkstation':-1,'mosmix-minikaarten':0,'mosmix-parameter':1,'mosmix-neerslagkans':2};result.sort((a,b)=>(order[a.id]??3)-(order[b.id]??3));}
     let html=heading(climate?'Records & klimaat':archive?'Maand & archief':cat.title,climate?'Van uitzonderlijk weer tot het langjarig gemiddelde. Kies wat je wilt onderzoeken.':archive?'Bekijk de maandbalans, volg het seizoen en zoek het weer van een eerdere dag terug.':cat.description,cat.name);
     if(state.page==='favorieten')html+=savedPagesSection();
     if(cat.types)html+=`<nav class="subnav" aria-label="${cat.name}: onderwerpen">${cat.types.map(([type,name])=>`<a href="${routeUrl(state.page,type)}" ${state.type===type?'aria-current="page"':''}>${name}</a>`).join('')}</nav>`;
     if(climate)html+=`<aside class="climate-guide"><span>${icon('chart')}</span><div><strong>Het weer in context</strong><p>Records en metingen worden aangevuld zodra brondata beschikbaar zijn. Klimaatnormalen hebben de vaste referentieperiode <b>1991–2020</b>. De gegevensdatum staat bij het onderdeel.</p></div></aside>`;
     if(archive)html+=`<aside class="climate-guide"><span>${icon('chart')}</span><div><strong>Van dagkaart tot seizoensbalans</strong><p>Kies een landelijk overzicht of bekijk één station in detail. Bij elk onderdeel staan de meetperiode en de bron; recente dagen kunnen nog worden aangevuld.</p></div></aside>`;
-    if(maps)html+=`<nav class="maps-shortcuts" aria-label="Snel naar weerkaarten"><a href="index.html#mosmix-minikaarten">${icon('map')}<span><strong>MOS/MIX Nederland</strong><small>9 dagen in één overzicht</small></span>${icon('arrow')}</a><a href="index.html#weerkaarten-modelkaarten">${icon('cloud')}<span><strong>Modelkaarten</strong><small>Uur voor uur vooruit</small></span>${icon('arrow')}</a><a href="index.html#weerkaart">${icon('grid')}<span><strong>Vergelijken</strong><small>Vier modellen op dezelfde tijd</small></span>${icon('arrow')}</a></nav>`;
+    if(maps)html+=`<nav class="maps-shortcuts" aria-label="Snel naar weerkaarten"><a href="index.html#speciale-mos-mix">${icon('map')}<span><strong>MOS/MIX</strong><small>Weerlab en DWD op één pagina</small></span>${icon('arrow')}</a><a href="index.html#weerkaarten-modelkaarten">${icon('cloud')}<span><strong>Modelkaarten</strong><small>Uur voor uur vooruit</small></span>${icon('arrow')}</a><a href="index.html#weerkaart">${icon('grid')}<span><strong>Vergelijken</strong><small>Vier modellen op dezelfde tijd</small></span>${icon('arrow')}</a></nav>`;
     html+=controls(result.length+(state.page==='favorieten'?savedPages.length:0),{filters:!!filterSets[state.type]})+filterPanel(base);
     if(!result.length&&state.page==='favorieten'&&savedPages.length)return html;
     if(!result.length)return html+empty(state.page==='favorieten'?'Maak Weerlab een beetje van jou':'Geen onderdelen bij deze combinatie',state.page==='favorieten'?'Tik op het sterretje bij een onderdeel. Je favorieten worden in deze browser bewaard.':'Verwijder een filter om meer weerinformatie te zien.',state.page==='favorieten'?'<a class="button button-primary" href="#start">Ontdek Weerlab</a>':'<button class="button button-primary" data-reset-filters>Alle filters wissen</button>');
@@ -762,7 +760,7 @@
       restoringPageView=false;
       const frame=previousFrame.cloneNode(false);
       frame.hidden=false;frame.dataset.route=route;frame.title=title;
-      frame.src=state.product?.src || 'product-host.html?v=20261213-app-uitleg'+(location.hostname==='127.0.0.1' && new URLSearchParams(location.search).get('localData')==='1'?'&localData=1':'')+'#'+route;
+      frame.src=state.product?.src || 'product-host.html?v=20261213-mos1'+(location.hostname==='127.0.0.1' && new URLSearchParams(location.search).get('localData')==='1'?'&localData=1':'')+'#'+route;
       if(state.product?.id==='weerkaart-europa'){
         const url=new URL(frame.src,location.href),tab=new URLSearchParams(route.split('?')[1]||'').get('tab');
         if(tab==='overzicht')url.hash='overzicht';frame.src=url.href;

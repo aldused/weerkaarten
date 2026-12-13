@@ -3,7 +3,7 @@
 <head><script src="/weerlab-native-only.js?v=20261027-audit2"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Speciale MOS/MIX · Temperaturen · Weerlab</title>
+<title>MOS/MIX · Weerlab</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0d1420;color:#e6ecf5;font-family:system-ui,sans-serif;height:100vh;display:flex;flex-direction:column}nav{display:flex;gap:8px;flex-wrap:wrap;padding:12px;background:#172235;border-bottom:1px solid #2a3a55}button{font:inherit;font-size:13px;padding:10px 14px;border:1px solid #40516e;border-radius:8px;color:#e6ecf5;background:transparent;cursor:pointer}button[aria-pressed=true]{background:#88aaff;color:#0d1420;border-color:#88aaff}button:focus-visible{outline:2px solid white;outline-offset:2px}iframe{width:100%;flex:1;min-height:0;border:0}
 #mosmix-regen{padding:8px 12px;background:#172235;border-bottom:1px solid #2a3a55;font-size:13px}#mosmix-regen summary{cursor:pointer}#mosmix-regen select{font:inherit}#mosmix-regen .regen-tabel{max-height:min(26vh,16rem);overflow:auto}#mosmix-regen table{border-collapse:collapse}#mosmix-regen th,#mosmix-regen td{padding:5px 10px;text-align:left;border-bottom:1px solid #40516e}
@@ -21,10 +21,10 @@ nav[hidden] {display:none}
 </head>
 <body>
 <nav aria-label="Terug naar de kaarten" hidden>
-<button type="button" id="naarKaart">← Terug naar de temperatuurkaarten</button>
+<button type="button" id="naarKaart">← Terug naar MOS/MIX</button>
 <span>MOS &amp; controle · verificatie van WGT-, TN- en TX-MOS</span>
 </nav>
-<iframe title="Grondtemperatuur op 10 cm" id="temperature"></iframe>
+<iframe title="MOS/MIX" id="temperature"></iframe>
 <details id="mosmix-regen" hidden>
 <summary>DWD MOSMIX · temperatuur en neerslag vergelijken</summary>
 <p><label>Station <select disabled></select></label></p>
@@ -34,33 +34,32 @@ nav[hidden] {display:none}
 <table><thead><tr><th scope="col">Dag</th><th scope="col">Laagste uurtemperatuur</th><th scope="col">Hoogste uurtemperatuur</th><th scope="col">Neerslag</th><th scope="col">Dekking</th></tr></thead><tbody></tbody></table>
 </div>
 </details>
+<script src="speciale-mosmix-menu.js?v=20261213-mos1"></script>
 <script defer src="mosmix-beta-regen.js?v=20261121-overzicht"></script>
 
 <script>
-// Kaartkeuze (minimum 10 cm / 2 m, maximum, mist en zicht) zit in de kaartpagina zelf; "MOS & controle" staat in de paginakop.
 const terugBalk = document.querySelector('nav');
 const mosmixVergelijking = document.getElementById('mosmix-regen');
-const views={grondtemp:'demo_wgt_grondtemp.html?v=20261207-wind',tn:'demo_wgt_grondtemp.html?laag=tn&v=20261207-wind',tx:'demo_wgt_tx.html?v=20261207-wind',wind:'wind_mos.html?v=20261207-minikaarten',mist:'demo_zicht_mos.html?v=20261207-wind',mos:'demo_wgt_mos.html?v=20261202-live'};
-const titles={grondtemp:'Gras- en luchttemperatuur',tn:'Minimumtemperatuur 2 m',tx:'Maximumtemperatuur',wind:'Wind en windstoten',mist:'Mist en zicht',mos:'MOS & controle'};
+const kaarten = 'speciale_mosmix.html?v=20261213-mos1';
+const controle = 'demo_wgt_mos.html?v=20261202-live';
 const movedViews={"rijnmond":"temperatuur-rijnmond.html","neerslag":"neerslag-rijnmond.html"};
-let laatsteKaart = 'grondtemp';
+let laatsteKaart = '';
 function show() {
   const tab = location.hash.slice(1);
   if (Object.hasOwn(movedViews,tab)) {
     location.replace('https://meteobewaking.nl/cms/weerbewaking/'+movedViews[tab]);
     return;
   }
-  const key = Object.hasOwn(views,tab) ? tab : 'grondtemp';
-  if (key !== 'mos') laatsteKaart = key;
-  const previousFrame = document.getElementById('temperature');
-  const frame = previousFrame.cloneNode(false);
-  frame.title = titles[key];
-  terugBalk.hidden = key !== 'mos';
-  mosmixVergelijking.hidden = key !== 'mos';
-  frame.src = views[key];
-  previousFrame.replaceWith(frame);
+  const isControle=tab==='mos';
+  if(!isControle)laatsteKaart=tab;
+  terugBalk.hidden=mosmixVergelijking.hidden=!isControle;
+  const frame=document.getElementById('temperature');
+  frame.title=WeerlabMosMenu.titelVoor(tab);
+  document.title=frame.title+' · Weerlab';
+  const src=isControle?controle:kaarten+'#'+WeerlabMosMenu.kaartVoor(tab);
+  if(frame.getAttribute('src')!==src)frame.src=src;
 }
-document.getElementById('naarKaart').addEventListener('click',()=>{location.hash = laatsteKaart === 'grondtemp' ? '' : laatsteKaart;});
+document.getElementById('naarKaart').addEventListener('click',()=>{location.hash=laatsteKaart;});
 window.addEventListener('hashchange',show);show();
 </script>
 </body>

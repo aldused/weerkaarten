@@ -2,9 +2,16 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 process.chdir(require('node:path').resolve(__dirname,'..'));
 const source=fs.readFileSync('menu.js','utf8');
 const products=vm.runInNewContext(fs.readFileSync('menu-data.js','utf8')+';MENU_PRODUCTS');
+const byId=new Map(products.map(p=>[p.id,p]));
 const routeSource=source.slice(source.indexOf('  function readRoute(){'),source.indexOf('  function navigate('));
-function route(hash){const location={hash,href:'https://weerlab.nl/'+hash},history={replaceState(_a,_b,hash){location.hash=hash}};const context={site:{},location,history,products,URL,URLSearchParams,window:{},categories:{},filterSets:{},MENU_LABELS:{}};return {state:vm.runInNewContext(routeSource+';readRoute()',context),location};}
+function route(hash){const location={hash,href:'https://weerlab.nl/'+hash},history={replaceState(_a,_b,hash){location.hash=hash}};const context={site:{},location,history,products,byId,movedTemperatureTabs:{},URL,URLSearchParams,window:{},categories:{},filterSets:{},MENU_LABELS:{}};return {state:vm.runInNewContext(routeSource+';readRoute()',context),location};}
 for(const old of ['vierluik','hires4','hires6','global4']){const r=route('#weerkaarten-'+old+'?laag=wind');assert.equal(r.location.hash,'#weerkaart');assert.match(r.state.product.src,/^vierluik\/index\.html\?v=\d{8}-[a-z0-9-]+$/);}
+for(const tab of ['tx','tn','grondtemp','dagen-dwdtx','tv','plaats']){
+  const hash='#speciale-mos-mix?tab='+tab;
+  const {state}=route(hash);
+  assert.equal(state.product.name,'MOS/MIX');
+  assert.equal(state.productRoute,hash.slice(1));
+}
 const weerkaart=route('#weerkaart').state.product;
 assert.equal(weerkaart.name,'Modellen 4-luik');
 assert.ok(weerkaart.facets.model.includes('gfs'));
