@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {gzipSync} from 'node:zlib';
-import {precipitationKind, precipitationLegend} from '../vierluik/precipitation-type.js';
+import {precipitationKind, precipitationLegend, precipitationColors, precipitationShades} from '../vierluik/precipitation-type.js';
 
 const native = {ptypeSource: 'knmi-p1-surface-hour', keys: ['ptype']};
 const dwd = {ptypeSource: 'dwd-ww-surface-hour', keys: ['ptype']};
@@ -66,4 +66,12 @@ test('Beide kaartweergaven blokkeren oudere sneeuwcodes zonder modelbron', async
       assert.equal(withSource.ptypeMap, withSource.precipKind, file);
     }
   }
+});
+
+test('neerslag zonder type krijgt een niet-grijze eigen schaal', () => {
+  const unknown=precipitationColors[8];
+  assert.ok(unknown[1]-unknown[0]>80 && unknown[1]>unknown[2]);
+  assert.notDeepEqual(precipitationShades[8], precipitationShades[1]);
+  assert.equal(precipitationKind('harmonie46', old, 8, .2, 0, 0, 0), 8);
+  assert.match(precipitationLegend('harmonie46', old, true).description, /Groenblauw/);
 });

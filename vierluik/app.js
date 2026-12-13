@@ -9,7 +9,7 @@ import {radarColors,radarTicks,radarSources,radarExplanation} from './radar-refl
 import {cloudBaseLevels,cloudBaseColors,heightLabels} from './cloud-base.js?v=20261122-nulgradenniveau-voet';
 import {cloudColor,cloudRgbLegend} from './clouds.js?v=20261123-wolkenlagen-rgb';
 import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261128-uurbestanden';
-import {precipitationColors,precipitationShades} from './precipitation-type.js?v=20261127-blauwe-regen';
+import {precipitationColors,precipitationShades} from './precipitation-type.js?v=20261213-typekleur';
 'use strict';
 const $ = id => document.getElementById(id);
 const iconPaths = {
@@ -345,7 +345,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261213-icon-ruc';
+const MAP_URL='map.html?v=20261213-typekleur';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -486,7 +486,7 @@ function heightScale(name,colors,levels,format){
     <div class="height-ticks" style="--height-tick-count:${ticks.length}">${ticks.join('')}</div></div>`;
 }
 const precipLabels=[[1,'Regen'],[2,'Sneeuw'],[3,'Natte sneeuw'],[4,'Mix'],[5,'IJzel'],
-  [6,'IJsregen'],[9,'Korrelhagel'],[8,'Type onbekend']];
+  [6,'IJsregen'],[9,'Korrelhagel'],[8,'Neerslag · type onbekend']];
 const precipTypeLegend='<div class="type-key">'+precipLabels.map(([type,label])=>
   `<span><i class="swatch" style="--swatch:rgb(${precipitationColors[type].join(',')})"></i>${label}</span>`
 ).join('')+'</div>';

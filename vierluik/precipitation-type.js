@@ -14,7 +14,7 @@ export const precipitationColors = [
   [224, 35, 113],  // IJzel / onderkoelde regen
   [245, 129, 24],  // IJsregen
   [192, 43, 50],
-  [100, 106, 116], // Type onbekend
+  [20, 148, 112],  // Neerslag, type onbekend; groenblauw onderscheidt dit van bewolking
   [178, 141, 23],  // Korrelhagel
 ];
 export const precipitationIntensity = [.05, .2, .5, 1, 2, 5, 10];
@@ -45,12 +45,12 @@ export function precipitationLegend(modelKey, step, regional) {
   if (harmonieModels.has(modelKey)) {
     return step.ptypeSource === knmiSource
       ? {types: knmiTypes, description: 'Neerslagtype uit KNMI-modelvelden voor regen, sneeuw en korrelhagel aan de grond over het voorgaande uur.'}
-      : {types: [8], description: 'Neerslagtype onbekend. De KNMI-neerslagsoorten ontbreken voor dit uur.'};
+      : {types: [8], description: 'Groenblauw: berekende neerslag, maar de KNMI-bron levert het neerslagtype niet voor dit uur.'};
   }
   if (iconModels.has(modelKey)) {
     return step.ptypeSource === dwdSource
       ? {types: dwdTypes, description: 'Neerslagtype uit de DWD-weerdiagnose (WW) over het voorgaande uur.'}
-      : {types: [8], description: 'Neerslagtype onbekend. De DWD-weerdiagnose ontbreekt voor dit uur.'};
+      : {types: [8], description: 'Groenblauw: berekende neerslag, maar de DWD-weerdiagnose ontbreekt voor dit uur.'};
   }
   if (regional) {
     return {types: [1, 2, 3, 8], description: 'Neerslagtype geschat uit temperatuur en dauwpunt.'};
