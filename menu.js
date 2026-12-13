@@ -40,6 +40,7 @@
     const id=state.product?.id||'';if(id===lastPersonalProduct)return;lastPersonalProduct=id;if(id)personal.visit(id);
   }
   const selfPage = site.selfPage || 'index.html';
+  const overviewHash = site.startOpVierluik ? '#menu/overzicht' : '#menu/start';
   const temperatureTabs = new Map([
     ['grondtemp','Gras · 10 cm'],
     ['tn','Minimum'],
@@ -211,6 +212,9 @@
     const incoming=location.hash.slice(1) || site.defaultRoute || '';
     if(/^weerbewaking(?:-|$)/.test(incoming)){location.replace('https://meteobewaking.nl/cms/weerbewaking/weerbewaking.html');return {page:'start',type:'',filters:{},q:''};}
     let raw=site.routeAliases?.[incoming] ?? incoming;
+    if(site.startOpVierluik && ['menu/start','start','home'].includes(raw.split('?')[0])){
+      raw=site.defaultRoute;history.replaceState(null,'','#'+raw);
+    }
     const [oldRoute,oldQuery]=raw.split('?');
     function redirectMovedTemperature(tab) {
       if (!Object.hasOwn(movedTemperatureTabs,tab)) return false;
@@ -269,7 +273,7 @@
     }
     const [path,query='']=raw.replace(/^menu\//,'').replace(/^home$/,'start').split('?');
     const params=new URLSearchParams(query);
-    const aliases={kaarten:['verwachting','kaarten'],pluim:['verwachting','pluim'],tekst:['verwachting','tekst'],terug:['terugkijken','terug'],klimaat:['terugkijken','klimaat'],vak:['professioneel','vak']};
+    const aliases={overzicht:['start',''],kaarten:['verwachting','kaarten'],pluim:['verwachting','pluim'],tekst:['verwachting','tekst'],terug:['terugkijken','terug'],klimaat:['terugkijken','klimaat'],vak:['professioneel','vak']};
     const page=aliases[path]?.[0] || (categories[path]||path==='zoeken'?path:'start');
     const available=categories[page]?.types;
     const candidate=aliases[path]?.[1] || params.get('type');
@@ -288,12 +292,12 @@
     if(!keepScroll)window.scrollTo({top:0,behavior:'instant'});
     if(focus)(state.productRoute?$('#product-title'):main.querySelector('h1'))?.focus({preventScroll:true});
   }
-  function navLink(id){const cat=categories[id];return `<a class="nav-link" href="#${id}" data-route="${id}" ${state.page===id?'aria-current="page"':''}>${icon(cat.icon)}<span>${cat.name}</span>${id==='favorieten'?`<span class="nav-count">${favoriteCount()}</span>`:''}</a>`;}
+  function navLink(id){const cat=categories[id];return `<a class="nav-link" href="${id==='start'&&site.startOpVierluik?overviewHash:'#'+id}" data-route="${id}" ${state.page===id?'aria-current="page"':''}>${icon(cat.icon)}<span>${cat.name}</span>${id==='favorieten'?`<span class="nav-count">${favoriteCount()}</span>`:''}</a>`;}
   function renderNav(){
     $('#desktop-nav').innerHTML=navLink('start')+'<div class="nav-label">Ontdek het weer</div>'+(site.navItems || ['nu','verwachting','terugkijken']).map(navLink).join('')+'<div class="nav-divider"></div>'+navLink('favorieten');
     const appLink=$('.sidebar .nav-weerlab-app');
     if(!appLink) $('.sidebar-bottom [data-route]')?.setAttribute('aria-current',state.page==='professioneel'?'page':'false');
-    $('#mobile-nav').innerHTML=['start',...(site.navItems || ['nu','verwachting','terugkijken'])].map(id=>`<a href="#${id}" ${state.page===id?'aria-current="page"':''}>${icon(categories[id].icon)}<span>${categories[id].name}</span></a>`).join('')+`<button id="open-menu" aria-haspopup="dialog" aria-controls="menu-dialog" aria-expanded="${dialog.open}">${icon('menu')}<span>Menu</span></button>`;
+    $('#mobile-nav').innerHTML=['start',...(site.navItems || ['nu','verwachting','terugkijken'])].map(id=>`<a href="${id==='start'&&site.startOpVierluik?overviewHash:'#'+id}" ${state.page===id?'aria-current="page"':''}>${icon(categories[id].icon)}<span>${categories[id].name}</span></a>`).join('')+`<button id="open-menu" aria-haspopup="dialog" aria-controls="menu-dialog" aria-expanded="${dialog.open}">${icon('menu')}<span>Menu</span></button>`;
     const extraLinks=site.extraLinks || [{href:'index.html#krantenredactie',name:'Krantenredactie',icon:'text',product:'krantenredactie'},{href:'index.html#radio-tekst-kort',name:'Radio Tekst Kort',icon:'text',product:'radio-tekst-kort'},{href:'index.html#nieuws',name:'Wat is nieuw'},{href:'index_be.html',name:'Weer in België'},{href:'/cdn-cgi/access/logout',name:'Uitloggen'}];
     const dialogNav=$('#dialog-nav');
     dialogNav.innerHTML=['start',...(site.navItems || ['nu','verwachting','terugkijken']),'favorieten',...(categories.professioneel&&!appLink?['professioneel']:[])].map(navLink).join('')+extraLinks.map(link=>`<a href="${escape(link.href)}" class="nav-link"${link.product?` data-product-link="${escape(link.product)}"`:''}>${link.icon?icon(link.icon):''}${link.prefix?`<span aria-hidden="true">${escape(link.prefix)}</span>`:''}${escape(link.name)}</a>`).join('');
@@ -743,7 +747,7 @@
     $('#product-back').href='#menu/'+state.page+(state.type&&state.page!=='terugkijken'?'?type='+state.type:'');
     $('#product-back').textContent='← '+category.name;
     if(site.preferDefaultOnEntry && state.product?.id===site.defaultRoute){
-      $('#product-back').href='#menu/start';
+      $('#product-back').href=overviewHash;
       $('#product-back').textContent='← Overzicht';
     }
     const previousFrame=$('#product-frame');
@@ -842,7 +846,7 @@
     if(data?.type==='weerlab-focus-search'){focusSearch();return;}
     if(data?.type==='weerlab-product-focus-exit'){setProductExpanded(false);return;}
     if(data?.type!=='weerlab-product-route'||typeof data.hash!=='string'||!/^#[a-z0-9_-]+$/i.test(data.hash))return;
-    if(data.hash==='#home'){navigate('#menu/start');return;}
+    if(data.hash==='#home'){navigate(overviewHash);return;}
     if(data.hash!==location.hash){
       history.pushState(null,'',data.hash);
       frame.dataset.route=data.hash.slice(1);
