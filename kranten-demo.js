@@ -3,7 +3,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const PAPER = {
-    volkskrant: {name:'de Volkskrant', ids:['vk_kort','vk_lang'], delivery:'Beide teksten samen · vk-eindredactie@dpgmedia.nl'},
+    volkskrant: {name:'de Volkskrant', ids:['vk_kort','vk_lang'], delivery:'Beide teksten samen · eindredacteuren@volkskrant.nl'},
     trouw: {name:'Trouw', ids:['trouw'], delivery:'eindredactie@trouw.nl en foto@trouw.nl'},
     parool: {name:'Het Parool', ids:['parool'], delivery:'Inplannen via HQ · hq.buienradar.nl/content/parool'},
     parool_backup: {name:'Het Parool (Backup)', ids:['parool_backup'], delivery:'Inplannen via HQ · hq.buienradar.nl/content/parool'},

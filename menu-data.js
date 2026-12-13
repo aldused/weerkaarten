@@ -1418,7 +1418,7 @@ const MENU_PRODUCTS = [
     "section": "Studio",
     "icon": "tekst",
     "href": "index.html#krantenredactie",
-    "src": "demo_kranten.html?v=20260921-open1",
+    "src": "demo_kranten.html?v=20261213-volkskrant-adres",
     "thumbnail": null,
     "facets": {},
     "keywords": "Kranten krant redactie weerbericht Volkskrant Trouw Parool AD concepten teksten tekenlimiet",
