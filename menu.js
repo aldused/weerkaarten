@@ -115,7 +115,7 @@
   main.before(pageActions);
   function favoriteCount(){return favorites.length+savedPages.length;}
   function currentPageLink(){
-    const url=new URL(selfPage,location.href);url.hash=location.hash||'#menu/start';
+    const url=new URL(selfPage,location.href);url.hash=location.hash || (site.preferDefaultOnEntry && state.productRoute ? '#'+state.productRoute : '#menu/start');
     let title=document.title.replace(/ · Weerlab$/,'');
     if(state.product?.id==='beta'){
       try{
