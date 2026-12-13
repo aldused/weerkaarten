@@ -49,7 +49,7 @@
     fn(P);
   }
 
-  function render(root, { city, fc, starts, onDay, alertsList, ens = null, knmi = [], sourceLabel = '' }) {
+  function render(root, { city, fc, starts, onDay, alertsList, ens = null, knmi = [], sourceLabel = '', symbolForecast = null }) {
     const n = starts.length - 1, tz = city.tz;
     const hours = fc.hours.filter(h => h.start >= starts[0] && h.start < starts[n]);
     const tempLabel = v => fc.sourceIssued && Number.isFinite(v) ? WP.tconv(v).toLocaleString('nl-NL',{minimumFractionDigits:1,maximumFractionDigits:1})+WP.tunit() : WP.fTC(v);
@@ -71,14 +71,25 @@
     }
     html += '</div>';
 
-    // symbolen
-    html += `<div class="grow sym" style="${colsStyle};min-height:${hSym}px">${label('<span class="mi">⛅</span>', [])}`;
+    // MOS levert hier geen weerbeeld. Neem alleen het WeatherPro-symbool van dezelfde plaats en dag over.
+    const wpDays=new Map((symbolForecast?.days||[]).map(d=>[d.date.toISOString().slice(0,10),d]));
+    const wpHours=new Map((symbolForecast?.hours||[]).filter(h=>h.interval===3600e3).map(h=>[+h.start,h]));
+    const hasSymbol=w=>w && (Boolean(w.symbol)||w.ww!=null||w.cloud!=null);
+    const symbolLabel=fc.sourceIssued?['WeatherPro']:[];
+    html += `<div class="grow sym" style="${colsStyle};min-height:${hSym}px">${label('<span class="mi">⛅</span>', symbolLabel)}`;
     for (let i = 0; i < n; i++) {
-      const d = days[i];
+      const d = days[i], w = fc.sourceIssued ? (d?wpDays.get(WP.ymd(starts[i],tz)):null) : d;
       if (n <= 2) {
         const slots = hours.filter(h => h.start >= starts[i] && h.start < starts[i + 1]);
-        html += `<div class="colcell hourly">${slots.map(h => `<div class="hs">${Icons.icon(WP.decode(h.symbol, h.ww, h.cloud), WP.isNight(new Date(+h.start + 1800e3), city.lat, city.lon), Math.min(40, colW / slots.length * 0.8))}<b>${WP.fT(h.temp, false)}</b><small>${WP.hh(h.start, tz)}</small></div>`).join('')}</div>`;
-      } else html += `<div class="colcell">${d ? Icons.icon(WP.decode(d.symbol, d.ww, d.cloud), false, iconSize) + `<div class="desc">${WP.describe(d.ww, d.cloud)}</div>` : ''}</div>`;
+        html += `<div class="colcell hourly">${slots.map(h => {
+          const wx=fc.sourceIssued?wpHours.get(+h.start):h;
+          const picture=hasSymbol(wx)?Icons.icon(WP.decode(wx.symbol,wx.ww,wx.cloud),WP.isNight(new Date(+h.start+1800e3),city.lat,city.lon),Math.min(40,colW/slots.length*.8)):'–';
+          return `<div class="hs">${picture}<b>${fc.sourceIssued?tempLabel(h.temp):WP.fT(h.temp,false)}</b><small>${WP.hh(h.start,tz)}</small></div>`;
+        }).join('')}</div>`;
+      } else {
+        const desc=w&&(w.ww!=null||w.cloud!=null)?WP.describe(w.ww,w.cloud):'';
+        html += `<div class="colcell">${hasSymbol(w)?Icons.icon(WP.decode(w.symbol,w.ww,w.cloud),false,iconSize)+`<div class="desc">${desc}</div>`:fc.sourceIssued&&d?'–':''}</div>`;
+      }
     }
     html += '</div>';
 

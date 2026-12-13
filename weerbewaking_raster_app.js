@@ -118,7 +118,7 @@
       WeerlabAppView.render(el,{c,f:fc,source:s,detail,forecast:id=>active(c,id),error:id=>id==='weatherpro'?errors[c.id]:modelErr[c.id+'|'+id],draw:renderGrid,load:loadComparison});return;
     }
     if (!fc) { el.innerHTML = `<div class="empty">${s !== 'weatherpro' && modelErr[c.id + '|' + s] ? `${WP.SHORT[s]}: geen gegevens. ${modelErr[c.id + '|' + s]} Kies een andere bron.` : errors[c.id] ? 'Kan gegevens niet ophalen: ' + errors[c.id] : 'Laden…'}</div>`; return; }
-    Grid.render(el, { city: c, fc, starts: starts(), alertsList: WP.alerts(c, fc), onDay: (i) => {const d=starts()[i];if(d){WeerlabAppView.forDate(d,c);renderGrid();}}, sourceLabel: s === 'weatherpro' ? WP.SHORT[s] : `${WP.SHORT[s]} · t/m ${WP.wdShort(fc.hours[fc.hours.length - 1].date, c.tz)} ${WP.ddmm(fc.hours[fc.hours.length - 1].date, c.tz)}`, ens: prefs.showSpread === false ? null : ensembles[c.id], knmi: WP.knmiFor(c, knmiList) });
+    Grid.render(el, { city: c, fc, symbolForecast: s==="specialeMOS"?forecasts[c.id]:null, starts: starts(), alertsList: WP.alerts(c, fc), onDay: (i) => {const d=starts()[i];if(d){WeerlabAppView.forDate(d,c);renderGrid();}}, sourceLabel: s === 'weatherpro' ? WP.SHORT[s] : `${WP.SHORT[s]} · t/m ${WP.wdShort(fc.hours[fc.hours.length - 1].date, c.tz)} ${WP.ddmm(fc.hours[fc.hours.length - 1].date, c.tz)}`, ens: prefs.showSpread === false ? null : ensembles[c.id], knmi: WP.knmiFor(c, knmiList) });
   }
 
   function renderLeft() {
