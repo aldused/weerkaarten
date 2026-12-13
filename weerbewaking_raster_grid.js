@@ -57,7 +57,8 @@
     const days = [...Array(n)].map((_, i) => dayOf(i));
     const colsStyle = `grid-template-columns:${LABEL_W}px repeat(${n},minmax(0,1fr))`;   // minmax(0,…): kolommen blijven gelijk, ook bij lange tekst
     const rules = prefs, offCity = WP.alertOff(city.id), hot = rules.alertsOn && !offCity;
-    const W = root.clientWidth || 1000, colW = (W - LABEL_W) / n;
+    const availableWidth = root.clientWidth || 1000;
+    const W = availableWidth < 600 ? Math.max(availableWidth,LABEL_W + n * 82) : availableWidth, colW = (W - LABEL_W) / n;
     const availH = root.clientHeight || 800, hSym = Math.max(132, Math.min(230, availH * 0.18)), hChart = Math.max(70, Math.min(230, (availH - HEAD - hSym - 225) / 5 - 24)), hC = hChart + STRIP;
     const iconSize = Math.max(48, Math.min(170, colW * 0.62, hSym - 66));
 
@@ -113,10 +114,10 @@
       const gust = gm == null ? '–' : (prefs.wind === 'bftkmh' ? WP.half(gm * WP.KN) + ' km/u' : WP.half(WP.windVal(gm)));
       return `<div class="colcell windv">${Icons.compass(d?.dir, 46)}<div><div class="dim">${mean}</div><div>${gust}</div></div></div>`; }), 'wv');
     html += chartRow('cPres', '🧭', [WP.pu()]);
-    root.innerHTML = html; root.classList.toggle('narrow', colW < 150);
+    root.innerHTML = '<div class="week-chart-canvas" style="min-width:'+W+'px">'+html+'</div>'; root.classList.toggle('narrow', colW < 150);
 
     // grafieken tekenen
-    const full = root.clientWidth;
+    const full = W;
     const getCv = (id) => root.querySelector('#' + id);
 
     // temperatuur

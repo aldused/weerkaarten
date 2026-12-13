@@ -180,7 +180,7 @@
   }
 
   function starts() {
-    const c = city(), n = innerWidth < 600 ? Math.min(prefs.days, 4) : prefs.days, s0 = WP.addDays(WP.todayStart(c.tz), dayOffset, c.tz), out = [s0];
+    const c = city(), n = [5,7,10,14].includes(prefs.days) ? prefs.days : 7, s0 = WP.addDays(WP.todayStart(c.tz), dayOffset, c.tz), out = [s0];
     for (let i = 1; i <= n; i++) out.push(WP.addDays(s0, i, c.tz));
     return out;
   }
@@ -301,7 +301,7 @@
       <label>Wind ${sel('pWind', WIND_OPTS, prefs.wind)}</label>
       <label>Luchtdruk ${sel('pPres', [['hpa', 'hPa'], ['inhg', 'inHg'], ['mmhg', 'mmHg']], prefs.pressure)}</label>
       <label>Neerslag ${sel('pRain', [['mm', 'mm'], ['in', 'inch']], prefs.rain)}</label>
-      <label>Aantal dagen ${sel('pDays', [[7, '7 dagen'], [10, '10 dagen'], [14, '14 dagen']], prefs.days)}</label>
+      <label>Aantal dagen ${sel('pDays', [[5, '5 dagen'], [7, '7 dagen'], [10, '10 dagen'], [14, '14 dagen']], prefs.days)}</label>
       <h4>Weergave in het raster</h4>
       <label>Gevoelstemperatuur <input type="checkbox" id="pFeels" ${prefs.showFeels === false ? '' : 'checked'}></label>
       <label>Zonsopkomst en -ondergang <input type="checkbox" id="pSunT" ${prefs.showSunTimes === false ? '' : 'checked'}></label>
@@ -349,7 +349,7 @@
 
   function syncBar() {
     $('#selSrc').innerHTML = WP.SOURCES.map(([v, t]) => `<option value="${v}"${v === src() ? ' selected' : ''}>${t}</option>`).join('');
-    $('#selDays').innerHTML = [7, 10, 14].map(n => `<option value="${n}"${n === prefs.days ? ' selected' : ''}>${n} dagen</option>`).join('');
+    $('#selDays').innerHTML = [5, 7, 10, 14].map(n => `<option value="${n}"${n === prefs.days ? ' selected' : ''}>${n} dagen</option>`).join('');
     $('#selWind').innerHTML = WIND_OPTS.map(([v, t]) => `<option value="${v}"${v === prefs.wind ? ' selected' : ''}>${t}</option>`).join('');
     $('#selTemp').value = prefs.temp;
   }
