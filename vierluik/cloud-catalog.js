@@ -4,6 +4,7 @@ const CLOUD_SOURCES={
  harmonie:{meta:'harmonie_canvas_meta.json',file:/^harmonie_data_bewolking\.bin$/},
  harmonie46:{meta:'harmonie46_canvas_meta.json',file:/^harmonie46_data_bewolking\.bin$/},
  icond2:{meta:'icond2_canvas_meta.json',file:/^icond2_data_bewolking\.bin$/},
+ icond2ruc:{meta:'icond2ruc_canvas_meta.json',file:/^icond2ruc_data_bewolking\.bin$/,liveRegional:true},
  ecmwf:{meta:'ecmwf_native_canvas_meta.json',file:/^ecmwf-native\/\d{10}\/ecmwf_native_data_bewolking\.bin$/},
  arome:{meta:'arome_native_canvas_meta.json',file:/^arome-native\/\d{10}\/arome_native_data_bewolking\.bin$/},
  ukv:{meta:'ukv_native_canvas_meta.json',file:/^ukv-native\/\d{10}\/ukv_native_data_bewolking\.bin$/}
@@ -13,6 +14,7 @@ const CLOUD_BASE_FILES={
  harmonie:/^harmonie_data_wolkenbasis\.bin$/,
  harmonie46:/^harmonie46_data_wolkenbasis\.bin$/,
  icond2:/^icond2_data_wolkenbasis(?:_\d{10}_[a-f0-9]{12})?\.bin$/,
+ icond2ruc:/^icond2ruc_data_wolkenbasis(?:_\d{10}_[a-f0-9]{12})?\.bin$/,
  ecmwf:/^ecmwf-native\/\d{10}\/ecmwf_(?:native_data_wolkenbasis|om_data_wolkenbasis_\d{10}_[a-f0-9]{12})\.bin$/,
  arome:/^arome-native\/\d{10}\/arome_native_data_wolkenbasis\.bin$/,
  ukv:/^ukv-native\/\d{10}\/ukv_native_data_wolkenbasis\.bin$/
@@ -45,7 +47,9 @@ async function singleFieldCatalog(key,field,signal){
  const filePattern=radar?RADAR_FILES[key]:base?CLOUD_BASE_FILES[key]:config?.file;
  if(!config||(radar&&!filePattern))throw Error('Onbekende modelbron');
  const read=async()=>{const r=await fetch('https://harmonie-data.weerlab.nl/'+config.meta,{headers:{Accept:'application/json'},cache:'no-store',signal});if(!r.ok)throw Error('Wolkenindex niet beschikbaar');return r.json();};
- const meta=await read(),parentRun=Date.parse(meta.run_utc),g=meta.grid,info=meta.parameters?.[field];
+ const meta=await read();
+ if(key==='icond2ruc'&&meta.model!=='ICON-D2-RUC')throw Error('Geen ICON-RUC-bron');
+ const parentRun=Date.parse(meta.run_utc),g=meta.grid,info=meta.parameters?.[field];
  const run=base&&info?.source_run_utc?Date.parse(info.source_run_utc):parentRun;
  if(!Number.isFinite(run)||!Number.isFinite(parentRun)||!g||g.n_lat<2||g.n_lon<2||g.n_lat*g.n_lon>1000000||!Array.isArray(meta.tijden)||!meta.tijden.length||meta.tijden.length>400)throw Error('Ongeldige wolkenbron');
  const age=Date.now()-parentRun;

@@ -1,7 +1,7 @@
 import {nativeCatalog} from './native-catalog.js?v=20261125-gfs-iconeu';
-import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261128-modelradar';
+import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261213-icon-ruc';
 const nativeModels=new Set(['arome','ukv','gfs','iconeu']);
-const models=new Set(['harmonie','harmonie46','icond2','ecmwf',...nativeModels]);
+const models=new Set(['harmonie','harmonie46','icond2','icond2ruc','ecmwf',...nativeModels]);
 export async function readCatalog(key,mode='standard',signal){
  if(!models.has(key))throw Error('Onbekend model');
  if(mode==='clouds'||mode==='cloudbase')return cloudCatalog(key,mode==='cloudbase'?'wolkenbasis':'bewolking',signal);
