@@ -218,6 +218,9 @@
       return true;
     }
     const start={page:'start',type:'',filters:{},q:''};
+    if(byId.has('weerlab-app') && (oldRoute==='weekraster' || (oldRoute==='beta' && new URLSearchParams(oldQuery).get('tab')==='weekraster'))){
+      raw='weerlab-app';history.replaceState(null,'','#weerlab-app');
+    }
     if (oldRoute==='speciale-mos-mix' && redirectMovedTemperature(new URLSearchParams(oldQuery).get('tab'))) return start;
     if (oldRoute==='beta' && byId.has('speciale-mos-mix')) {
       const params=new URLSearchParams(oldQuery);
@@ -757,6 +760,9 @@
       if(state.product?.id==='weerkaart-europa'){
         const url=new URL(frame.src,location.href),tab=new URLSearchParams(route.split('?')[1]||'').get('tab');
         if(tab==='overzicht')url.hash='overzicht';frame.src=url.href;
+      }
+      if(state.product?.id==='pluimstudio'&&new URLSearchParams(route.split('?')[1]||'').get('tab')==='kansenpluim'){
+        const url=new URL(frame.src,location.href);url.searchParams.set('tab','kansenpluim');frame.src=url.href;
       }
       if(state.product?.id==='kansenpluim'){
         const url=new URL(frame.src,location.href), params=new URLSearchParams(route.split('?')[1]);

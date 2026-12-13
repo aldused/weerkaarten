@@ -10,11 +10,23 @@
 @media(max-width:740px){main{padding:10px}.controls{align-items:end}.controls label{max-width:100%}.panel-grid{grid-template-columns:1fr}}
 @page{size:A4 landscape;margin:0}
 @media print{:root,body{background:white}header,.controls,.status,footer,dialog,.panel-grid,.place-search,.place-result{display:none!important}main{padding:0;max-width:none}.print-chart{display:block}.print-chart svg{display:block;width:296.7mm;height:auto}.print-chart rect[fill="#373746"]{fill:#fff;stroke:#7b8590;stroke-width:.65}}
+
+.studio-tabbar{display:flex;gap:4px;padding:4px;margin:0 0 12px;width:max-content;max-width:100%;border:1px solid #d5e0eb;border-radius:10px;background:#fff}
+.studio-tabbar button{font:600 .93rem system-ui,sans-serif;color:#244a63;border:0;border-radius:6px;padding:7px 12px;background:transparent;cursor:pointer}
+.studio-tabbar [aria-selected=true]{background:#e2eef7;color:#173c63}
+.studio-tabbar button:focus-visible{outline:2px solid #155182;outline-offset:1px}
+#studio-view-chance iframe{width:100%;height:80vh;min-height:570px;border:0;display:block;background:#f4f7fa;border-radius:10px}
+@media print{.studio-tabbar,#studio-view-chance{display:none!important}}
 </style>
 </head>
 <body>
 <main>
 <header><h1 id="location-heading">Weerlab Pluimstudio</h1><nav class="native-links" aria-label="Bronpagina’s"><a href="https://weerlab.nl/#pluim-ens6" target="_blank" rel="noopener">Weerlab overzicht</a><a href="https://weerlab.nl/#pluim-ens6plus" target="_blank" rel="noopener">Weerlab uitgebreid</a></nav></header>
+<div class="studio-tabbar" role="tablist" aria-label="Pluimstudio weergave">
+  <button type="button" id="studio-tab-panels" role="tab" aria-selected="true" aria-controls="studio-view-panels">Zesluik</button>
+  <button type="button" id="studio-tab-chance" role="tab" aria-selected="false" aria-controls="studio-view-chance" tabindex="-1">Kansenpluim</button>
+</div>
+<section id="studio-view-panels" role="tabpanel" aria-labelledby="studio-tab-panels">
 <form class="place-search" id="place-search">
   <label>Woonplaats<input id="place" type="search" required minlength="2" maxlength="80" placeholder="Zoek een Nederlandse woonplaats" autocomplete="off"></label>
   <button type="submit">Zoeken</button>
@@ -32,6 +44,10 @@
 <section class="panel-grid" id="panels" aria-label="Elementen per pluimpaneel"></section>
 <div class="print-chart" id="chart"></div>
 <footer>Modelgegevens <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF Open Data</a> (CC BY 4.0), via Weerlab of Open-Meteo. Sneeuwsom is een schatting op basis van het sneeuw-water-equivalent.</footer>
+</section>
+<section id="studio-view-chance" role="tabpanel" aria-labelledby="studio-tab-chance" hidden>
+  <iframe id="studio-chance-frame" title="Kansenpluim" loading="lazy"></iframe>
+</section>
 </main>
 <dialog id="save-dialog"><h2>Pluim opslaan</h2><form id="save-form"><label>Naam<input id="favorite-name" required maxlength="55"></label><button type="submit">Opslaan</button><button id="cancel" type="button">Annuleren</button></form></dialog>
 <script id="archive" type="application/json">null</script>
@@ -2114,6 +2130,36 @@ async function refresh(changed=false,selectionChanged=false) {
       render();
     }
   }
+}
+// The Kansenpluim stays the same product and is loaded only when selected.
+{
+  const tabs=[byId('studio-tab-panels'),byId('studio-tab-chance')];
+  let chancePlace=null;
+  function showStudioTab(index,focus=false){
+    tabs.forEach((tab,i)=>{
+      tab.setAttribute('aria-selected',String(index===i));tab.tabIndex=index===i?0:-1;
+      byId(tab.getAttribute('aria-controls')).hidden=index!==i;
+    });
+    if(index===1){
+      const place=settings?.place?.name||'De Bilt';
+      if(place!==chancePlace){
+        chancePlace=place;
+        const u=new URL('kansenpluim.html?v=20261209-deellink',location.href);
+        u.searchParams.set('plaats',place);
+        byId('studio-chance-frame').src=u.href;
+      }
+    }
+    if(focus)tabs[index].focus();
+  }
+  tabs.forEach((tab,i)=>{
+    tab.addEventListener('click',()=>showStudioTab(i));
+    tab.addEventListener('keydown',e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+      e.preventDefault();showStudioTab(e.key==='Home'?0:e.key==='End'?1:1-i,true);
+    });
+  });
+  const params=new URLSearchParams(location.search);
+  if(params.get('tab')==='kansenpluim'&&!params.has('afdruk'))showStudioTab(1);
 }
 byId('refresh').addEventListener('click',()=>refresh());
 listFavorites();

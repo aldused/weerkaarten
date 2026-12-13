@@ -20,11 +20,10 @@
     if (!wpMix[c.id] || wpMix[c.id].at !== f.fetched) wpMix[c.id] = { at: f.fetched, fc: WP.SymbolLogic.recomputeWP(f, c) };
     return wpMix[c.id].fc;
   };
-  async function ensureModel(c, force) {
-    const s = src(); if (!c || s === 'weatherpro') return; const key = c.id + '|' + s;
+  async function ensureModel(c, force, s = src(), draw = true) { if (!c || s === 'weatherpro') return; const key = c.id + '|' + s;
     if (!force && models[key] && Date.now() - models[key].fetched < 1800e3) return; if (modelLoading.has(key)) return; modelLoading.add(key);
-    try { models[key] = await WP.loadModel(c, s, forecasts[c.id]); delete modelErr[key]; } catch (e) { modelErr[key] = e.message || String(e); }
-    modelLoading.delete(key); renderAll();
+    try { models[key] = await WP.loadModel(c, s, forecasts[c.id], force); delete modelErr[key]; } catch (e) { modelErr[key] = e.message || String(e); }
+    modelLoading.delete(key); if(draw)renderAll();
   }
   let dayOffset = 0, popFor = null;
 
@@ -50,7 +49,7 @@
   async function init() {
     try { await rasterData(true); } catch (e) { document.getElementById('grid').innerHTML = `<div class="empty">Geen gegevens beschikbaar: ${e.message}</div>`; return; }
     const ids = WP.safeJSON(localStorage.getItem('raster.cities'), null); cities = ids ? ALL.filter(c => ids.includes(c.id)) : [...ALL]; if (!cities.length) cities = [...ALL];
-    if (!cities.some(c => c.id === selected)) selected = cities[0]?.id;
+    if (!cities.some(c => c.id === selected)) selected = cities.find(c=>c.name==="Rotterdam")?.id??cities[0]?.id;
     bindUI(); renderAll();
     await refreshAll();
     setInterval(() => refreshAll(), 5 * 60e3);
@@ -69,7 +68,7 @@
     } catch (e) { errors[id] = e.message || String(e); }
     loading.delete(id); renderAll();
   }
-  async function refreshAll(force) { for (const c of [...cities]) await refresh(c.id, force); await refreshKnmi(force); await ensureEnsemble(city(), force); await ensureModel(city(), force); updateTray(); renderAll(); }
+  async function refreshAll(force) { for (const c of [...cities]) await refresh(c.id, force); await refreshKnmi(force); await ensureEnsemble(city(), force); await ensureModel(city(), force); await loadComparison(force); updateTray(); renderAll(); }
 
   async function ensureEnsemble(c, force) {
     if (!c || prefs.showSpread === false) return;
@@ -86,6 +85,12 @@
 
   // ---------- weergave ----------
   function renderAll() { renderLeft(); renderGrid(); renderList(); fitAll(); }
+  async function loadComparison(force=false) {
+    const c=city();if(!c||WeerlabAppView.mode!=='compare')return;
+    if(force&&WeerlabAppView.sources().includes('weatherpro'))await refresh(c.id,true);
+    await Promise.all(WeerlabAppView.sources().filter(s=>s!=='weatherpro').map(s=>ensureModel(c,force,s,false)));
+    if(city()?.id===c.id&&WeerlabAppView.mode==='compare')renderGrid();
+  }
 
   function starts() {
     const c = city(), n = innerWidth < 600 ? Math.min(prefs.days, 4) : prefs.days, s0 = WP.addDays(WP.todayStart(c.tz), dayOffset, c.tz), out = [s0];
@@ -96,13 +101,16 @@
   function renderGrid() {
     const c = city(), el = $('#grid'); if (!c) { el.innerHTML = ''; return; }
     const fc = active(c), s = src();
+    if(WeerlabAppView.mode!=='week'){
+      WeerlabAppView.render(el,{c,f:fc,source:s,forecast:id=>active(c,id),error:id=>id==='weatherpro'?errors[c.id]:modelErr[c.id+'|'+id],draw:renderGrid,load:loadComparison});return;
+    }
     if (!fc) { el.innerHTML = `<div class="empty">${s !== 'weatherpro' && modelErr[c.id + '|' + s] ? `${WP.SHORT[s]}: geen gegevens. ${modelErr[c.id + '|' + s]} Kies een andere bron.` : errors[c.id] ? 'Kan gegevens niet ophalen: ' + errors[c.id] : 'Laden…'}</div>`; return; }
-    Grid.render(el, { city: c, fc, starts: starts(), alertsList: WP.alerts(c, fc), onDay: showPopover, sourceLabel: s === 'weatherpro' ? WP.SHORT[s] : `${WP.SHORT[s]} · t/m ${WP.wdShort(fc.hours[fc.hours.length - 1].date, c.tz)} ${WP.ddmm(fc.hours[fc.hours.length - 1].date, c.tz)}`, ens: prefs.showSpread === false ? null : ensembles[c.id], knmi: WP.knmiFor(c, knmiList) });
+    Grid.render(el, { city: c, fc, starts: starts(), alertsList: WP.alerts(c, fc), onDay: (i) => {const d=starts()[i];if(d){WeerlabAppView.forDate(d,c);renderGrid();}}, sourceLabel: s === 'weatherpro' ? WP.SHORT[s] : `${WP.SHORT[s]} · t/m ${WP.wdShort(fc.hours[fc.hours.length - 1].date, c.tz)} ${WP.ddmm(fc.hours[fc.hours.length - 1].date, c.tz)}`, ens: prefs.showSpread === false ? null : ensembles[c.id], knmi: WP.knmiFor(c, knmiList) });
   }
 
   function renderLeft() {
     const c = city(), el = $('#left'); if (!c) return;
-    const fc = active(c) || forecasts[c.id]; if (!fc) { el.innerHTML = `<div class="empty">${errors[c.id] || 'Laden…'}</div>`; return; }
+    const fc = (src()==="specialeMOS"?forecasts[c.id]:active(c)) || forecasts[c.id]; if (!fc) { el.innerHTML = `<div class="empty">${errors[c.id] || 'Laden…'}</div>`; return; }
     const o = fc.obs, night = WP.isNight(new Date(), c.lat, c.lon), tz = c.tz;
     const out = WP.rainOutlook(fc.hours, tz), rh = o ? WP.humidity(o.temp, o.dew) : null;
     // kortetermijn: blokken 02-08, 08-14, 14-20
@@ -135,7 +143,7 @@
     el.querySelector('#editBtn').onclick = () => { editing = !editing; renderList(); };
     el.querySelectorAll('.minus').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); removeCity(+b.dataset.del); }));
     el.querySelectorAll('.city').forEach(d => {
-      d.addEventListener('click', () => { if (editing) { removeCity(+d.dataset.id); return; } selected = +d.dataset.id; dayOffset = 0; saveCities(); renderAll(); refresh(selected); ensureEnsemble(city()); ensureModel(city()); });
+      d.addEventListener('click', () => { if (editing) { removeCity(+d.dataset.id); return; } selected = +d.dataset.id; dayOffset = 0; saveCities(); renderAll(); refresh(selected); ensureEnsemble(city()); ensureModel(city()); loadComparison(); });
       d.addEventListener('contextmenu', (e) => { e.preventDefault(); ctxMenu(e.clientX, e.clientY, +d.dataset.id); });
     });
   }
@@ -216,14 +224,14 @@
       <label>KNMI-waarschuwingen tonen (Nederland) <input type="checkbox" id="pKnmi" ${prefs.showKnmi === false ? '' : 'checked'}></label>
       <h4>Waarschuwingen</h4>
       <label>Meldingen en markering aan <input type="checkbox" id="pAon" ${prefs.alertsOn ? 'checked' : ''}></label>
-      <label>Windstoot vanaf (km/u) <input type="number" id="pAg" value="${prefs.alertGust}" min="30" max="200" step="5"></label>
+      <label>Windstoot vanaf (km/u) <input type="number" id="pAg" value="${prefs.alertGust}" min="85" max="200" step="5"></label>
       <label>Neerslag vanaf (mm/u) <input type="number" id="pAr" value="${prefs.alertRain}" min="0.5" max="50" step="0.5"></label>
       <label>Hitte: max-temp vanaf (°) <input type="number" id="pAh" value="${prefs.alertHeat}" min="20" max="45"></label>
       <label>Vorst: min-temp t/m (°) <input type="number" id="pAf" value="${prefs.alertFrost}" min="-20" max="5"></label>
       <div class="btns"><button id="pTest">Testmelding</button><button id="pOk">Sluiten</button></div>`;
     $('#prefs').classList.remove('wide'); $('#modal').hidden = false;
     const apply = () => { prefs.temp = $('#pTemp').value; prefs.wind = $('#pWind').value; prefs.pressure = $('#pPres').value; prefs.rain = $('#pRain').value; prefs.days = +$('#pDays').value;
-      prefs.wpSunMix = $('#pWpMix').checked; prefs.showFeels = $('#pFeels').checked; prefs.showSunTimes = $('#pSunT').checked; prefs.showEnsMax = $('#pEnsMax').checked; prefs.showEnsBand = $('#pEnsBand').checked; prefs.showSpread = $('#pSpread').checked; prefs.showKnmi = $('#pKnmi').checked; prefs.alertsOn = $('#pAon').checked; prefs.alertGust = +$('#pAg').value; prefs.alertRain = +$('#pAr').value; prefs.alertHeat = +$('#pAh').value; prefs.alertFrost = +$('#pAf').value; savePrefs(); syncBar(); renderAll(); };
+      prefs.wpSunMix = $('#pWpMix').checked; prefs.showFeels = $('#pFeels').checked; prefs.showSunTimes = $('#pSunT').checked; prefs.showEnsMax = $('#pEnsMax').checked; prefs.showEnsBand = $('#pEnsBand').checked; prefs.showSpread = $('#pSpread').checked; prefs.showKnmi = $('#pKnmi').checked; prefs.alertsOn = $('#pAon').checked; prefs.alertGust = Math.min(200,Math.max(85,+$('#pAg').value || 90)); prefs.alertRain = +$('#pAr').value; prefs.alertHeat = +$('#pAh').value; prefs.alertFrost = +$('#pAf').value; savePrefs(); syncBar(); renderAll(); };
     $('#prefs').querySelectorAll('select,input').forEach(e => e.addEventListener('change', apply));
     $('#pOk').onclick = () => { $('#modal').hidden = true; };
     $('#pTest').onclick = () => { Notification.requestPermission().then(p => { if (p === 'granted') new Notification('Meteobewaking', { body: 'Testmelding: waarschuwingen staan aan.' }); }); };
@@ -262,21 +270,23 @@
     $('#selTemp').onchange = (e) => { prefs.temp = e.target.value; savePrefs(); renderAll(); };
     $('#prev').onclick = () => { dayOffset = Math.max(0, dayOffset - 1); renderGrid(); };
     $('#next').onclick = () => { dayOffset++; clampOffset(); renderGrid(); };
-    $('#refresh').onclick = () => refreshAll(true);
+    $('#refresh').onclick = () => WeerlabAppView.mode==='compare' ? loadComparison(true) : refreshAll(true);
+    document.querySelectorAll('[data-app-mode-btn]').forEach(b=>{b.onclick=()=>{WeerlabAppView.pick(b.dataset.appModeBtn);renderGrid();loadComparison();};});
+    WeerlabAppView.pick('week');
     drawViewMenu(); $('#viewBtn').onclick = (e) => { e.stopPropagation(); $('#viewMenu').hidden = !$('#viewMenu').hidden; };
     document.addEventListener('click', (e) => { if (!e.target.closest('.viewwrap')) $('#viewMenu').hidden = true; });
     $('#gear').onclick = openPrefs; $('#report').onclick = openReport;
     const toggle = (side) => { const cur = document.body.dataset[side], visible = getComputedStyle($(side === 'left' ? '#left' : '#right')).display !== 'none'; document.body.dataset[side] = visible ? 'off' : 'on'; renderGrid(); };
     $('#tgLeft').onclick = () => toggle('left'); $('#tgRight').onclick = () => toggle('right');
     $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') $('#modal').hidden = true; });
-    new ResizeObserver(() => renderGrid()).observe($('#grid'));
+    new ResizeObserver(() => {if(WeerlabAppView.mode==="week")renderGrid();}).observe($('#grid'));
   }
   function clampOffset() { dayOffset = Math.max(0, Math.min(dayOffset, 15 - prefs.days)); }
 
   function updateTray() {
     const c = city(), f = c && forecasts[c.id]; if (!f?.obs) return;
     const out = WP.rainOutlook(f.hours, c.tz); window.api.trayTooltip(`${c.name} ${WP.fTC(f.obs.temp)} · ${out.long}`);
-    document.title = `Meteobewaking – ${c.name} ${WP.fTC(f.obs.temp)}`;
+    document.title = `Weerlab App – ${c.name} ${WP.fTC(f.obs.temp)}`;
   }
   init();
 })();

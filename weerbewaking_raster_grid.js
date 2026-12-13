@@ -3,7 +3,7 @@
   'use strict';
   const { prefs } = WP;
   const LABEL_W = 76, TOP = 9, STRIP = 24, HEAD = 50;
-  const GOLD = '#ffe000', CYAN = '#00e6f2';
+  const GOLD = '#7adcce', CYAN = '#72b7ed';
 
   function fractionFn(starts) {
     const n = starts.length - 1;
@@ -52,6 +52,7 @@
   function render(root, { city, fc, starts, onDay, alertsList, ens = null, knmi = [], sourceLabel = '' }) {
     const n = starts.length - 1, tz = city.tz;
     const hours = fc.hours.filter(h => h.start >= starts[0] && h.start < starts[n]);
+    const tempLabel = v => fc.sourceIssued && Number.isFinite(v) ? WP.tconv(v).toLocaleString('nl-NL',{minimumFractionDigits:1,maximumFractionDigits:1})+WP.tunit() : WP.fTC(v);
     const dayOf = (i) => fc.days.find(d => d.date.toISOString().slice(0, 10) === WP.ymd(starts[i], tz));
     const days = [...Array(n)].map((_, i) => dayOf(i));
     const colsStyle = `grid-template-columns:${LABEL_W}px repeat(${n},minmax(0,1fr))`;   // minmax(0,…): kolommen blijven gelijk, ook bij lange tekst
@@ -88,7 +89,7 @@
     const on = (k) => prefs[k] !== false, showFeels = on('showFeels'), showSun = on('showSunTimes'), showEnsMax = on('showEnsMax'), showBand = on('showEnsBand');
     const feelOf = (h) => showFeels ? WP.feelsLike(h.temp, h.dew, h.kn) : null;
     html += valRow(days.map((d, i) => { const fl = hours.filter(h => h.start >= starts[i] && h.start < starts[i + 1]).map(feelOf).filter(v => v != null);
-      return `<div class="colcell tw"><div class="tt"><span>${WP.fTC(d?.tn)}</span><span class="gold">${WP.fTC(d?.tx)}</span></div>${(() => { const b = showEnsMax && ens && ens.dailyMax(starts[i], starts[i + 1]); return b ? `<div class="ens">ens. max ${WP.fT(b.p10, false)}–${WP.fT(b.p90)}</div>` : ''; })()}${fl.length ? `<div class="feel">voelt ${WP.fT(Math.min(...fl), false)}–${WP.fT(Math.max(...fl))}</div>` : ''}</div>`; }));
+      return `<div class="colcell tw"><div class="tt"><span>${tempLabel(d?.tn)}</span><span class="gold">${tempLabel(d?.tx)}</span></div>${(() => { const b = showEnsMax && ens && ens.dailyMax(starts[i], starts[i + 1]); return b ? `<div class="ens">ens. max ${WP.fT(b.p10, false)}–${WP.fT(b.p90)}</div>` : ''; })()}${fl.length ? `<div class="feel">voelt ${WP.fT(Math.min(...fl), false)}–${WP.fT(Math.max(...fl))}</div>` : ''}</div>`; }));
     html += chartRow('cRain', '💧', [WP.ru(), '%']);
     html += valRow(days.map(d => { const tot = d && d.rain != null ? d.rain + (d.rainN || 0) : null; return `<div class="colcell tt"><span class="cy">${tot == null ? '–' : WP.num(WP.rconv(tot)) + WP.ru()}</span><span class="dim">${WP.fPct(d?.prob)}</span></div>`; }));
     html += chartRow('cSun', '☀', ['min']);
@@ -122,7 +123,7 @@
         P.line(hours.filter(h => h.temp != null).map(h => [+h.start + 1800e3, WP.tconv(h.temp)]), lo, hi, '#fff', 1.8);
         const at = (i, hr, v) => [new Date(+starts[i] + hr * 3600e3), WP.tconv(v)];
         P.line(days.map((d, i) => d?.tx != null ? at(i, 15, d.tx) : null).filter(Boolean), lo, hi, GOLD, 1.4);
-        P.line(days.map((d, i) => d?.tn != null ? at(i, 5, d.tn) : null).filter(Boolean), lo, hi, '#00204d', 1.4);
+        P.line(days.map((d, i) => d?.tn != null ? at(i, 5, d.tn) : null).filter(Boolean), lo, hi, '#a6bdf1', 1.4);
       });
     }
     // neerslag

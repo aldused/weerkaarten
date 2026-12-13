@@ -7,8 +7,9 @@
 
   // ---------- voorkeuren ----------
   const DEFAULTS = { temp: 'c', wind: 'bftkmh', pressure: 'hpa', rain: 'mm', days: 7,
-    alertsOn: true, alertGust: 75, alertRain: 5, alertHeat: 30, alertFrost: 0, alertsOff: [] };
+    alertsOn: false, alertGust: 90, alertRain: 5, alertHeat: 30, alertFrost: 0, alertsOff: [] };
   const prefs = Object.assign({}, DEFAULTS, safeJSON(localStorage.getItem('raster.prefs'), {}));
+  prefs.alertGust = Number.isFinite(prefs.alertGust) ? Math.min(200,Math.max(85,prefs.alertGust)) : 90;
   function savePrefs() { localStorage.setItem('raster.prefs', JSON.stringify(prefs)); }
   function safeJSON(s, d) { try { return s ? JSON.parse(s) : d; } catch { return d; } }
 
