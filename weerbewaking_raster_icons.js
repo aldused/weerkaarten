@@ -17,7 +17,10 @@
   const flakeSVG = (cx, cy, w) => [0, 60, 120].map(a => `<line x1="${cx - w / 2}" y1="${cy}" x2="${cx + w / 2}" y2="${cy}" transform="rotate(${a} ${cx} ${cy})" stroke="#fff" stroke-width="${w * 0.14}" stroke-linecap="round"/>`).join('');
 
   function icon(code, night, size) {
-    const c = code, lightCloud = c.cloud <= 2;
+    // Precipitation always comes from a cloud; a sunny shower may keep a small sun behind it.
+    const wet = code.rain || code.snow;
+    const c = (wet || code.thunder) && code.cloud < 2 ? {...code, cloud:2} : code;
+    const lightCloud = c.cloud <= 2;
     let o = '';
     if (c.sky) {
       const big = c.cloud === 0, W = big ? 82 : c.cloud === 1 ? 66 : 72;

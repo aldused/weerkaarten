@@ -135,6 +135,35 @@
     return p ? `${c}, ${p}` : c;
   }
 
+  // KNMI automated observations use WaWa (WMO 4680), not the WeatherPro WW table.
+  // KNMI Handboek Waarnemingen, chapter 14. Historic codes 20–26 are not current icons.
+  function knmiWeather(ww, octa) {
+    const w = Number.isInteger(ww) ? ww : -1;
+    const n = Number.isFinite(octa) && octa >= 0 && octa <= 8 ? octa : null;
+    const descriptions = [
+      [[10], 'Nevel'], [[30, 31, 32, 33, 34, 35], 'Mist'],
+      [[40, 41, 42, 80], 'Neerslag'], [[43, 44, 60, 61, 62, 63], 'Regen'],
+      [[45, 46], 'Vaste neerslag'], [[47, 48, 64, 65, 66], 'Onderkoelde regen'],
+      [[50, 51, 52, 53], 'Motregen'], [[54, 55, 56], 'Onderkoelde motregen'],
+      [[57, 58], 'Regen en motregen'], [[67, 68], 'Regen en sneeuw'],
+      [[70, 71, 72, 73], 'Sneeuw'], [[74, 75, 76], 'IJsregen'],
+      [[77], 'Motsneeuw'], [[78], 'IJskristallen'],
+      [[81, 82, 83, 84], 'Regenbui'], [[85, 86, 87], 'Sneeuwbui'],
+      [[89], 'Hagel'], [[90, 91, 92, 93, 94, 95, 96], 'Onweer']
+    ];
+    const label = descriptions.find(([codes]) => codes.includes(w))?.[1];
+    if (!label && n === null) return { icon: null, text: '' };
+    const rain = ({43:1,44:5,47:1,48:5,50:1,51:1,52:1,53:3,54:1,55:1,56:3,57:1,58:3,60:1,61:1,62:3,63:5,64:1,65:3,66:5,67:1,68:3,81:1,82:3,83:5,84:5})[w] || 0;
+    const snow = ({67:1,68:3,70:1,71:1,72:3,73:5,77:1,85:1,86:3,87:5})[w] || 0;
+    const mist = w === 10 || (w >= 30 && w <= 35);
+    const thunder = w >= 90 && w <= 96;
+    const cloud = n === null ? 3 : n <= 1 ? 0 : n <= 3 ? 1 : n <= 6 ? 2 : 3;
+    return {
+      icon:{sky:n !== null && n < 7 && !mist && !thunder,cloud,rain,snow,mist,thunder,gust:false},
+      text:label || (n <= 1 ? 'Vrijwel onbewolkt' : describe(null,n))
+    };
+  }
+
   // ---------- waarschuwingen ----------
   const alertOff = (id) => prefs.alertsOff.includes(id);
   function alerts(city, fc, now = new Date(), P = prefs) {
@@ -160,7 +189,7 @@
     const when = (a.kind === 'heat' || a.kind === 'frost') ? day(a.start) : (a.start.getTime() === a.end.getTime() - 3600e3 ? wd(a.start) : `${wd(a.start)} – ${hh(a.end, tz)}:00`);
     return { gust: `Windstoten tot ${Math.round(a.peak)} km/u · ${when}`, rain: `Neerslag tot ${num(a.peak)} mm/u · ${when}`, heat: `Hitte: max ${Math.round(a.peak)}° · ${when}`, frost: `Vorst: min ${Math.round(a.peak)}° · ${when}` }[a.kind];
   }
-  const alertIcon = { gust: '💨', rain: '🌧️', heat: '🌡️', frost: '❄️' };
+  const alertIcon = { gust: '💨', rain: '🌧️', heat: '🌡️', frost: '🌡️' };
   function notify(city, list) {
     if (!list.length || typeof Notification === 'undefined') return;
     const sent = safeJSON(localStorage.getItem('raster.alertsSent'), {}), cut = Date.now() - 4 * 86400e3;
@@ -192,7 +221,7 @@
   }
 
   g.WP = { prefs, savePrefs, safeJSON, KN, bft, isBft, windVal, windLabel, half, num, tconv, tunit, fT, fTC, fW, fG, pconv, pu, fP, rconv, ru, fR, fPct, compass, humidity, apparent, feelsLike,
-    parts, zonedMidnight, todayStart, addDays, hh, hm, wdShort, wdLong, ddmm, dmon, ymd, elevation, isNight, riseSet, loadFeed, parseFeed, search, decode, describe,
+    parts, zonedMidnight, todayStart, addDays, hh, hm, wdShort, wdLong, ddmm, dmon, ymd, elevation, isNight, riseSet, loadFeed, parseFeed, search, decode, describe, knmiWeather,
     alerts, alertText, alertIcon, alertOff, notify, rainOutlook };
 })(window);
 
@@ -224,6 +253,14 @@
 
   // ---------- KNMI-waarschuwingen via Meteoalarm ----------
   const TYPE = { 1: ['Wind', '💨'], 2: ['Sneeuw/ijs', '❄️'], 3: ['Onweer', '⛈️'], 4: ['Mist', '🌫️'], 5: ['Hitte', '🌡️'], 6: ['Kou', '🥶'], 7: ['Kust', '🌊'], 8: ['Bosbrand', '🔥'], 10: ['Regen', '🌧️'], 11: ['Overstroming', '🌊'], 12: ['Regen en overstroming', '🌧️'] };
+  // Local maritime outlooks are phrased as 'kans op wind' plus a bare compass/Bft line.
+  // They may arrive as level 2 via Meteoalarm but are not the public KNMI colour code.
+  const isMarineWindOutlook = w => Number(w.type) === 1 && Number(w.level) === 2 &&
+    /kans op wind\./i.test(w.text || '') &&
+    String(w.text).split(/\r?\n/).some(line =>
+      /^(?:N|NNO|NO|ONO|O|OZO|ZO|ZZO|Z|ZZW|ZW|WZW|W|WNW|NW|NNW)-[0-9]{1,2}$/i.test(line.trim()));
+  const publicKnmiWarnings = (items, now = new Date()) => (Array.isArray(items) ? items : []).filter(w =>
+    [2,3,4].includes(Number(w.level)) && new Date(w.expires) > now && !isMarineWindOutlook(w));
   const levelName = (l) => l >= 4 ? 'rood' : l === 3 ? 'oranje' : 'geel';
   const levelColor = (l) => l >= 4 ? '#eb2e2e' : l === 3 ? '#ff9400' : '#ffe000';
   async function loadKnmi() {
@@ -312,7 +349,7 @@
     return s.join(' ');
   }
 
-  Object.assign(WP, { loadEnsemble, parseEnsemble, loadKnmi, knmiFor, notifyKnmi, levelName, levelColor, weerbericht, TYPE });
+  Object.assign(WP, { loadEnsemble, parseEnsemble, loadKnmi, knmiFor, notifyKnmi, levelName, levelColor, weerbericht, TYPE, publicKnmiWarnings });
 })(window);
 
 // ====================================================================================

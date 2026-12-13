@@ -96,7 +96,7 @@
     const f=WP.parseFeed(raw.xml);f.wpPlace=w.name;return f;
   };
   WP.loadKnmi = async () => { const r = await fetch(DATA + 'knmi_warnings.json', { cache: 'no-cache' }); if (!r.ok) throw new Error('KNMI-bestand niet beschikbaar'); const d = await r.json();
-    return d.warnings.map(w => ({ id: w.id, level: w.level, type: w.type, area: w.area, onset: new Date(w.onset), expires: new Date(w.expires), text: w.text, typeName: (WP.TYPE[w.type] || ['Weer'])[0], icon: (WP.TYPE[w.type] || ['', '⚠️'])[1] }))
+    return WP.publicKnmiWarnings(d.warnings).map(w => ({ id: w.id, level: w.level, type: w.type, area: w.area, onset: new Date(w.onset), expires: new Date(w.expires), text: w.text, typeName: (WP.TYPE[w.type] || ['Weer'])[0], icon: (WP.TYPE[w.type] || ['', '⚠️'])[1] }))
       .filter(w => w.expires > new Date()).sort((a, b) => b.level - a.level || a.onset - b.onset); };
   WP.search = async (q,signal) => {
     const key=norm(q);if(!key)return [];
@@ -201,6 +201,7 @@
     const meting=c.station?stationObservations.get(c.id):null;
     const fc = (src()==="specialeMOS"?forecasts[c.id]:active(c)) || forecasts[c.id]; if (!fc && !meting) { el.innerHTML = `<div class="empty">${clean(errors[c.id] || 'Laden…')}</div>`; return; }
     const o = meting || fc?.obs, night = WP.isNight(new Date(), c.lat, c.lon), tz = c.tz;
+    const weather = observationWeather(o, Boolean(meting));
     const out = fc?WP.rainOutlook(fc.hours, tz):null, rh = o ? WP.humidity(o.temp, o.dew) : null;
     // kortetermijn: blokken 02-08, 08-14, 14-20
     const base = new Date(Math.floor(Date.now() / 3600e3) * 3600e3);   // blokken van 6 uur vanaf het huidige uur (zoals de originele app)
@@ -211,23 +212,32 @@
     const kw = WP.knmiFor(c, knmiList), al = fc?WP.alerts(c, fc):[], rs = WP.riseSet(WP.todayStart(tz), c.lat, c.lon), dayToday = fc?.days.find(d => d.date.toISOString().slice(0, 10) === WP.ymd(new Date(), tz));
     el.innerHTML = `
       <div class="cur-top"><div><b>Huidig · ${meting?'KNMI':wpPlaceLabel(c)}</b><br>${o ? WP.ddmm(o.date, tz) + '-' + o.date.getFullYear() + ', ' + WP.hm(o.date, tz) : ''}</div><div>${clean(c.name)}</div></div>
-      <div class="cur-ic">${o&&(o.symbol||o.ww!=null||o.cloud!=null) ? Icons.icon(WP.decode(o.symbol, o.ww, o.cloud), night, 120) : ''}</div>
-      <div class="cur-t">${WP.fTC(o?.temp)}</div><div>${o&&(o.ww!=null||o.cloud!=null) ? WP.describe(o.ww, o.cloud) : ''}</div>
+      <div class="cur-ic">${weather.icon ? Icons.icon(weather.icon, night, 120) : ''}</div>
+      <div class="cur-t">${WP.fTC(o?.temp)}</div><div>${weather.text}</div>
       ${o ? `<div class="cur-list">
         ${[['💧', 'Neerslag', o.rain==null?'–':WP.num(WP.rconv(o.rain)/Math.max(o.rainH||1,1))+' '+WP.ru()+'/u'], ...(prefs.showFeels !== false ? [['🌡', 'Voelt als', WP.fTC(WP.feelsLike(o.temp, o.dew, o.kn))]] : []), ['🚩', 'Wind', WP.compass(o.dir) + ' ' + (WP.isBft() ? WP.half(WP.bft(o.kn || 0)) + ' Bft' : WP.fW(o.kn))], ['💨', 'Windstoten', WP.fG(o.gust)], ['〰', 'Vochtigheid', rh == null ? '–' : Math.round(rh) + '%'], ['◌', 'Dauwpunt', WP.fTC(o.dew)], ['🧭', 'Luchtdruk', WP.fP(o.p)]].map(([ic, k, v]) => `<div><span class="ic">${ic}</span><span class="k">${k}</span><span class="v">${v}</span></div>`).join('')}</div>` : ''}
       <div class="sunline">${prefs.showSunTimes !== false ? `${Icons.horizon(true)} ${rs.rise ? WP.hm(rs.rise, tz) : '–'} &nbsp; ${Icons.horizon(false)} ${rs.set ? WP.hm(rs.set, tz) : '–'} &nbsp;` : ''} ☀ ${dayToday?.sun != null ? WP.num(dayToday.sun) + 'h' : '–'}</div>
       <div class="outlook">${out?(out.wetNow?'🌧 ':'☂ ')+out.long:''}</div>
       ${fc?'<div>Kortetermijnverwachting</div><div class="short">'+blocks+'</div>':''}
       ${kw.length ? `<div class="alerts"><h4>🛡 KNMI-waarschuwingen</h4>${kw.map(w => `<div class="kbox" style="background:${WP.levelColor(w.level)}"><b>${w.icon} Code ${WP.levelName(w.level)}: ${w.typeName}</b><small>${WP.wdShort(w.onset, tz)} ${WP.hh(w.onset, tz)}:00 – ${WP.wdShort(w.expires, tz)} ${WP.hh(w.expires, tz)}:00 · ${w.area}</small></div>`).join('')}</div>` : ''}
-      ${al.length ? `<div class="alerts"><h4>⚠ Waarschuwingen</h4>${al.map(a => `<div class="alert">${WP.alertIcon[a.kind]} ${WP.alertText(a, tz)}</div>`).join('')}</div>` : ''}`;
+      ${al.length ? `<div class="alerts"><h4>⚠ Lokale modelmeldingen</h4>${al.map(a => `<div class="alert">${WP.alertIcon[a.kind]} ${WP.alertText(a, tz)}</div>`).join('')}</div>` : ''}`;
   }
 
+  function observationWeather(o, isStation) {
+    if (!o) return {icon:null,text:''};
+    if (isStation) return WP.knmiWeather(o.ww, o.cloud);
+    return {
+      icon: o.symbol || o.ww != null || o.cloud != null ? WP.decode(o.symbol,o.ww,o.cloud) : null,
+      text: o.ww != null || o.cloud != null ? WP.describe(o.ww,o.cloud) : ''
+    };
+  }
   const fitAll = () => { Icons.fit($('#left')); Icons.fit($('#list')); };
   function renderList() {
     const el = $('#list'); if (searchActive) return;
     el.innerHTML = `<div class="listhead"><span>Plaatsen</span><button id="editBtn">${editing ? 'Klaar' : 'Bewerk'}</button></div>` + cities.map(c => {
       const f = forecasts[c.id], o=c.station?stationObservations.get(c.id):f?.obs, night = WP.isNight(new Date(), c.lat, c.lon), warn = f && WP.alerts(c, f).length, kmax = WP.knmiFor(c, knmiList).sort((a, b) => b.level - a.level)[0];
-      return `<div class="city${c.id === selected ? ' sel' : ''}" data-id="${c.id}">${editing ? `<button class="minus" data-del="${c.id}" title="Verwijder ${c.name}">−</button>` : ''}<div class="nm"><b>${clean(c.name)}</b><small>${c.station?'KNMI-station':clean(dutch(c.country))}</small></div>${kmax ? `<span class="kn" style="background:${WP.levelColor(kmax.level)}">${kmax.icon}</span>` : warn ? '<span class="warn">⚠</span>' : ''}${o? `<span class="t">${WP.fTC(o.temp)}</span>${o.symbol||o.ww!=null||o.cloud!=null?Icons.icon(WP.decode(o.symbol,o.ww,o.cloud),night,36):''}` : ''}</div>`;
+      const weather = observationWeather(o, c.station);
+      return `<div class="city${c.id === selected ? ' sel' : ''}" data-id="${c.id}">${editing ? `<button class="minus" data-del="${c.id}" title="Verwijder ${c.name}">−</button>` : ''}<div class="nm"><b>${clean(c.name)}</b><small>${c.station?'KNMI-station':clean(dutch(c.country))}</small></div>${kmax ? `<span class="kn" style="background:${WP.levelColor(kmax.level)}">${kmax.icon}</span>` : warn ? '<span class="warn" title="Lokale modelmelding, geen KNMI-code">⚠</span>' : ''}${o? `<span class="t">${WP.fTC(o.temp)}</span>${weather.icon ? Icons.icon(weather.icon,night,36) : ''}` : ''}</div>`;
     }).join('');
     el.querySelector('#editBtn').onclick = () => { editing = !editing; renderList(); };
     el.querySelectorAll('.minus').forEach(b => b.addEventListener('click', (e) => { e.stopPropagation(); removeCity(+b.dataset.del); }));
@@ -313,7 +323,7 @@
       <h4>Gegevens</h4>
       <label>Onzekerheid tonen (ECMWF-ensemble, P10–P90) <input type="checkbox" id="pSpread" ${prefs.showSpread === false ? '' : 'checked'}></label>
       <label>KNMI-waarschuwingen tonen (Nederland) <input type="checkbox" id="pKnmi" ${prefs.showKnmi === false ? '' : 'checked'}></label>
-      <h4>Waarschuwingen</h4>
+      <h4>Lokale modelmeldingen</h4>
       <label>Meldingen en markering aan <input type="checkbox" id="pAon" ${prefs.alertsOn ? 'checked' : ''}></label>
       <label>Windstoot vanaf (km/u) <input type="number" id="pAg" value="${prefs.alertGust}" min="85" max="200" step="5"></label>
       <label>Neerslag vanaf (mm/u) <input type="number" id="pAr" value="${prefs.alertRain}" min="0.5" max="50" step="0.5"></label>
