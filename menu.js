@@ -301,9 +301,11 @@
     const appLink=$('.sidebar .nav-weerlab-app');
     $('.sidebar-bottom [data-route="professioneel"]')?.setAttribute('aria-current',state.page==='professioneel'?'page':'false');
     $('#mobile-nav').innerHTML=['start',...(site.navItems || ['nu','verwachting','terugkijken'])].map(id=>`<a href="${id==='start'&&site.startOpVierluik?overviewHash:'#'+id}" ${state.page===id?'aria-current="page"':''}>${icon(categories[id].icon)}<span>${categories[id].name}</span></a>`).join('')+`<button id="open-menu" aria-haspopup="dialog" aria-controls="menu-dialog" aria-expanded="${dialog.open}">${icon('menu')}<span>Menu</span></button>`;
-    const extraLinks=site.extraLinks || [{href:'index.html#krantenredactie',name:'Krantenredactie',icon:'text',product:'krantenredactie'},{href:'index.html#radio-tekst-kort',name:'Radio Tekst Kort',icon:'text',product:'radio-tekst-kort'},{href:'index.html#nieuws',name:'Wat is nieuw'},{href:'index_be.html',name:'Weer in België'},{href:'/cdn-cgi/access/logout',name:'Uitloggen'}];
+    const extraLinks=site.extraLinks || [{href:'index.html#nieuws',name:'Wat is nieuw'},{href:'index_be.html',name:'Weer in België'},{href:'/cdn-cgi/access/logout',name:'Uitloggen'}];
     const dialogNav=$('#dialog-nav');
     dialogNav.innerHTML=['start',...(site.navItems || ['nu','verwachting','terugkijken']),'favorieten',...(categories.professioneel?['professioneel']:[])].map(navLink).join('')+extraLinks.map(link=>`<a href="${escape(link.href)}" class="nav-link"${link.product?` data-product-link="${escape(link.product)}"`:''}>${link.icon?icon(link.icon):''}${link.prefix?`<span aria-hidden="true">${escape(link.prefix)}</span>`:''}${escape(link.name)}</a>`).join('');
+    const editorial = document.querySelector('.sidebar-bottom .nav-redactie');
+    if (editorial) dialogNav.insertBefore(editorial.cloneNode(true), dialogNav.querySelector('[href="index.html#nieuws"]'));
     // De groepen "Snel naar" en "Winter" staan één keer in index.html; het
     // mobiele menu krijgt een kopie, zodat beide menu's dezelfde indeling houden.
     const dialogAnchor=dialogNav.querySelector('[data-route="professioneel"]')||dialogNav.querySelector('[href="index.html#krantenredactie"]')||dialogNav.querySelector('[href="index.html#nieuws"]');

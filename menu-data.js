@@ -1410,6 +1410,21 @@ const MENU_PRODUCTS = [
     "restricted": false
   },
   {
+    "id": "weerbriefing",
+    "name": "Weerbriefing",
+    "description": "Landelijke meteorologische briefing voor de redactie",
+    "category": "professioneel",
+    "type": "vak",
+    "section": "Studio",
+    "icon": "tekst",
+    "href": "index.html#weerbriefing",
+    "src": "weerbriefing.html",
+    "thumbnail": null,
+    "facets": {},
+    "keywords": "ochtend landelijk redactie 04.00 analyse modellen weerbriefing",
+    "restricted": true
+  },
+  {
     "id": "krantenredactie",
     "name": "Krantenredactie",
     "description": "Weerberichten per krant schrijven en controleren",
