@@ -8,7 +8,7 @@ const MENU_PRODUCTS = [
     id:'speciale-mos-mix', name:'MOS/MIX',
     description:'Vergelijk Weerlab-MOS en DWD MOSMIX, bekijk de tv-kaarten of zoek de temperatuurverwachting voor je plaats.',
     category:'verwachting', type:'kaarten', section:'Temperatuur', icon:'temp',
-    href:'index.html#speciale-mos-mix', src:'beta_temperaturen.html?v=20261213-mos1',
+    href:'index.html#speciale-mos-mix', src:'beta_temperaturen.html?v=20261214-rr1',
     thumbnail:null, facets:{veld:['temperatuur','wind','neerslag','bewolking'],model:['mosmix'],bron:['mosmix'],gebied:['nl'],vorm:['kaart']},
     keywords:'Speciale MOS/MIX Weerlab MOS MIX MOSMIX DWD TV kaart per plaats grafiek neerslag dauwpunt zon bewolking temperatuur temperaturen maximum minimum grondtemperatuur grasminimum grondvorst grafiek plaats mist zicht nevel dichte mist mistkans windrichting windkracht Beaufort windstoten dagdelen',
     restricted:false,

@@ -21,12 +21,12 @@ window.WeerlabTemperatuurKaart=(()=>{
     const v=b+((a-b)*u*u*u+(c-b)*(1+3*t+3*t*t-3*t*t*t)+(d-b)*t*t*t)/6;
     return Math.max(Math.min(a,b,c,d),Math.min(Math.max(a,b,c,d),v));
   }
-  function model(r,lees){
+  function model(r,lees,min=-90,max=65){
     const W=r.nx+6,H=r.ny+6,veld=new Float64Array(W*H).fill(NaN),land=new Uint8Array(W*H);
     for(let i=0;i<r.iy.length;i++){
       const k=(r.ny+2-r.iy[i])*W+r.ix[i]+3,v=lees(i);
       land[k]=1;
-      if(fin(v)&&v>=-90&&v<=65)veld[k]=v;
+      if(fin(v)&&v>=min&&v<=max)veld[k]=v;
     }
     // Alleen buiten het landrooster doorrekenen tot de kust. Ontbrekende landcellen blijven leeg.
     for(let i=0;i<4;i++){
@@ -73,12 +73,12 @@ window.WeerlabTemperatuurKaart=(()=>{
   }
   // De pixelmiddens liggen op de punten van het al geïnterpoleerde veld.
   // Alleen het kleurvlak is een bitmap. Masker, lijnen, labels en legenda blijven vectoren.
-  function kleurvlak({data,w,h}){
+  function kleurvlak({data,w,h},schaal=T){
     const canvas=document.createElement('canvas');
     canvas.width=w;canvas.height=h;
     const ctx=canvas.getContext('2d'),beeld=ctx.createImageData(w,h);
     for(let i=0;i<data.length;i++){
-      if(T.rgb(data[i],beeld.data,4*i))beeld.data[4*i+3]=255;
+      if(schaal.rgb(data[i],beeld.data,4*i))beeld.data[4*i+3]=255;
     }
     ctx.putImageData(beeld,0,0);
     return canvas;
@@ -140,26 +140,26 @@ window.WeerlabTemperatuurKaart=(()=>{
     }
     return result;
   }
-  function legenda(svg,boven=0){
+  function legenda(svg,boven=0,schaal=T){
     const id='schaal-temperatuur-'+(++volgnummer),hoogte=560;
     const g=voeg(svg,'g',{class:'wl-temperatuurschaal',transform:'translate(18 '+(boven+15)+')',
       'font-family':'Arial, Helvetica, sans-serif','font-size':25,'font-weight':600,fill:T.inkt});
     const verloop=voeg(voeg(g,'defs'),'linearGradient',{id,x1:0,x2:0,y1:1,y2:0,'color-interpolation':'sRGB'});
-    voeg(g,'text',{y:21,'font-size':27,'font-weight':700},'°C');
+    voeg(g,'text',{y:21,'font-size':27,'font-weight':700},schaal.eenheid);
     voeg(g,'rect',{y:42,width:22,height:hoogte,rx:4,fill:'url(#'+id+')',stroke:T.inkt,'stroke-opacity':.25});
-    for(const {waarde,hex,fractie} of T.stops){
+    for(const {waarde,hex,fractie} of schaal.stops){
       voeg(verloop,'stop',{offset:fractie,'stop-color':hex,'data-graad':waarde});
       const y=42+(1-fractie)*hoogte;
-      if(waarde!==T.min&&waarde!==T.max){
+      if(waarde!==schaal.min&&waarde!==schaal.max){
         voeg(g,'path',{d:'M22 '+y+'h'+(waarde===0?-14:-7),stroke:'#fff','stroke-width':waarde===0?3:2});
       }
-      voeg(g,'text',{x:32,y:y+8.5,'font-weight':waarde===0?800:500},String(waarde).replace('-','−'));
+      voeg(g,'text',{x:32,y:y+8.5,'font-weight':waarde===0?800:500},String(waarde).replace('-','−').replace('.',','));
     }
   }
   const transformatie='translate(43 20) scale(.94)';
   // Vrije ruimte voor de legenda, in dezelfde coördinaten als de stations.
   const raaktLegenda=(links,boven)=>links<68&&boven<710;
-  function teken(svg,raster,{isothermen=false}={}){
+  function teken(svg,raster,{isothermen=false,schaal=T}={}){
     const id='land-temperatuur-'+(++volgnummer);
     const groep=voeg(svg,'g',{class:'temperatuurlaag'});
     voeg(groep,'rect',{width:800,height:1100,fill:T.water});
@@ -174,7 +174,7 @@ window.WeerlabTemperatuurKaart=(()=>{
     if(raster){
       const {x0,y0,dx,dy,w,h}=raster;
       voeg(land,'image',{class:'temperatuurveld',x:x0-dx/2,y:y0-dy/2,width:w*dx,height:h*dy,
-        preserveAspectRatio:'none',href:kleurvlak(raster).toDataURL()});
+        preserveAspectRatio:'none',href:kleurvlak(raster,schaal).toDataURL()});
       if(isothermen)for(const {niveau,pad} of contouren(raster)){
         voeg(land,'path',{d:pad,fill:'none',stroke:'#183547','stroke-opacity':.45,
           'stroke-width':niveau%5===0?1.8:1.2,'data-isotherm':niveau});
@@ -183,7 +183,7 @@ window.WeerlabTemperatuurKaart=(()=>{
     voeg(land,'path',{class:'provinciegrenzen',d:geo.states,fill:'none',stroke:T.provincie,'stroke-width':2.5,'stroke-linecap':'round'});
     voeg(kaart,'use',{href:'#'+id,fill:'none',stroke:T.kust,'stroke-width':1.75});
     const kader=svg.viewBox.baseVal;
-    legenda(groep,kader.y);
+    legenda(groep,kader.y,schaal);
     voeg(groep,'text',{x:18,y:kader.y+kader.height-25,fill:T.inkt,'font-size':22,'font-family':'Arial, sans-serif','font-weight':700,'letter-spacing':3},'WEERLAB');
     return voeg(svg,'g',{transform:transformatie,class:'temperatuurwaarden'});
   }

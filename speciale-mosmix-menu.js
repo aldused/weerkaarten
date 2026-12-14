@@ -3,7 +3,8 @@ window.WeerlabMosMenu = (() => {
   const titels = {eigen:'MOS/MIX', dwd:'DWD MOS/MIX', tv:'TV kaart', plaats:'Per plaats'};
   // De eerste kaart per model is de standaard. Elke kaart heeft één vaste tab in de URL.
   const eigen = {tx:'tx', tn:'tn', uur:'dagen-uur', t10:'grondtemp',
-    grasuur:'dagen-grasuur', bft:'wind', stoot:'dagen-stoot', zicht:'mist'};
+    grasuur:'dagen-grasuur', bft:'wind', stoot:'dagen-stoot',
+    neerslagsom:'neerslagsom', sneeuwkans:'sneeuwkans', zicht:'mist'};
   const dwd = {dwdtx:'dagen-dwdtx', dwdtn:'dagen-dwdtn', dwdt5:'dagen-dwdt5',
     gevoel:'dagen-gevoel', td:'dagen-td', rr:'dagen-rr', kans:'dagen-kans',
     sneeuw:'dagen-sneeuw', sq:'dagen-sq', neff:'dagen-neff', rv:'dagen-rv'};
