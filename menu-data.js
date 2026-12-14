@@ -1421,7 +1421,7 @@ const MENU_PRODUCTS = [
     "src": "weerbriefing.html",
     "thumbnail": null,
     "facets": {},
-    "keywords": "ochtend landelijk redactie 04.00 analyse modellen weerbriefing",
+    "keywords": "weerbriefing briefing weer briefing ochtendbriefing ochtend-briefing ochtendupdate ochtendweer KNMI guidance weeranalyse weerbespreking meteorologische analyse synoptische analyse drukverdeling fronten ochtend landelijk redactie 04.00 4 uur modellen",
     "restricted": true
   },
   {

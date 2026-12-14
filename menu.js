@@ -317,6 +317,7 @@
       dialogNav.insertBefore(copy,dialogAnchor);
     }
     if(appLink)dialogNav.insertBefore(appLink.cloneNode(true),dialogAnchor);
+    if(dialogAnchor?.dataset.route==="professioneel"&&dialogNav.querySelector(".nav-professionals-plain"))dialogAnchor.remove();
     const productId=state.product?.id;
     const isWarning=productId==='waarschuwingen'||productId==='waarschuwingen-archief';
     document.querySelectorAll('[data-product-link]').forEach(link=>{
