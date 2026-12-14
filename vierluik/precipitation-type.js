@@ -26,6 +26,11 @@ export const precipitationShades = precipitationColors.map(color => {
   });
 });
 
+// Alleen Significant weer deelt de blauwe kleur voor regen en neerslag zonder type.
+export function significantColorType(type) {
+  return type === 8 ? 1 : type;
+}
+
 export function precipitationKind(modelKey, step, type, rain, snow, freezingRain, icePellets) {
   if (harmonieModels.has(modelKey)) {
     return step.ptypeSource === knmiSource && knmiTypes.includes(type) ? type : 8;

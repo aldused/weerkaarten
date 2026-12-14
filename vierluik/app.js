@@ -9,7 +9,7 @@ import {radarColors,radarTicks,radarSources,radarExplanation} from './radar-refl
 import {cloudBaseLevels,cloudBaseColors,heightLabels} from './cloud-base.js?v=20261122-nulgradenniveau-voet';
 import {cloudColor,cloudRgbLegend} from './clouds.js?v=20261123-wolkenlagen-rgb';
 import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261128-uurbestanden';
-import {precipitationColors,precipitationShades} from './precipitation-type.js?v=20261213-typekleur';
+import {precipitationColors,precipitationShades,significantColorType} from './precipitation-type.js?v=20261214-blauwe-neerslag';
 'use strict';
 const $ = id => document.getElementById(id);
 const iconPaths = {
@@ -350,7 +350,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261213-puntinfo';
+const MAP_URL='map.html?v=20261214-blauwe-neerslag';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -492,8 +492,8 @@ function heightScale(name,colors,levels,format){
 }
 const precipLabels=[[1,'Regen'],[2,'Sneeuw'],[3,'Natte sneeuw'],[4,'Mix'],[5,'IJzel'],
   [6,'IJsregen'],[9,'Korrelhagel'],[8,'Neerslag · type onbekend']];
-const precipTypeLegend='<div class="type-key">'+precipLabels.map(([type,label])=>
-  `<span><i class="swatch" style="--swatch:rgb(${precipitationColors[type].join(',')})"></i>${label}</span>`
+const precipTypeLegend=(significant=false)=>'<div class="type-key">'+precipLabels.filter(([type])=>!significant||type!==8).map(([type,label])=>
+  `<span><i class="swatch" style="--swatch:rgb(${precipitationColors[significant?significantColorType(type):type].join(',')})"></i>${significant&&type===1?'Regen / neerslag zonder type':label}</span>`
 ).join('')+'</div>';
 const rainIntensityColors=precipitationShades[1].map(color=>`rgb(${color.join(',')})`);
 
@@ -511,9 +511,9 @@ function renderLegend(){
  case 'cloudHigh':case 'cloudMiddle':case 'cloudLow':html=scale(layers[layer]+' · bedekking',cloudRamp(({cloudHigh:0,cloudMiddle:1,cloudLow:2})[layer]),['0%','50%','100%']);break;
  case 'weather':
    html=scale('Bewolking',weatherCloudColors,['0%','','50%','','100%'])+
-     scale('Neerslagintensiteit · mm/u',rainIntensityColors,['0,05','0,2','0,5','1','2','5','≥10'])+precipTypeLegend+($('fog').checked?'<div class="type-key fog-key">'+fogSightLegend.map(([label,style])=>'<span><i class="swatch" style="--swatch:'+style+'"></i>'+label+'</span>').join('')+'</div>':'');
+     scale('Neerslagintensiteit · mm/u',rainIntensityColors,['0,05','0,2','0,5','1','2','5','≥10'])+precipTypeLegend(true)+($('fog').checked?'<div class="type-key fog-key">'+fogSightLegend.map(([label,style])=>'<span><i class="swatch" style="--swatch:'+style+'"></i>'+label+'</span>').join('')+'</div>':'');
    break;
- case 'ptypeMap':html=precipTypeLegend;break;
+ case 'ptypeMap':html=precipTypeLegend();break;
  case 'radar':html=scale('dBZ · gearceerd buiten raster',radarColors,radarTicks);break;
  case 'vis':html=scale('Modelzicht · m / km',visibilityColors,visibilityTicks);break;
  case 'rate':html=scale('Neerslagintensiteit · mm/u · droog is kleurloos',rainRateColors,rainRateTicks);break;
