@@ -197,23 +197,19 @@
   }
 
   function initFourDay() {
-    var list=$("ws-four-choices"), input=$("ws-four-input");
+    var input=$("ws-four-input");
     var resorts=S.data.gebieden.slice().filter(function(g){return /^[a-z0-9-]+$/.test(g.id);}).sort(function(a,b){return a.naam.localeCompare(b.naam,"nl");});
-    var options=new Map();
-    resorts.forEach(function(g){
-      var label=g.naam+" ("+g.land+")";
-      var opt=elem("option");opt.value=label;list.append(opt);options.set(label,g.id);
+    Object.keys(S.data.regios_meta).forEach(function(r){
+      var items=resorts.filter(function(g){return g.regio===r;});
+      if(!items.length)return;
+      var group=elem("optgroup");group.label=regionLabel(r)+" ("+items.length+")";
+      items.forEach(function(g){var opt=elem("option",g.naam);opt.value=g.id;group.append(opt);});
+      input.append(group);
     });
-    var city=elem("option");city.value="Wenen (stad)";list.append(city);
-    options.set("Wenen (stad)","wenen");options.set("Wenen","wenen");
-    input.addEventListener("input",function(){
-      if(options.has(input.value))showFourDay(options.get(input.value),false);
-    });
-    $("ws-four-form").addEventListener("submit",function(e){
-      e.preventDefault();
-      if(options.has(input.value))showFourDay(options.get(input.value),false);
-      else $("ws-four-status").textContent="Kies een skigebied uit de zoeklijst.";
-    });
+    var cities=elem("optgroup");cities.label="Steden";
+    var city=elem("option","Wenen (stad)");city.value="wenen";cities.append(city);input.append(cities);
+    input.addEventListener("change",function(){showFourDay(input.value,false);});
+    $("ws-four-form").addEventListener("submit",function(e){e.preventDefault();});
     $("ws-four-refresh").addEventListener("click",function(){if(S.fourId)showFourDay(S.fourId,false,true);});
     showFourDay(byId("kitzbuehel")?"kitzbuehel":resorts[0]?.id,false);
   }
@@ -225,8 +221,8 @@
     S.fourId=id;
     var token=++fourToken, area=$("ws-fourday"), grid=$("ws-four-grid"), title=$("ws-four-title"), note=$("ws-four-note"), status=$("ws-four-status");
     var link=$("ws-four-detail");
-    $("ws-four-input").value=city?"Wenen (stad)":g.naam+" ("+g.land+")";
-    title.textContent="Vooruitzichten "+(id==="kitzbuehel"?"Kitzbühel":g.naam);
+    $("ws-four-input").value=id;
+    title.textContent="Vooruitzichten "+g.naam.replace(/\s*\([^)]*\)\s*$/, "");
     grid.replaceChildren();note.textContent="";
     status.textContent=force?"Nieuwste gegevens ophalen…":"Vierdaagse laden…";
     link.hidden=city; link.href=city?"#gebieden":"#gebied/"+encodeURIComponent(id);
