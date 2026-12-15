@@ -140,19 +140,30 @@
           items.sort(function(a,b){return a.naam.localeCompare(b.naam,"nl");});
           heading.textContent=label;
           var defs=PICK_DEFAULTS[region]||items.slice(0,4).map(function(x){return x.id;});
-          defs.slice(0,4).forEach(function(id,index){
+          var keys=Array.from({length:Math.min(4,items.length)},function(_,index){return "ws-start-pick-"+blockIndex+"-"+region+"-"+index;});
+          var legacy=region==="at-alpen"?"AT":region==="ch-alpen"?"CH":"";
+          var stored=keys.map(function(key,index){return savedPick(key)||(legacy?savedPick("ws-start-pick-"+legacy+"-"+index):null);});
+          var picks=W.uniquePlacePicks(items.map(function(x){return x.id;}),defs,stored);
+          grid.style.gridTemplateRows="repeat("+picks.length+",minmax(min-content,1fr))";
+          picks.forEach(function(id,index){
             var card=elem("article","","ws-pick-card"), picker=elem("div","","ws-pick-place"), readMore=elem("article","","ws-pick-description");
             var select=elem("select");select.id="ws-pick-"+blockIndex+"-"+index;picker.append(select);
             select.setAttribute("aria-label",label+": plaats "+(index+1));
             items.forEach(function(g){var o=elem("option",g.naam);o.value=g.id;select.append(o);});
-            var key="ws-start-pick-"+blockIndex+"-"+region+"-"+index;
-            var legacy=region==="at-alpen"?"AT":region==="ch-alpen"?"CH":"";
-            var saved=savedPick(key)||(legacy?savedPick("ws-start-pick-"+legacy+"-"+index):null);
-            var has=function(x){return items.some(function(g){return g.id===x;});};
-            if(has(saved))select.value=saved;else if(has(id))select.value=id;
+            select.value=id;
+            if(stored[index]!==id)storePick(keys[index],id);
             var summary=elem("div","","ws-pick-copy");summary.setAttribute("aria-live","polite");summary.setAttribute("aria-atomic","true");
             var slot={select:select,summary:summary,description:readMore,latest:0};
-            select.addEventListener("change",function(){storePick(key,select.value);loadPick(slot,true);});
+            select.addEventListener("change",function(){
+              var next=select.value;
+              if(!items.some(function(g){return g.id===next;})){select.value=picks[index];return;}
+              var previous=picks;
+              picks=W.choosePlacePick(previous,index,next);
+              blockSlots.forEach(function(current,i){
+                if(previous[i]===picks[i])return;
+                current.select.value=picks[i];storePick(keys[i],picks[i]);loadPick(current,true);
+              });
+            });
             blockSlots.push(slot);S.winterPicks.push(slot);card.append(picker,summary);grid.append(card);extra.append(readMore);
           });
         }
@@ -163,31 +174,54 @@
     }
     S.winterPicks.forEach(function(slot){loadPick(slot);});
   }
-  function snowDepth(target, measurements) {
-    var used=new Set();
-    var glyph=elem("span","◭","ws-pick-mountain");glyph.setAttribute("aria-hidden","true");target.append(glyph);
+  function depthText(cm){return cm>0&&cm<1?"<1 cm":Math.round(cm).toLocaleString("nl-NL")+" cm";}
+  function snowDepth(target, data) {
+    var measurements=data.gebied.meting, used=new Set(), measured=[], absent=[];
     [["berg","Top"],["dal","Dal"]].forEach(function(pair){
-      var m=measurements&&measurements[pair[0]], group=elem("span","","ws-pick-depth");
-      group.append(elem("strong",pair[1]));
-      var label="—", key=m&&[m.id||m.naam,m.hoogte].join("/");
+      var m=measurements&&measurements[pair[0]], key=m&&[m.id||m.naam,m.hoogte].join("/");
       if(m&&Number.isFinite(m.hs)&&m.hs>=0&&Number.isFinite(m.hoogte)&&!used.has(key)){
-        label=m.hs>0&&m.hs<1?"<1 cm":Math.round(m.hs).toLocaleString("nl-NL")+" cm";used.add(key);
-        group.title=m.hs.toLocaleString("nl-NL")+" cm · "+(m.naam?m.naam+" · ":"")+m.hoogte+" m"+(m.tijd?" · "+W.fmtTime(m.tijd):"");
-      }
-      group.append(elem("span",label));target.append(group);
+        measured.push([pair[1],m]);used.add(key);
+      }else absent.push(pair[1].toLowerCase());
     });
+    var glyph=elem("span","◭","ws-pick-mountain");glyph.setAttribute("aria-hidden","true");target.append(glyph);
+    measured.forEach(function(pair){
+      var m=pair[1], group=elem("span","","ws-pick-depth");
+      group.append(elem("strong",pair[0]),elem("span",depthText(m.hs)));
+      group.title="Gemeten · "+m.hs.toLocaleString("nl-NL")+" cm · "+(m.naam?m.naam+" · ":"")+m.hoogte+" m"+(m.tijd?" · "+W.fmtTime(m.tijd):"");
+      target.append(group);
+    });
+    if(!absent.length)return;
+    var fallback=W.modelSnowDepth(data.modellen?.ecmwf,S.data?.bronnen?.ecmwf);
+    var missingText=measured.length?"Geen aparte "+absent[0]+"meting":"Geen top- of dalmeting";
+    if(!fallback){
+      target.append(elem("span",missingText+" · geen actueel modelcijfer","ws-pick-loading"));
+      return;
+    }
+    var group=elem("span","","ws-pick-model");
+    var label=elem("span","","ws-pick-depth");
+    label.append(elem("strong","Model sneeuwdek"),elem("span",depthText(fallback.cm)));
+    var timezone=data.gebied.land==="FI"?"Europe/Helsinki":"Europe/Amsterdam";
+    var valid=W.fmtTime(fallback.tijd,{timeZone:timezone,weekday:undefined});
+    var sub=elem("small","Modelhoogte "+fallback.hoogte.toLocaleString("nl-NL")+" m · "+valid,"ws-pick-model-meta");
+    group.title=missingText+" · "+fallback.naam+" · geldt voor "+valid+" (lokale tijd)";
+    group.append(label,sub);target.append(group);
+    // Keep unavailable elevations explicit for screen readers too; no model
+    // number is ever inserted in a Top or Dal measurement slot.
+    var note=elem("small",missingText,"ws-pick-model-meta");
+    if(measured.length)target.append(note);
+    else group.setAttribute("aria-label",missingText+"; model sneeuwdek "+depthText(fallback.cm)+", "+sub.textContent);
   }
   function loadPick(slot,force) {
     var id=slot.select.value, token=++slot.latest, target=slot.summary, desc=slot.description;
     target.replaceChildren();desc.replaceChildren();
     if(id==="salzburg-stad"){
-      target.append(elem("span","—","ws-pick-city-depth"));
+      target.append(elem("span","Geen sneeuwdekmeting gekoppeld","ws-pick-loading"));
       desc.append(elem("h3","Salzburg (stad)"),elem("p",editorCopy("Salzburg")||"Geen actueel plaatsbericht voor Salzburg-stad."));
       return;
     }
     var g=byId(id);
-    if(!g){snowDepth(target);return;}
-    target.append(elem("span","Sneeuwmetingen laden…","ws-pick-loading"));
+    if(!g){target.append(elem("span","Plaats niet beschikbaar","ws-pick-loading"));return;}
+    target.append(elem("span","Sneeuwgegevens laden…","ws-pick-loading"));
     var placeName=g.naam;
     function links() {
       var link=elem("a","Bekijk skigebied →");link.href="#gebied/"+encodeURIComponent(id);desc.append(link);
@@ -198,14 +232,14 @@
       if(token!==slot.latest||slot.select.value!==id)return;
       if(d.gebied?.id!==id)throw Error("Andere plaats ontvangen");
       S.detail[id]=d;
-      target.replaceChildren();snowDepth(target,d.gebied.meting);
+      target.replaceChildren();snowDepth(target,d);
       var period=d.tekst&&(d.tekst.perioden||[]).find(function(p){return p.id==="kort";});
       var editorial=PICK_EDITORIAL[id]&&editorCopy(PICK_EDITORIAL[id]);
       desc.append(elem("h3",placeName),elem("p",editorial||period?.tekst||"Geen korte verwachting beschikbaar."));
       links();
     }).catch(function(){
       if(token!==slot.latest||slot.select.value!==id)return;
-      target.replaceChildren();snowDepth(target);
+      target.replaceChildren(elem("span","Sneeuwgegevens niet geladen","ws-pick-loading"));
       desc.append(elem("h3",placeName),elem("p",(PICK_EDITORIAL[id]&&editorCopy(PICK_EDITORIAL[id]))||"Plaatsverwachting tijdelijk niet beschikbaar."));
       links();
     });

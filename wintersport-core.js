@@ -100,7 +100,52 @@
     });
   }
 
-  var api = { cm: cm, fmtCm: fmtCm, fmtT: fmtT, fmtM: fmtM, fmtTime: fmtTime, fmtRun: fmtRun, ageHours: ageHours, scale: scale,
+  // Een modelroosterwaarde is geen meting op het dal- of bergstation.
+  function modelSnowDepth(model, source, now) {
+    var HOUR = 3600000;
+    now = now === undefined ? Date.now() : now;
+    if (!model || !source || source.ok !== true || !Number.isFinite(model.z_orog) ||
+        !Array.isArray(model.tijden) || !Array.isArray(model.sneeuwdek_model_cm) ||
+        model.tijden.length !== model.sneeuwdek_model_cm.length ||
+        !Number.isFinite(now)) return null;
+    // De eerste ECMWF-stap is t+0. Controleer dat het opgehaalde gebied bij
+    // dezelfde verse run hoort als de dashboardcatalogus.
+    var run = Date.parse(source.run);
+    if (!Number.isFinite(run) || run > now || now-run > 36*HOUR || Date.parse(model.tijden[0]) !== run) return null;
+    var best = null, distance = Infinity;
+    model.tijden.forEach(function (iso, idx) {
+      var t = Date.parse(iso), snow = model.sneeuwdek_model_cm[idx], delta = t-now;
+      if (!Number.isFinite(t) || t < run || delta < -6*HOUR || delta > 3*HOUR ||
+          !Number.isFinite(snow) || snow < 0 || Math.abs(delta) > distance ||
+          (Math.abs(delta) === distance && t >= Date.parse(best.tijd))) return;
+      distance = Math.abs(delta);
+      best = { cm: snow, hoogte: model.z_orog, tijd: iso, naam: model.naam || "ECMWF" };
+    });
+    return best;
+  }
+
+  function uniquePlacePicks(items, preferred, saved) {
+    var allowed = Array.from(new Set(items)), count = Math.min(4, allowed.length);
+    var result = [], used = new Set();
+    function take(id) {
+      if (!allowed.includes(id) || used.has(id)) return null;
+      used.add(id);
+      return id;
+    }
+    for (var i = 0; i < count; i++) result[i] = take(saved[i]);
+    return result.map(function (id, index) {
+      return id || take(preferred[index]) || preferred.concat(allowed).find(take);
+    });
+  }
+
+  function choosePlacePick(picks, index, next) {
+    var out = picks.slice(), other = out.indexOf(next);
+    if (other !== -1) out[other] = out[index];
+    out[index] = next;
+    return out;
+  }
+
+  var api = { modelSnowDepth: modelSnowDepth, uniquePlacePicks: uniquePlacePicks, choosePlacePick: choosePlacePick, cm: cm, fmtCm: fmtCm, fmtT: fmtT, fmtM: fmtM, fmtTime: fmtTime, fmtRun: fmtRun, ageHours: ageHours, scale: scale,
     SNOW: SNOW, HS: HS, PREC: PREC, TEMP: TEMP, HGT: HGT, GUST: GUST, AVAL: AVAL, AVAL_NL: AVAL_NL,
     sumOf: sumOf, finder: finder, matches: matches, favLoad: favLoad, favToggle: favToggle, alertHits: alertHits, FAV_KEY: FAV_KEY };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WS = api;

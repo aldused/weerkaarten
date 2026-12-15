@@ -41,3 +41,25 @@ test("meldingsregels evalueren alleen lokaal", () => {
 test("zoeken zonder accenten", () => {
   assert.ok(W.matches({ naam: "Sölden", gebied: "Tirol · Ötztal", regio_naam: "Oostenrijkse Alpen", land: "AT" }, "solden otztal"));
 });
+
+test("Model sneeuwdek is één eigen hoogte/tijd en geen top- of dalmeting; 0 cm is geldig", () => {
+  const run = "2026-12-15T00:00Z";
+  const source = {ok: true, run};
+  const tijden = [run, "2026-12-15T09:00Z", "2026-12-15T12:00Z"];
+  const model = {tijden, z_orog: 142, naam: "ECMWF", sneeuwdek_model_cm: [24, null, 0]};
+  assert.deepStrictEqual(W.modelSnowDepth(model, source, Date.parse("2026-12-15T11:00Z")),
+    {cm: 0, hoogte: 142, tijd: tijden[2], naam: "ECMWF"});
+  assert.strictEqual(W.modelSnowDepth(model, source, Date.parse("2026-12-15T08:30Z")), null);
+  assert.strictEqual(W.modelSnowDepth(model, source, Date.parse("2026-12-17T10:00Z")), null);
+  assert.strictEqual(W.modelSnowDepth(model, {...source, ok: false}, Date.parse(tijden[2])), null);
+  assert.strictEqual(W.modelSnowDepth(model, {...source, run: tijden[1]}, Date.parse(tijden[2])), null);
+  assert.strictEqual(W.modelSnowDepth({...model, z_orog:null}, source, Date.parse(tijden[2])), null);
+});
+
+test("Dubbels in opgeslagen voorkeuren en standaardkeuzes herstellen; wissel twee rijen", () => {
+  const ids = ["ruka","tahko","yllas","levi"];
+  const restored = W.uniquePlacePicks(ids, ["ruka","ruka","tahko","old"], ["tahko","tahko","old","levi"]);
+  assert.deepStrictEqual(restored,["tahko","ruka","yllas","levi"]);
+  assert.deepStrictEqual(W.choosePlacePick(restored,0,"levi"),["levi","ruka","yllas","tahko"]);
+  assert.deepStrictEqual(W.uniquePlacePicks(["ruka","tahko"], [], [null,"tahko","old"]),["ruka","tahko"]);
+});
