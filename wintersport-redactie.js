@@ -14,7 +14,13 @@
    section.querySelector('[data-date]').replaceChildren(stamp);
    section.querySelector('[data-lead]').textContent=d.lead;
    var ref=document.createDocumentFragment();
-   d.paragraphs.forEach(function(s){ref.append(n('p',s));});
+   var regions=['Oostenrijk en Zwitserland','Franse Alpen','Italiaanse Alpen','Ardennen','Sauerland'];
+   d.paragraphs.forEach(function(s){
+    var region=regions.find(function(name){return s.startsWith(name+':');});
+    var copy=region?s.slice(region.length+1).trim():'';
+    if(region&&copy){ref.append(n('h3',region));ref.append(n('p',copy));}
+    else ref.append(n('p',s));
+   });
    if(d.comparison&&d.models){
     ref.append(n('h3','Wat de modellen laten zien'));
     ref.append(n('p',d.comparison));
