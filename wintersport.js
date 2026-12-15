@@ -114,6 +114,16 @@
       ["at-alpen","ch-alpen"].forEach(function (initial,blockIndex) {
         var block=elem("section","","ws-pick-country card"), header=elem("div","","ws-pick-head");
         var heading=elem("h2"), regionPick=elem("select"), grid=elem("div","","ws-pick-grid");
+        var art=elem("div","","ws-pick-art"), left=elem("div","","ws-pick-left"), photo=elem("div","","ws-pick-photo");
+        var detail=elem("details","","ws-pick-extra"), summaryTitle=elem("summary","Plaatsverwachtingen en vierdaagse kaarten"), extra=elem("div","","ws-pick-extra-grid");
+        var svgNS="http://www.w3.org/2000/svg", picture=document.createElementNS(svgNS,"svg"), img=document.createElementNS(svgNS,"image");
+        picture.setAttribute("viewBox","860 0 1188 1141");
+        picture.setAttribute("preserveAspectRatio","xMidYMid slice");
+        picture.setAttribute("role","img");picture.setAttribute("aria-label","Skiërs op een besneeuwde piste");
+        picture.style.overflow="hidden";
+        img.setAttribute("href","assets/wintersport-piste-reference.png");
+        img.setAttribute("width","2048");img.setAttribute("height","1141");
+        picture.append(img);photo.append(picture);detail.append(summaryTitle,extra);left.append(heading,grid);art.append(left,photo);
         var regionKey="ws-start-region-"+blockIndex, blockSlots=[];
         var regionLabelNode=elem("label","Regio of land","meta");
         regionPick.id="ws-region-"+blockIndex;regionLabelNode.htmlFor=regionPick.id;
@@ -124,15 +134,15 @@
         function renderRegion(){
           var region=regionPick.value, label=regionLabel(region);
           blockSlots.forEach(function(slot){++slot.latest;}); S.winterPicks=S.winterPicks.filter(function(slot){return !blockSlots.includes(slot);});
-          blockSlots=[];grid.replaceChildren();
+          blockSlots=[];grid.replaceChildren();extra.replaceChildren();
           var items=S.data.gebieden.filter(function(g){return g.regio===region&&/^[a-z0-9-]+$/.test(g.id);});
           if(region==="at-alpen")items.push({id:"salzburg-stad",naam:"Salzburg (stad)"});
           items.sort(function(a,b){return a.naam.localeCompare(b.naam,"nl");});
-          heading.textContent=(region==="at-alpen"?"🇦🇹 ":region==="ch-alpen"?"🇨🇭 ":"")+label;
+          heading.textContent=label;
           var defs=PICK_DEFAULTS[region]||items.slice(0,4).map(function(x){return x.id;});
           defs.slice(0,4).forEach(function(id,index){
-            var card=elem("article","","ws-pick-card"), caption=elem("label","Plaats "+(index+1),"meta");
-            var select=elem("select");select.id="ws-pick-"+blockIndex+"-"+index;caption.htmlFor=select.id;
+            var card=elem("article","","ws-pick-card"), picker=elem("div","","ws-pick-place"), readMore=elem("article","","ws-pick-description");
+            var select=elem("select");select.id="ws-pick-"+blockIndex+"-"+index;picker.append(select);
             select.setAttribute("aria-label",label+": plaats "+(index+1));
             items.forEach(function(g){var o=elem("option",g.naam);o.value=g.id;select.append(o);});
             var key="ws-start-pick-"+blockIndex+"-"+region+"-"+index;
@@ -141,58 +151,63 @@
             var has=function(x){return items.some(function(g){return g.id===x;});};
             if(has(saved))select.value=saved;else if(has(id))select.value=id;
             var summary=elem("div","","ws-pick-copy");summary.setAttribute("aria-live","polite");summary.setAttribute("aria-atomic","true");
-            var slot={select:select,summary:summary,latest:0};
+            var slot={select:select,summary:summary,description:readMore,latest:0};
             select.addEventListener("change",function(){storePick(key,select.value);loadPick(slot,true);});
-            blockSlots.push(slot);S.winterPicks.push(slot);card.append(caption,select,summary);grid.append(card);
+            blockSlots.push(slot);S.winterPicks.push(slot);card.append(picker,summary);grid.append(card);extra.append(readMore);
           });
         }
         regionPick.addEventListener("change",function(){storePick(regionKey,regionPick.value);renderRegion();blockSlots.forEach(function(slot){loadPick(slot,true);});});
-        header.append(heading,field);block.append(header,grid);panel.append(block);renderRegion();
+        header.append(field);block.append(header,art,detail);panel.append(block);renderRegion();
       });
       document.body.classList.add("ws-picks-ready");
     }
     S.winterPicks.forEach(function(slot){loadPick(slot);});
   }
+  function snowDepth(target, measurements) {
+    var used=new Set();
+    var glyph=elem("span","◭","ws-pick-mountain");glyph.setAttribute("aria-hidden","true");target.append(glyph);
+    [["berg","Top"],["dal","Dal"]].forEach(function(pair){
+      var m=measurements&&measurements[pair[0]], group=elem("span","","ws-pick-depth");
+      group.append(elem("strong",pair[1]));
+      var label="—", key=m&&[m.id||m.naam,m.hoogte].join("/");
+      if(m&&Number.isFinite(m.hs)&&m.hs>=0&&Number.isFinite(m.hoogte)&&!used.has(key)){
+        label=W.fmtCm(m.hs)+" cm";used.add(key);
+        group.title=(m.naam?m.naam+" · ":"")+m.hoogte+" m"+(m.tijd?" · "+W.fmtTime(m.tijd):"");
+      }
+      group.append(elem("span",label));target.append(group);
+    });
+  }
   function loadPick(slot,force) {
-    var id = slot.select.value, token = ++slot.latest, target = slot.summary;
-    target.replaceChildren();
-    if (id === "salzburg-stad") {
-      var text = editorCopy("Salzburg");
-      target.append(elem("p", text || "Geen actueel plaatsbericht voor Salzburg-stad."));
+    var id=slot.select.value, token=++slot.latest, target=slot.summary, desc=slot.description;
+    target.replaceChildren();desc.replaceChildren();
+    if(id==="salzburg-stad"){
+      target.append(elem("span","—","ws-pick-city-depth"));
+      desc.append(elem("h3","Salzburg (stad)"),elem("p",editorCopy("Salzburg")||"Geen actueel plaatsbericht voor Salzburg-stad."));
       return;
     }
-    var g = byId(id);
-    if (!g) { target.append(elem("p", "Geen plaatsgegevens beschikbaar.")); return; }
-    target.append(elem("p","Verwachting laden…","meta"));
-    (!force && S.detail[id] ? Promise.resolve(S.detail[id]) : fetchJSON("gebied/" + id + ".json",force)).then(function (d) {
-      if (token !== slot.latest || slot.select.value !== id) return;
-      S.detail[id] = d;
-      var period = d.tekst && (d.tekst.perioden || []).find(function(p){return p.id==="kort";});
-      var editorial = PICK_EDITORIAL[id] && editorCopy(PICK_EDITORIAL[id]);
-      var short = editorial || (period && period.tekst) || "Geen korte verwachting beschikbaar.";
-      target.replaceChildren(elem("p",short));
-      var used = new Set();
-      ["berg","dal"].forEach(function (h) {
-        var m = g.meting && g.meting[h];
-        if (!m || typeof m.hs !== "number" || !Number.isFinite(m.hs) || m.hs < 0 || !Number.isFinite(m.hoogte)) return;
-        var k = [m.id || m.naam, m.hoogte].join("/");
-        if (used.has(k)) return;
-        used.add(k);
-        target.append(elem("p","Gemeten sneeuwdek: " + W.fmtCm(m.hs) + " cm · " + (m.naam ? m.naam + ", " : "") + m.hoogte + " m","meta"));
-      });
-      if (!used.size) target.append(elem("p","Geen sneeuwdekmeting in de buurt.","meta"));
-      var fresh = W.sumOf(g,48);
-      if (fresh && typeof fresh.sneeuw_cm === "number" && Number.isFinite(fresh.sneeuw_cm) && g.punten && g.punten.berg && Number.isFinite(g.punten.berg.hoogte))
-        target.append(elem("p","Verwachte verse sneeuw (48 uur): "+W.fmtCm(fresh.sneeuw_cm)+" cm · bergpunt "+g.punten.berg.hoogte+" m","meta"));
-      var link = elem("a","Bekijk skigebied →"); link.href = "#gebied/" + encodeURIComponent(id); target.append(link);
-      var chart = elem("button","Open 4-daagse kaart","ws-four-open"); chart.type="button";
-      chart.addEventListener("click",function(){ showFourDay(id,true); }); target.append(chart);
-    }).catch(function () {
-      if (token !== slot.latest || slot.select.value !== id) return;
-      var editorial = PICK_EDITORIAL[id] && editorCopy(PICK_EDITORIAL[id]);
-      target.replaceChildren(elem("p",editorial || "Plaatsverwachting tijdelijk niet beschikbaar."));
-      if (editorial) target.append(elem("p","Meetgegevens en modeldetails tijdelijk niet beschikbaar.","meta"));
-      var link = elem("a","Bekijk skigebied →"); link.href = "#gebied/" + encodeURIComponent(id); target.append(link);
+    var g=byId(id);
+    if(!g){snowDepth(target);return;}
+    target.append(elem("span","Sneeuwmetingen laden…","ws-pick-loading"));
+    var placeName=g.naam;
+    function links() {
+      var link=elem("a","Bekijk skigebied →");link.href="#gebied/"+encodeURIComponent(id);desc.append(link);
+      var chart=elem("button","Open 4-daagse kaart","ws-four-open");chart.type="button";
+      chart.addEventListener("click",function(){showFourDay(id,true);});desc.append(chart);
+    }
+    (force?fetchJSON("gebied/"+id+".json",true):(S.detail[id]?Promise.resolve(S.detail[id]):fetchJSON("gebied/"+id+".json"))).then(function(d){
+      if(token!==slot.latest||slot.select.value!==id)return;
+      if(d.gebied?.id!==id)throw Error("Andere plaats ontvangen");
+      S.detail[id]=d;
+      target.replaceChildren();snowDepth(target,d.gebied.meting);
+      var period=d.tekst&&(d.tekst.perioden||[]).find(function(p){return p.id==="kort";});
+      var editorial=PICK_EDITORIAL[id]&&editorCopy(PICK_EDITORIAL[id]);
+      desc.append(elem("h3",placeName),elem("p",editorial||period?.tekst||"Geen korte verwachting beschikbaar."));
+      links();
+    }).catch(function(){
+      if(token!==slot.latest||slot.select.value!==id)return;
+      target.replaceChildren();snowDepth(target);
+      desc.append(elem("h3",placeName),elem("p",(PICK_EDITORIAL[id]&&editorCopy(PICK_EDITORIAL[id]))||"Plaatsverwachting tijdelijk niet beschikbaar."));
+      links();
     });
   }
 
