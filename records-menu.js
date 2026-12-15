@@ -7,25 +7,52 @@ document.addEventListener('DOMContentLoaded', () => {
  if(!$('sectie-warmedagen') || !$('sel-station'))return;
  document.body.classList.add('record-menu-page');
  const heading=document.querySelector('.climate-heading');
+ const compact=document.body.classList.contains('climate-records_debilt');
+ if(compact)document.body.classList.add('records-compact');
  $('climate-title').textContent='Records & klimaat';
- heading.querySelector('.climate-heading-row p').textContent='Kies een onderdeel en een station. Bekijk records, tel warme of koude dagen en vergelijk maanden en jaren.';
+ heading.querySelector('.climate-heading-row p').textContent=compact?'Zoek weerrecords en vergelijk KNMI-metingen.':'Kies een onderdeel en een station. Bekijk records, tel warme of koude dagen en vergelijk maanden en jaren.';
  document.title='Records & klimaat · Weerlab';
  const oldNav=document.querySelector('.record-nav');
- if(oldNav){oldNav.querySelector('a[href*=dagrecords_jaar],a[href*=dagrecords-jaar]')?.remove();const more=make('details',null,{class:'record-other-pages'});more.append(make('summary','Andere klimaatpagina’s'));oldNav.before(more);more.append(oldNav);}
+ if(oldNav){oldNav.querySelector('a[href*=dagrecords_jaar],a[href*=dagrecords-jaar]')?.remove();const more=make('details',null,{class:'record-other-pages'});more.append(make('summary','Andere klimaatpagina’s'));oldNav.before(more);more.append(oldNav);if(compact)document.body.append(more);}
  const menu=make('section',null,{class:'record-menu','aria-label':'Kies wat je wilt bekijken'});
- menu.append(make('h2','Wat wil je bekijken?'));
+ if(!compact)menu.append(make('h2','Wat wil je bekijken?'));
  const groups=[['Records',[['records','Weerrecords','Hoogste en laagste metingen'],['dagrecordsjaar','Dagrecords per jaar','Welke records zijn in een jaar gezet?']]],['Dagen tellen',[['warmedagen','Warme dagen','Vanaf 20, 25 of 30 °C'],['koudedagen','Koude dagen','Vorst en ijsdagen']]],['Overzichten',[['maandoverzicht','Maandoverzicht','Het weer in één maand'],['jaaroverzicht','Jaaroverzicht','Het weer in één jaar'],['maandranking','Maand- en seizoensranglijst','Vergelijk maanden en seizoenen']]]];
  const grid=make('nav',null,{class:'record-menu-groups','aria-label':'Onderdelen van records en klimaat'});
  const buttons=new Map();
  for(const [title,entries] of groups){const group=make('div',null,{class:'record-menu-group'});group.append(make('h3',title));for(const [key,label,description]of entries){const button=make('button',null,{type:'button','data-section':key});button.append(make('strong',label),make('span',description));button.addEventListener('click',()=>{if($('l5-sectie').style.display!=='none')wisselModus('stations');if(key==='warmedagen'&&huidigeHoofdtab!==key){wdThr=1;wdSetView('jaar');}wisselHoofdtab(key);const link=new URL(location.href);link.searchParams.set('tab',key);history.replaceState(null,'',link);if(mobile.matches)options.open=false;});buttons.set(key,button);group.append(button);}grid.append(group);}const options=make('details',null,{class:'record-menu-options'});const optionSummary=make('summary','Onderdeel kiezen');options.append(optionSummary,grid);menu.append(options);
- const mobile=matchMedia('(max-width:700px)');const foldMenu=()=>{options.open=!mobile.matches;};foldMenu();mobile.addEventListener('change',foldMenu);
+ const mobile=matchMedia('(max-width:700px)');const foldMenu=()=>{options.open=!mobile.matches;};if(!compact){foldMenu();mobile.addEventListener('change',foldMenu);}else options.hidden=true;
  const context=make('div',null,{class:'record-menu-context'});
+ let sectionSelect;
+ if(compact){
+  const label=make('label','Onderdeel');
+  sectionSelect=make('select',null,{'aria-label':'Onderdeel'});
+  for(const [title,entries] of groups){
+   const group=make('optgroup',null,{label:title});
+   for(const [key,name] of entries)group.append(make('option',name,{value:key}));
+   sectionSelect.append(group);
+  }
+  sectionSelect.addEventListener('change',()=>buttons.get(sectionSelect.value)?.click());
+  label.append(sectionSelect);context.append(label);
+ }
  const stationLabel=make('label','Station',{for:'sel-station',class:'record-menu-station'});
  const stationGroup=$('sel-station').closest('.filter-groep');
  stationLabel.append($('sel-station'));context.append(stationLabel);stationGroup?.remove();
  const scopeLabel=make('label','Meetgebied');
- const scope=make('select',null,{'aria-label':'Meetgebied'});scope.append(make('option','Station of stationsgroep',{value:'stations'}),make('option','Landelijk gemiddelde · 5 stations',{value:'l5'}));scope.addEventListener('change',()=>wisselModus(scope.value));scopeLabel.append(scope);context.append(scopeLabel);
+ const scope=make('select',null,{'aria-label':'Meetgebied'});scope.append(make('option',compact?'Per station':'Station of stationsgroep',{value:'stations'}),make('option',compact?'Landelijk (5 stations)':'Landelijk gemiddelde · 5 stations',{value:'l5'}));scope.addEventListener('change',()=>wisselModus(scope.value));scopeLabel.append(scope);context.append(scopeLabel);
  menu.append(context);heading.after(menu);
+ if(compact){
+  const secondary=document.querySelector('.archive-secondary');
+  const results=document.querySelector('.record-results-actions');
+  if(secondary&&results){
+   const tools=make('details',null,{class:'record-result-tools'});
+   tools.append(make('summary','Opties voor de ranglijst'));
+   const print=results.querySelector('.record-action');
+   if(print)secondary.prepend(print);
+   tools.append(secondary);
+   results.append(tools);
+  }
+ }
+
  // Keep the engine's original navigation controls for compatibility, out of the visual menu.
  $('hoofdtabs-balk').hidden=true;
  document.querySelector('.mobile-hoofdnav')?.setAttribute('hidden','');
@@ -40,7 +67,16 @@ document.addEventListener('DOMContentLoaded', () => {
   schedule();
  }
  const filters=document.querySelector('.filters');
- if(command){const fold=command.querySelector('.archive-filter-fold');fold.open=true;const search=make('details',null,{class:'record-search-extra'});search.append(make('summary','Zoeken met een tekstopdracht'));command.prepend(search);for(const el of [...command.querySelectorAll('.archive-search,.archive-query-examples')])search.append(el);}
+ if(command){const fold=command.querySelector('.archive-filter-fold');fold.open=true;const search=make('details',null,{class:'record-search-extra'});search.append(make('summary','Zoeken met een tekstopdracht'));command.prepend(search);for(const el of [...command.querySelectorAll('.archive-search,.archive-query-examples')])search.append(el);
+  if(compact){
+   search.querySelector('summary').textContent='Meer zoekopties';
+   const province=$('archive-region')?.closest('label');
+   if(province)search.querySelector('summary').after(province);
+   const feedback=search.querySelector('output');
+   if(feedback){feedback.classList.add('record-search-feedback');command.append(feedback);}
+   command.append(search);
+  }
+ }
  // The year page has a second set of period/parameter tabs: use a single select for each.
  if(!command&&document.body.classList.contains('climate-dagrecords_jaar')){for(const [id,label,selector]of [['filter-periode-tabs-wrapper','Periode','.ptab'],['param-tabs','Meetwaarde','.param-tab']]){const container=$(id);const control=make('label',label,{class:'record-simple-control'});const select=make('select',null,{'aria-label':label});for(const [i,tab]of [...container.querySelectorAll(selector)].entries()){select.append(make('option',tab.textContent.trim(),{value:String(i)}));}select.onchange=()=>container.querySelectorAll(selector)[Number(select.value)].click();control.append(select);container.prepend(control);const update=()=>{const tabs=[...container.querySelectorAll(selector)];select.value=String(Math.max(0,tabs.findIndex(t=>t.classList.contains('actief'))));};document.addEventListener('click',update);document.addEventListener('change',update);}}
  const summaries={};
@@ -64,6 +100,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if(!initialApplied&&data&&$('sel-jaar').options.length){initialApplied=true;restoreInitial();}
   const l5=$('l5-sectie').style.display!=='none';scope.value=l5?'l5':'stations';stationLabel.hidden=l5;
   menu.dataset.currentSection=l5?'l5':huidigeHoofdtab;
+  if(sectionSelect){sectionSelect.value=huidigeHoofdtab;sectionSelect.disabled=l5;}
   optionSummary.textContent=(l5?'Landelijk gemiddelde':buttons.get(huidigeHoofdtab)?.querySelector('strong').textContent||'Weerrecords')+' · onderdeel wijzigen';
   for(const [key,button]of buttons){button.setAttribute('aria-pressed',String(!l5&&key===huidigeHoofdtab));}
   const regular=!l5&&huidigeHoofdtab==='records';
