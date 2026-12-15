@@ -51,25 +51,31 @@
    if(ts[i[0]]-prev>step||after-ts[i[i.length-1]]>step)return null;
    var r=kind==="claef"?model.reeks&&model.reeks.berg:model;
    if(!r)return null;
-   var t=values(kind==="claef"?r.t:r.t&&r.t.berg,i), w=values(r.wind,i), cloud=numbers(values(r.bewolking,i));
+   var sunlight=i.filter(function(n){return ts[n]>=start+7*H&&ts[n]<=start+17*H;});
+   var t=values(kind==="claef"?r.t:r.t&&r.t.berg,i), w=values(r.wind,i), cloud=numbers(values(r.bewolking,sunlight));
    var steps=kind==="claef"?r.neerslag:(r.neerslag_cum||[]).map(function(x,n,a){return n&&Number.isFinite(x)&&Number.isFinite(a[n-1])?Math.max(0,x-a[n-1]):null;});
    var frozen=kind==="claef"?r.sneeuw_cm:r.sneeuw_cm&&r.sneeuw_cm.berg;
-   var precip=values(steps,ri), snowy=values(frozen,ri), wet=precip.length&&precip.every(Number.isFinite)?sum(precip):null, snow=snowy.length&&snowy.every(Number.isFinite)?sum(snowy):null;
+   var precip=values(steps,ri), weatherHours=ri.filter(function(n){return ts[n]>=start+7*H&&ts[n]<=start+18*H;});
+   var wPrecip=values(steps,weatherHours), snowy=values(frozen,weatherHours), wet=precip.length&&precip.every(Number.isFinite)?sum(precip):null;
+   var dayWet=wPrecip.length&&wPrecip.every(Number.isFinite)?sum(wPrecip):null, snow=snowy.length&&snowy.every(Number.isFinite)?sum(snowy):null;
    var limit=numbers(ri.filter(function(n){return steps&&steps[n]>=.1;}).map(function(n){return r.sneeuwgrens&&r.sneeuwgrens[n];})).filter(function(x){return x>0;});
    var wvals=numbers(w), wmax=wvals.length===w.length?Math.max.apply(null,wvals):null;
    var direction=wmax>=1&&wmax!==null&&r.windrichting?r.windrichting[i[w.indexOf(wmax)]]:null, dirs=["N","NO","O","ZO","Z","ZW","W","NW"];
-   var cloudAvg=mean(cloud), wx=snow!==null&&snow>=.5?"snow":wet!==null&&wet>=.7?"rain":cloudAvg===null?null:cloudAvg<25?"sun":cloudAvg<72?"part":"cloud";
+   var cloudAvg=mean(cloud), wx=snow!==null&&snow>=.5?"snow":dayWet!==null&&dayWet>=.7?"rain":cloudAvg===null?null:cloudAvg<25?"sun":cloudAvg<72?"part":"cloud";
    return { model:model.naam,low:t.every(Number.isFinite)?Math.min.apply(null,t):null,high:t.every(Number.isFinite)?Math.max.apply(null,t):null,weather:wx,limit:wet>=.7&&limit.length?Math.round(mean(limit)/100)*100:null,wind:Number.isFinite(wmax)?bft(wmax):null,angle:Number.isFinite(direction)?direction:null,dir:Number.isFinite(direction)?dirs[Math.round(direction/45)%8]:null };
  }
  function render(report,grid,help,now){
    var day=dates(now), m=report.modellen||{}, g=report.gebied||{}, alt=g.punten&&g.punten.berg&&g.punten.berg.hoogte;
    grid.replaceChildren();
    var modelNames=new Set();
+   var rows=day.slice(0,4).map(function(d,i){return [sample(m.ecmwf,"ecmwf",d,day[i+1]),sample(m.claef,"claef",d,day[i+1])];});
+   var complete=function(r){return r&&Number.isFinite(r.low)&&Number.isFinite(r.high);};
+   var preference=rows.every(function(r){return complete(r[0]);})?0:rows.every(function(r){return complete(r[1]);})?1:-1;
    day.slice(0,4).forEach(function(d,i){
-    var r=sample(m.claef,"claef",d,day[i+1])||sample(m.ecmwf,"ecmwf",d,day[i+1])||{};
+    var byModel=rows[i], r=preference>=0?byModel[preference]:(byModel.find(complete)||byModel.find(Boolean)||{});
     if(r.model)modelNames.add(r.model);
     var c=elem("div",null,"ws-fourday-col");c.append(elem("h3",weekdayFormat.format(d)));
-    c.append(r.weather?Object.assign(icon(r.weather),{}):elem("span","—"));
+    c.append(r.weather?icon(r.weather):elem("span","—"));
     if(r.weather)c.children[1].classList.add("ws-fourday-icon");
     var row=function(n,s){var e=elem("div",null,"ws-fourday-row");e.append(icon(n),elem("span",s));return e;};
     var f=function(x){return Number.isFinite(x)?Math.round(x)+"°":"—";};
@@ -78,7 +84,7 @@
     w.append(elem("span",r.dir||"—"),elem("span",Number.isFinite(r.wind)?r.wind+" Bft":"—"));
     wind.append(icon("wind",r.angle),w);c.append(wind);grid.append(c);
    });
-   help.textContent=(Number.isFinite(alt)?"Temperatuur en weerbeeld bij het bergpunt ("+alt+" m). ":"")+"Bergsymbool: sneeuwvalgrens bij neerslag; — betekent geen bruikbare waarde. Wind op 10 m in het model, sterkste berekende gewone wind; windrichting geeft aan waar de wind vandaan komt. De pijl wijst waarheen de wind waait. "+(modelNames.size?"Modellen: "+Array.from(modelNames).join(", ")+".":"Geen vier volledige modeldagen beschikbaar.");
+   help.textContent=(Number.isFinite(alt)?"Temperatuur uit de modeltijdstappen van de hele dag en weerbeeld overdag, bij het bergpunt ("+alt+" m). ":"")+"Bergsymbool: sneeuwvalgrens bij neerslag; — betekent geen bruikbare waarde. Wind op 10 m in het model, sterkste berekende gewone wind; windrichting geeft aan waar de wind vandaan komt. De pijl wijst waarheen de wind waait. "+(modelNames.size?"Modellen: "+Array.from(modelNames).join(", ")+".":"Geen vier volledige modeldagen beschikbaar.");
  }
  window.WSFourDay={render:render,sample:sample,dates:dates};
 })();
