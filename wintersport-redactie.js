@@ -46,5 +46,6 @@
    }
    digest.replaceChildren(ref);
    section.hidden=false;
+   document.dispatchEvent(new Event("ws-editorial-ready"));
   }).catch(function(){ /* No editorial data must never block the other features. */ });
 })();

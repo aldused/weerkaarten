@@ -5,7 +5,7 @@
   var params = new URLSearchParams(location.search);
   var DATA = (params.get("data") || "https://data.weerlab.nl/wintersport").replace(/\/$/, "");
   var REFRESH_MS = 5 * 60 * 1000;
-  var S = { data: null, tl: null, tlIdx: 0, map: null, markers: null, detail: {}, view: "overzicht", play: null };
+  var S = { data: null, tl: null, tlIdx: 0, map: null, markers: null, detail: {}, view: "start", play: null };
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s === null || s === undefined ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
   var H = { berg: "Bergstation", midden: "Middenstation", dal: "Dalstation" };
@@ -25,7 +25,9 @@
       var first = !S.data;
       S.data = d; S.tl = null;
       $("err").hidden = true;
+      S.detail = {};
       if (first) initControls();
+      if (S.view === "start") refreshPicks();
       renderAll();
     }).catch(function (e) {
       // laatste geldige set blijft staan; melding tonen
@@ -50,8 +52,12 @@
 
   // ------------------------------------------------------------ navigatie
   function route() {
-    var h = (location.hash || "#overzicht").slice(1);
-    var view = h.split("/")[0] || "overzicht";
+    var h = (location.hash || "#start").slice(1);
+    var view = h.split("/")[0] || "start";
+    if (view === "main") view = S.view;
+    $("winter-start").hidden = view !== "start";
+    $("winter-dashboard-nav").hidden = view === "start";
+    document.body.classList.toggle("ws-dashboard-view", view !== "start");
     S.view = view;
     document.querySelectorAll("[data-view]").forEach(function (el) {
       el.hidden = el.getAttribute("data-view").split(" ").indexOf(view) < 0;
@@ -60,6 +66,7 @@
       a.setAttribute("aria-current", a.dataset.tab === view ? "page" : "false");
     });
     if (!S.data) return;
+    if (view === "start" && !S.winterPicks) refreshPicks();
     if (view === "gebied") showDetail(decodeURIComponent(h.split("/")[1] || ""));
     if (view === "dichtbij") { $("f-regio").value = "grp:Dicht bij huis"; S.autoRegio = true; renderMap(true); }
     else if (S.autoRegio && (view === "overzicht" || view === "kaart")) {
@@ -68,6 +75,100 @@
     }
     if (view === "kaart" || view === "overzicht") renderMap();
     if (view === "pluimen") renderPluim();
+  }
+
+  // ------------------------------------------------------------ startpagina
+  var PICK_GROUPS = [
+    { country: "AT", label: "Oostenrijk", defaults: ["bad-kleinkirchheim", "kitzbuehel", "salzburg-stad", "ischgl"] },
+    { country: "CH", label: "Zwitserland", defaults: ["zermatt", "davos-klosters", "st-moritz", "andermatt"] }
+  ];
+  function elem(tag, copy, className) {
+    var el = document.createElement(tag);
+    if (copy) el.textContent = copy;
+    if (className) el.className = className;
+    return el;
+  }
+  function editorCopy(name) {
+    var box = document.querySelector("#ws-redactie [data-austria-cards]");
+    var stamp = document.querySelector("#ws-redactie time");
+    if (!box || !stamp || !(W.ageHours(stamp.dateTime) <= 28)) return "";
+    var card = Array.from(box.querySelectorAll("article")).find(function (x) { return x.querySelector("h4").textContent === name; });
+    return card ? card.querySelector("p").textContent : "";
+  }
+  function refreshPicks() {
+    var panel = $("winter-picks");
+    if (!S.winterPicks) {
+      S.winterPicks = []; panel.replaceChildren();
+      PICK_GROUPS.forEach(function (group) {
+        var items = S.data.gebieden.filter(function (g) { return g.land === group.country && /^[a-z0-9-]+$/.test(g.id); }).slice()
+          .sort(function (a,b) { return a.naam.localeCompare(b.naam, "nl"); });
+        if (group.country === "AT") items.push({ id:"salzburg-stad", naam:"Salzburg (stad)" });
+        items.sort(function (a,b) { return a.naam.localeCompare(b.naam, "nl"); });
+        var block = elem("section", "", "ws-pick-country card");
+        block.append(elem("h2", FLAG[group.country] + " " + group.label));
+        var grid = elem("div", "", "ws-pick-grid");
+        group.defaults.forEach(function (id, index) {
+          var card = elem("article", "", "ws-pick-card");
+          var label = elem("label", "Plaats " + (index + 1), "meta");
+          var select = elem("select"); select.id = "ws-pick-" + group.country + "-" + index;
+          label.htmlFor = select.id;
+          select.setAttribute("aria-label", group.label + ": plaats " + (index + 1));
+          items.forEach(function (g) { var o = elem("option", g.naam); o.value = g.id; select.append(o); });
+          var key = "ws-start-pick-" + group.country + "-" + index;
+          var saved; try { saved = localStorage.getItem(key); } catch (_) {}
+          var has = function (x) { return items.some(function (g) { return g.id === x; }); };
+          if (has(saved)) select.value = saved; else if (has(id)) select.value = id;
+          var summary = elem("div", "", "ws-pick-copy"); summary.setAttribute("aria-live","polite"); summary.setAttribute("aria-atomic","true");
+          var slot = { select:select, summary:summary, latest:0 };
+          select.addEventListener("change", function () {
+            try { localStorage.setItem(key,select.value); } catch (_) {}
+            loadPick(slot);
+          });
+          S.winterPicks.push(slot); card.append(label,select,summary); grid.append(card);
+        });
+        block.append(grid); panel.append(block);
+      });
+      document.body.classList.add("ws-picks-ready");
+    }
+    S.winterPicks.forEach(loadPick);
+  }
+  function loadPick(slot) {
+    var id = slot.select.value, token = ++slot.latest, target = slot.summary;
+    target.replaceChildren();
+    if (id === "salzburg-stad") {
+      var text = editorCopy("Salzburg");
+      target.append(elem("p", text || "Geen actueel plaatsbericht voor Salzburg-stad."));
+      return;
+    }
+    var g = byId(id);
+    if (!g) { target.append(elem("p", "Geen plaatsgegevens beschikbaar.")); return; }
+    target.append(elem("p","Verwachting laden…","meta"));
+    (S.detail[id] ? Promise.resolve(S.detail[id]) : fetchJSON("gebied/" + id + ".json")).then(function (d) {
+      if (token !== slot.latest || slot.select.value !== id) return;
+      S.detail[id] = d;
+      var period = d.tekst && (d.tekst.perioden || []).find(function(p){return p.id==="kort";});
+      var editorialName = { "bad-kleinkirchheim":"Bad Kleinkirchheim", kitzbuehel:"Kitzbühel", ischgl:"Ischgl" }[id];
+      var short = period && period.tekst || (editorialName && editorCopy(editorialName)) || "Geen korte verwachting beschikbaar.";
+      target.replaceChildren(elem("p",short));
+      var used = new Set();
+      ["berg","dal"].forEach(function (h) {
+        var m = g.meting && g.meting[h];
+        if (!m || typeof m.hs !== "number" || !Number.isFinite(m.hs) || m.hs < 0 || !Number.isFinite(m.hoogte)) return;
+        var k = [m.id || m.naam, m.hoogte].join("/");
+        if (used.has(k)) return;
+        used.add(k);
+        target.append(elem("p","Gemeten sneeuwdek: " + W.fmtCm(m.hs) + " cm · " + (m.naam ? m.naam + ", " : "") + m.hoogte + " m","meta"));
+      });
+      if (!used.size) target.append(elem("p","Geen sneeuwdekmeting in de buurt.","meta"));
+      var fresh = W.sumOf(g,48);
+      if (fresh && typeof fresh.sneeuw_cm === "number" && Number.isFinite(fresh.sneeuw_cm) && g.punten && g.punten.berg && Number.isFinite(g.punten.berg.hoogte))
+        target.append(elem("p","Verwachte verse sneeuw (48 uur): "+W.fmtCm(fresh.sneeuw_cm)+" cm · bergpunt "+g.punten.berg.hoogte+" m","meta"));
+      var link = elem("a","Bekijk skigebied →"); link.href = "#gebied/" + encodeURIComponent(id); target.append(link);
+    }).catch(function () {
+      if (token !== slot.latest || slot.select.value !== id) return;
+      target.replaceChildren(elem("p","Plaatsverwachting tijdelijk niet beschikbaar."));
+      var link = elem("a","Bekijk skigebied →"); link.href = "#gebied/" + encodeURIComponent(id); target.append(link);
+    });
   }
 
   // ------------------------------------------------------------ controls
@@ -109,7 +210,12 @@
       var o = document.createElement("option"); o.value = g.id; o.textContent = g.naam + " (" + g.land + ")"; pl.appendChild(o);
     });
     pl.addEventListener("change", renderPluim);
-    window.addEventListener("hashchange", route);
+    document.addEventListener("ws-editorial-ready", function () {
+      if (!S.winterPicks) return;
+      S.winterPicks.forEach(function (slot) {
+        if (slot.select.value === "salzburg-stad") loadPick(slot);
+      });
+    });
   }
 
   function step(d) {
@@ -575,6 +681,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
+    window.addEventListener("hashchange", route);
     route();
     load();
     setInterval(load, REFRESH_MS);
