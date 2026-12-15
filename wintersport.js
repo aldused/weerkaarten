@@ -171,8 +171,8 @@
       group.append(elem("strong",pair[1]));
       var label="—", key=m&&[m.id||m.naam,m.hoogte].join("/");
       if(m&&Number.isFinite(m.hs)&&m.hs>=0&&Number.isFinite(m.hoogte)&&!used.has(key)){
-        label=W.fmtCm(m.hs)+" cm";used.add(key);
-        group.title=(m.naam?m.naam+" · ":"")+m.hoogte+" m"+(m.tijd?" · "+W.fmtTime(m.tijd):"");
+        label=m.hs>0&&m.hs<1?"<1 cm":Math.round(m.hs).toLocaleString("nl-NL")+" cm";used.add(key);
+        group.title=m.hs.toLocaleString("nl-NL")+" cm · "+(m.naam?m.naam+" · ":"")+m.hoogte+" m"+(m.tijd?" · "+W.fmtTime(m.tijd):"");
       }
       group.append(elem("span",label));target.append(group);
     });
