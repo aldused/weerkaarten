@@ -1083,7 +1083,7 @@ const MENU_PRODUCTS = [
     "section": "Records & extremen",
     "icon": "records",
     "href": "index.html#records",
-    "src": "records_debilt.html?v=20261215-rust",
+    "src": "records_debilt.html?v=20261215-opmaak",
     "thumbnail": null,
     "facets": {},
     "keywords": "Weerrecords De Bilt + landelijk  warme dagen zomerse tropische koude dagen vorst ijsdagen tellen aantal station jaar Rotterdam Airport",
