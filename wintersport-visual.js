@@ -1,0 +1,84 @@
+/* Four-day view of the existing resort data. No data calls of its own. */
+(function(){
+ "use strict";
+ var H=3600000, tz="Europe/Amsterdam", keyFormat=new Intl.DateTimeFormat("sv-SE",{timeZone:tz,year:"numeric",month:"2-digit",day:"2-digit"}), weekdayFormat=new Intl.DateTimeFormat("nl-NL",{timeZone:tz,weekday:"long"});
+ var NS="http://www.w3.org/2000/svg";
+ var svgArt={
+  cloud:'<path d="M37 67H29a14 14 0 0 1-2-28c2-12 11-20 23-20 12 0 21 7 24 18 11 0 19 6 19 15 0 9-7 15-17 15H37Z"/>',
+  sun:'<circle cx="50" cy="50" r="20"/><path d="M50 12v10m0 56v10M12 50h10m56 0h10M23 23l7 7m40 40 7 7M23 77l7-7m40-40 7-7"/>',
+  part:'<g stroke="#ffd842"><circle cx="37" cy="35" r="15"/><path d="M37 7v7M10 35h7m1-19 5 5m31-5-5 5m15 14h-7"/></g><path fill="#152d7c" d="M39 69H32a13 13 0 0 1-2-26c2-10 10-17 20-17 11 0 19 7 22 17 10 0 17 5 17 13 0 8-7 13-16 13Z"/>',
+  snow:'<path d="M36 58H29a11 11 0 0 1-2-22c2-9 9-15 19-15 10 0 18 6 20 15 9 0 16 4 16 11 0 7-6 11-14 11"/><path d="M50 59v31M36.6 67l26.8 15.5m0-15.5L36.6 82.5M50 66l-4-4m4 4 4-4m-4 22-4 4m4-4 4 4"/>',
+  rain:'<path d="M36 57H29a11 11 0 0 1-2-22c2-9 9-15 19-15 10 0 18 6 20 15 9 0 16 4 16 11 0 7-6 11-14 11Z"/><path d="m38 67-5 12m19-12-5 12m19-12-5 12"/>',
+  thermo:'<path d="M45 51V18a9 9 0 0 1 18 0v33a19 19 0 1 1-18 0Z"/><path d="M54 33v31m16-39h8m-8 12h8" stroke-width="4"/><circle cx="54" cy="67" r="7" fill="white"/>',
+  mountain:'<path d="M4 82 32 41l12 15 15-29 37 55Z" fill="#8792bd" stroke="none"/><path d="M47 48 59 27l14 21-8-4-6 5-6-5Z" fill="white" stroke="none"/>',
+  wind:'<circle cx="50" cy="50" r="38"/><path d="M50 70V31m-13 13 13-13 13 13" class="four-arrow"/>'
+ };
+ var labels={cloud:"Bewolkt",sun:"Zonnig",part:"Zon en wolken",snow:"Sneeuw",rain:"Regen",thermo:"Minimum- en maximumtemperatuur",mountain:"Sneeuwvalgrens",wind:"Windrichting en windkracht"};
+ function icon(name,angle){
+   var s=document.createElementNS(NS,"svg");
+   s.setAttribute("viewBox","0 0 100 100"); s.setAttribute("fill","none"); s.setAttribute("stroke", name==="sun"?"#ffd842":"white");s.setAttribute("stroke-width","5");
+   s.setAttribute("stroke-linejoin","round");s.setAttribute("stroke-linecap","round");s.setAttribute("role","img");s.setAttribute("aria-label",labels[name]);
+   s.innerHTML=svgArt[name];
+   if(name==="wind") {
+    var a=s.querySelector(".four-arrow");
+    if(Number.isFinite(angle))a.setAttribute("transform","rotate("+((angle+180)%360)+",50,50)");else a.remove();
+   }
+   return s;
+ }
+ function elem(tag,s,cl){var x=document.createElement(tag);if(s)x.textContent=s;if(cl)x.className=cl;return x;}
+ function numbers(a){return (a||[]).filter(Number.isFinite);}
+ function values(a,idx){return (a?idx.map(function(i){return a[i];}):[]);}
+ function mean(a){return a.length?a.reduce(function(x,y){return x+y;},0)/a.length:null;}
+ function sum(a){return a.reduce(function(x,y){return x+y;},0);}
+ function dates(now){
+   var k=keyFormat.format(now||new Date()), mid=new Date(k+"T12:00Z");
+   return [1,2,3,4,5].map(function(i){return new Date(+mid+i*24*H);});
+ }
+ function localMidnight(key){
+   var guess=Date.parse(key+"T00:00Z");
+   var fmt=new Intl.DateTimeFormat("nl-NL",{timeZone:tz,hourCycle:"h23",hour:"2-digit"});
+   return guess-Number(fmt.format(new Date(guess)))*H;
+ }
+ function bft(kmh){
+   var t=[1,6,12,20,29,39,50,62,75,89,103,118];var i=t.findIndex(function(x){return kmh<x;});return i<0?12:i;
+ }
+ function sample(model,kind,day,next){
+   if(!model || !Array.isArray(model.tijden))return null;
+   var i=[], ri=[], start=localMidnight(keyFormat.format(day)), end=localMidnight(keyFormat.format(next));
+   var ts=model.tijden.map(Date.parse), step=(kind==="claef"?1:3)*H, prev=ts.filter(function(t){return t<=start;}).pop(), after=ts.find(function(t){return t>=end;});
+   ts.forEach(function(t,n){if(t>=start&&t<end)i.push(n);if(t>start&&t<=end)ri.push(n);});
+   if(!Number.isFinite(prev)||!Number.isFinite(after)||start-prev>=step||after-end>=step||!i.length||i.some(function(n,j){return j>0&&ts[n]-ts[i[j-1]]>step;}))return null;
+   if(ts[i[0]]-prev>step||after-ts[i[i.length-1]]>step)return null;
+   var r=kind==="claef"?model.reeks&&model.reeks.berg:model;
+   if(!r)return null;
+   var t=values(kind==="claef"?r.t:r.t&&r.t.berg,i), w=values(r.wind,i), cloud=numbers(values(r.bewolking,i));
+   var steps=kind==="claef"?r.neerslag:(r.neerslag_cum||[]).map(function(x,n,a){return n&&Number.isFinite(x)&&Number.isFinite(a[n-1])?Math.max(0,x-a[n-1]):null;});
+   var frozen=kind==="claef"?r.sneeuw_cm:r.sneeuw_cm&&r.sneeuw_cm.berg;
+   var precip=values(steps,ri), snowy=values(frozen,ri), wet=precip.length&&precip.every(Number.isFinite)?sum(precip):null, snow=snowy.length&&snowy.every(Number.isFinite)?sum(snowy):null;
+   var limit=numbers(ri.filter(function(n){return steps&&steps[n]>=.1;}).map(function(n){return r.sneeuwgrens&&r.sneeuwgrens[n];})).filter(function(x){return x>0;});
+   var wvals=numbers(w), wmax=wvals.length===w.length?Math.max.apply(null,wvals):null;
+   var direction=wmax>=1&&wmax!==null&&r.windrichting?r.windrichting[i[w.indexOf(wmax)]]:null, dirs=["N","NO","O","ZO","Z","ZW","W","NW"];
+   var cloudAvg=mean(cloud), wx=snow!==null&&snow>=.5?"snow":wet!==null&&wet>=.7?"rain":cloudAvg===null?null:cloudAvg<25?"sun":cloudAvg<72?"part":"cloud";
+   return { model:model.naam,low:t.every(Number.isFinite)?Math.min.apply(null,t):null,high:t.every(Number.isFinite)?Math.max.apply(null,t):null,weather:wx,limit:wet>=.7&&limit.length?Math.round(mean(limit)/100)*100:null,wind:Number.isFinite(wmax)?bft(wmax):null,angle:Number.isFinite(direction)?direction:null,dir:Number.isFinite(direction)?dirs[Math.round(direction/45)%8]:null };
+ }
+ function render(report,grid,help,now){
+   var day=dates(now), m=report.modellen||{}, g=report.gebied||{}, alt=g.punten&&g.punten.berg&&g.punten.berg.hoogte;
+   grid.replaceChildren();
+   var modelNames=new Set();
+   day.slice(0,4).forEach(function(d,i){
+    var r=sample(m.claef,"claef",d,day[i+1])||sample(m.ecmwf,"ecmwf",d,day[i+1])||{};
+    if(r.model)modelNames.add(r.model);
+    var c=elem("div",null,"ws-fourday-col");c.append(elem("h3",weekdayFormat.format(d)));
+    c.append(r.weather?Object.assign(icon(r.weather),{}):elem("span","—"));
+    if(r.weather)c.children[1].classList.add("ws-fourday-icon");
+    var row=function(n,s){var e=elem("div",null,"ws-fourday-row");e.append(icon(n),elem("span",s));return e;};
+    var f=function(x){return Number.isFinite(x)?Math.round(x)+"°":"—";};
+    c.append(row("thermo",f(r.low)+" / "+f(r.high)),row("mountain",Number.isFinite(r.limit)?r.limit+" m":"—"));
+    var wind=elem("div",null,"ws-fourday-row"), w=elem("span",null,"ws-fourday-windcopy");
+    w.append(elem("span",r.dir||"—"),elem("span",Number.isFinite(r.wind)?r.wind+" Bft":"—"));
+    wind.append(icon("wind",r.angle),w);c.append(wind);grid.append(c);
+   });
+   help.textContent=(Number.isFinite(alt)?"Temperatuur en weerbeeld bij het bergpunt ("+alt+" m). ":"")+"Bergsymbool: sneeuwvalgrens bij neerslag; — betekent geen bruikbare waarde. Wind op 10 m in het model, sterkste berekende gewone wind; windrichting geeft aan waar de wind vandaan komt. De pijl wijst waarheen de wind waait. "+(modelNames.size?"Modellen: "+Array.from(modelNames).join(", ")+".":"Geen vier volledige modeldagen beschikbaar.");
+ }
+ window.WSFourDay={render:render,sample:sample,dates:dates};
+})();

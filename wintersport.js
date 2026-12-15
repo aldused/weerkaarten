@@ -27,7 +27,10 @@
       $("err").hidden = true;
       S.detail = {};
       if (first) initControls();
-      if (S.view === "start") refreshPicks();
+      if (S.view === "start") {
+        refreshPicks();
+        if (!first && $("ws-four-detail").getAttribute("href")) showFourDay(decodeURIComponent($("ws-four-detail").getAttribute("href").slice(8)),false);
+      }
       renderAll();
     }).catch(function (e) {
       // laatste geldige set blijft staan; melding tonen
@@ -99,7 +102,7 @@
   function refreshPicks() {
     var panel = $("winter-picks");
     if (!S.winterPicks) {
-      S.winterPicks = []; panel.replaceChildren();
+      S.winterPicks = []; panel.replaceChildren(); initFourDay();
       PICK_GROUPS.forEach(function (group) {
         var items = S.data.gebieden.filter(function (g) { return g.land === group.country && /^[a-z0-9-]+$/.test(g.id); }).slice()
           .sort(function (a,b) { return a.naam.localeCompare(b.naam, "nl"); });
@@ -165,12 +168,55 @@
       if (fresh && typeof fresh.sneeuw_cm === "number" && Number.isFinite(fresh.sneeuw_cm) && g.punten && g.punten.berg && Number.isFinite(g.punten.berg.hoogte))
         target.append(elem("p","Verwachte verse sneeuw (48 uur): "+W.fmtCm(fresh.sneeuw_cm)+" cm · bergpunt "+g.punten.berg.hoogte+" m","meta"));
       var link = elem("a","Bekijk skigebied →"); link.href = "#gebied/" + encodeURIComponent(id); target.append(link);
+      var chart = elem("button","Open 4-daagse kaart","ws-four-open"); chart.type="button";
+      chart.addEventListener("click",function(){ showFourDay(id,true); }); target.append(chart);
     }).catch(function () {
       if (token !== slot.latest || slot.select.value !== id) return;
       var editorial = PICK_EDITORIAL[id] && editorCopy(PICK_EDITORIAL[id]);
       target.replaceChildren(elem("p",editorial || "Plaatsverwachting tijdelijk niet beschikbaar."));
       if (editorial) target.append(elem("p","Meetgegevens en modeldetails tijdelijk niet beschikbaar.","meta"));
       var link = elem("a","Bekijk skigebied →"); link.href = "#gebied/" + encodeURIComponent(id); target.append(link);
+    });
+  }
+
+  function initFourDay() {
+    var list=$("ws-four-choices"), input=$("ws-four-input");
+    var resorts=S.data.gebieden.slice().filter(function(g){return /^[a-z0-9-]+$/.test(g.id);}).sort(function(a,b){return a.naam.localeCompare(b.naam,"nl");});
+    var options=new Map();
+    resorts.forEach(function(g){
+      var label=g.naam+" ("+g.land+")";
+      var opt=elem("option");opt.value=label;list.append(opt);options.set(label,g.id);
+    });
+    input.addEventListener("input",function(){
+      if(options.has(input.value))showFourDay(options.get(input.value),false);
+    });
+    $("ws-four-form").addEventListener("submit",function(e){
+      e.preventDefault();
+      if(options.has(input.value))showFourDay(options.get(input.value),false);
+      else $("ws-four-status").textContent="Kies een skigebied uit de zoeklijst.";
+    });
+    showFourDay(byId("kitzbuehel")?"kitzbuehel":resorts[0]?.id,false);
+  }
+  var fourToken=0;
+  function showFourDay(id,focus) {
+    var g=byId(id);
+    if(!g||!window.WSFourDay)return;
+    var token=++fourToken, area=$("ws-fourday"), grid=$("ws-four-grid"), title=$("ws-four-title"), note=$("ws-four-note"), status=$("ws-four-status");
+    var link=$("ws-four-detail");
+    $("ws-four-input").value=g.naam+" ("+g.land+")";
+    title.textContent="Vooruitzichten "+(id==="kitzbuehel"?"Kitzbühel":g.naam);
+    grid.replaceChildren();note.textContent="";
+    status.textContent="Vierdaagse laden…";
+    link.href="#gebied/"+encodeURIComponent(id);
+    area.hidden=false;
+    if(focus){title.focus({preventScroll:true});area.scrollIntoView({block:"start"});}
+    (S.detail[id]?Promise.resolve(S.detail[id]):fetchJSON("gebied/"+id+".json")).then(function(d){
+      if(token!==fourToken)return;
+      S.detail[id]=d;
+      window.WSFourDay.render(d,grid,note);
+      status.textContent="";
+    }).catch(function(){
+      if(token===fourToken)status.textContent="Geen vierdaagse beschikbaar voor "+g.naam+".";
     });
   }
 
