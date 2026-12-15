@@ -15,7 +15,25 @@
    section.querySelector('[data-lead]').textContent=d.lead;
    var ref=document.createDocumentFragment();
    var regions=['Oostenrijk en Zwitserland','Franse Alpen','Italiaanse Alpen','Ardennen','Sauerland'];
-   d.paragraphs.forEach(function(s){
+   var highlights=section.querySelector('[data-austria]');
+   var places=['Bad Kleinkirchheim','Kitzbühel','Salzburg','Ischgl'];
+   var indices=places.map(function(place){
+    var prefix=place+':';
+    return d.paragraphs.findIndex(function(s){return s.startsWith(prefix)&&s.slice(prefix.length).trim();});
+   });
+   var showHighlights=highlights&&indices.every(function(i){return i>=0;});
+   if(showHighlights){
+    var cards=document.createDocumentFragment();
+    places.forEach(function(place,i){
+     var card=n('article','');
+     card.append(n('h4',place),n('p',d.paragraphs[indices[i]].slice(place.length+1).trim()));
+     cards.append(card);
+    });
+    highlights.querySelector('[data-austria-cards]').replaceChildren(cards);
+    highlights.hidden=false;
+   }
+   d.paragraphs.forEach(function(s,i){
+    if(showHighlights&&indices.includes(i))return;
     var region=regions.find(function(name){return s.startsWith(name+':');});
     var copy=region?s.slice(region.length+1).trim():'';
     if(region&&copy){ref.append(n('h3',region));ref.append(n('p',copy));}
