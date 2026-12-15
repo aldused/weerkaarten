@@ -11,8 +11,8 @@
   var H = { berg: "Bergstation", midden: "Middenstation", dal: "Dalstation" };
   var FLAG = { AT: "🇦🇹", CH: "🇨🇭", FR: "🇫🇷", IT: "🇮🇹", DE: "🇩🇪", SI: "🇸🇮", CZ: "🇨🇿", SK: "🇸🇰", PL: "🇵🇱", ES: "🇪🇸", AD: "🇦🇩", NO: "🇳🇴", SE: "🇸🇪", FI: "🇫🇮", BE: "🇧🇪" };
 
-  function fetchJSON(path) {
-    return fetch(DATA + "/" + path, { cache: "no-cache" }).then(function (r) {
+  function fetchJSON(path,force) {
+    return fetch(DATA + "/" + path + (force ? "?bijwerken=" + Date.now() : ""), { cache: force ? "no-store" : "no-cache" }).then(function (r) {
       if (!r.ok) throw new Error(path + ": HTTP " + r.status);
       return r.json();
     });
@@ -29,7 +29,7 @@
       if (first) initControls();
       if (S.view === "start") {
         refreshPicks();
-        if (!first && $("ws-four-detail").getAttribute("href")) showFourDay(decodeURIComponent($("ws-four-detail").getAttribute("href").slice(8)),false);
+        if (!first && S.fourId) showFourDay(S.fourId,false);
       }
       renderAll();
     }).catch(function (e) {
@@ -81,10 +81,16 @@
   }
 
   // ------------------------------------------------------------ startpagina
-  var PICK_GROUPS = [
-    { country: "AT", label: "Oostenrijk", defaults: ["bad-kleinkirchheim", "kitzbuehel", "salzburg-stad", "ischgl"] },
-    { country: "CH", label: "Zwitserland", defaults: ["zermatt", "davos-klosters", "st-moritz", "andermatt"] }
-  ];
+  var PICK_DEFAULTS = {
+    "at-alpen":["bad-kleinkirchheim","kitzbuehel","salzburg-stad","ischgl"],
+    "ch-alpen":["zermatt","davos-klosters","st-moritz","andermatt"],
+    "ardennen":["baraque-de-fraiture","ovifat","signal-de-botrange","baraque-michel"],
+    "sauerland":["winterberg","willingen","altastenberg","postwiese"]
+  };
+  var PICK_LABELS = {"at-alpen":"Oostenrijk", "ch-alpen":"Zwitserland", "ardennen":"Ardennen"};
+  function savedPick(k){try{return localStorage.getItem(k);}catch(_){return null;}}
+  function storePick(k,x){try{localStorage.setItem(k,x);}catch(_){}}
+  function regionLabel(r){return PICK_LABELS[r]||S.data.regios_meta[r].naam;}
   function elem(tag, copy, className) {
     var el = document.createElement(tag);
     if (copy) el.textContent = copy;
@@ -103,40 +109,51 @@
     var panel = $("winter-picks");
     if (!S.winterPicks) {
       S.winterPicks = []; panel.replaceChildren(); initFourDay();
-      PICK_GROUPS.forEach(function (group) {
-        var items = S.data.gebieden.filter(function (g) { return g.land === group.country && /^[a-z0-9-]+$/.test(g.id); }).slice()
-          .sort(function (a,b) { return a.naam.localeCompare(b.naam, "nl"); });
-        if (group.country === "AT") items.push({ id:"salzburg-stad", naam:"Salzburg (stad)" });
-        items.sort(function (a,b) { return a.naam.localeCompare(b.naam, "nl"); });
-        var block = elem("section", "", "ws-pick-country card");
-        block.append(elem("h2", FLAG[group.country] + " " + group.label));
-        var grid = elem("div", "", "ws-pick-grid");
-        group.defaults.forEach(function (id, index) {
-          var card = elem("article", "", "ws-pick-card");
-          var label = elem("label", "Plaats " + (index + 1), "meta");
-          var select = elem("select"); select.id = "ws-pick-" + group.country + "-" + index;
-          label.htmlFor = select.id;
-          select.setAttribute("aria-label", group.label + ": plaats " + (index + 1));
-          items.forEach(function (g) { var o = elem("option", g.naam); o.value = g.id; select.append(o); });
-          var key = "ws-start-pick-" + group.country + "-" + index;
-          var saved; try { saved = localStorage.getItem(key); } catch (_) {}
-          var has = function (x) { return items.some(function (g) { return g.id === x; }); };
-          if (has(saved)) select.value = saved; else if (has(id)) select.value = id;
-          var summary = elem("div", "", "ws-pick-copy"); summary.setAttribute("aria-live","polite"); summary.setAttribute("aria-atomic","true");
-          var slot = { select:select, summary:summary, latest:0 };
-          select.addEventListener("change", function () {
-            try { localStorage.setItem(key,select.value); } catch (_) {}
-            loadPick(slot);
+      var available=new Set(S.data.gebieden.filter(function(g){return /^[a-z0-9-]+$/.test(g.id);}).map(function(g){return g.regio;}));
+      var regions=Object.keys(S.data.regios_meta).filter(function(r){return available.has(r);});
+      ["at-alpen","ch-alpen"].forEach(function (initial,blockIndex) {
+        var block=elem("section","","ws-pick-country card"), header=elem("div","","ws-pick-head");
+        var heading=elem("h2"), regionPick=elem("select"), grid=elem("div","","ws-pick-grid");
+        var regionKey="ws-start-region-"+blockIndex, blockSlots=[];
+        var regionLabelNode=elem("label","Regio of land","meta");
+        regionPick.id="ws-region-"+blockIndex;regionLabelNode.htmlFor=regionPick.id;
+        regionPick.setAttribute("aria-label","Regio of land, blok "+(blockIndex+1));
+        var field=elem("div","","ws-pick-region");field.append(regionLabelNode,regionPick);
+        regions.forEach(function(r){var o=elem("option",regionLabel(r));o.value=r;regionPick.append(o);});
+        var saved=savedPick(regionKey); regionPick.value=regions.includes(saved)?saved:initial;
+        function renderRegion(){
+          var region=regionPick.value, label=regionLabel(region);
+          blockSlots.forEach(function(slot){++slot.latest;}); S.winterPicks=S.winterPicks.filter(function(slot){return !blockSlots.includes(slot);});
+          blockSlots=[];grid.replaceChildren();
+          var items=S.data.gebieden.filter(function(g){return g.regio===region&&/^[a-z0-9-]+$/.test(g.id);});
+          if(region==="at-alpen")items.push({id:"salzburg-stad",naam:"Salzburg (stad)"});
+          items.sort(function(a,b){return a.naam.localeCompare(b.naam,"nl");});
+          heading.textContent=(region==="at-alpen"?"🇦🇹 ":region==="ch-alpen"?"🇨🇭 ":"")+label;
+          var defs=PICK_DEFAULTS[region]||items.slice(0,4).map(function(x){return x.id;});
+          defs.slice(0,4).forEach(function(id,index){
+            var card=elem("article","","ws-pick-card"), caption=elem("label","Plaats "+(index+1),"meta");
+            var select=elem("select");select.id="ws-pick-"+blockIndex+"-"+index;caption.htmlFor=select.id;
+            select.setAttribute("aria-label",label+": plaats "+(index+1));
+            items.forEach(function(g){var o=elem("option",g.naam);o.value=g.id;select.append(o);});
+            var key="ws-start-pick-"+blockIndex+"-"+region+"-"+index;
+            var legacy=region==="at-alpen"?"AT":region==="ch-alpen"?"CH":"";
+            var saved=savedPick(key)||(legacy?savedPick("ws-start-pick-"+legacy+"-"+index):null);
+            var has=function(x){return items.some(function(g){return g.id===x;});};
+            if(has(saved))select.value=saved;else if(has(id))select.value=id;
+            var summary=elem("div","","ws-pick-copy");summary.setAttribute("aria-live","polite");summary.setAttribute("aria-atomic","true");
+            var slot={select:select,summary:summary,latest:0};
+            select.addEventListener("change",function(){storePick(key,select.value);loadPick(slot,true);});
+            blockSlots.push(slot);S.winterPicks.push(slot);card.append(caption,select,summary);grid.append(card);
           });
-          S.winterPicks.push(slot); card.append(label,select,summary); grid.append(card);
-        });
-        block.append(grid); panel.append(block);
+        }
+        regionPick.addEventListener("change",function(){storePick(regionKey,regionPick.value);renderRegion();blockSlots.forEach(function(slot){loadPick(slot,true);});});
+        header.append(heading,field);block.append(header,grid);panel.append(block);renderRegion();
       });
       document.body.classList.add("ws-picks-ready");
     }
-    S.winterPicks.forEach(loadPick);
+    S.winterPicks.forEach(function(slot){loadPick(slot);});
   }
-  function loadPick(slot) {
+  function loadPick(slot,force) {
     var id = slot.select.value, token = ++slot.latest, target = slot.summary;
     target.replaceChildren();
     if (id === "salzburg-stad") {
@@ -147,7 +164,7 @@
     var g = byId(id);
     if (!g) { target.append(elem("p", "Geen plaatsgegevens beschikbaar.")); return; }
     target.append(elem("p","Verwachting laden…","meta"));
-    (S.detail[id] ? Promise.resolve(S.detail[id]) : fetchJSON("gebied/" + id + ".json")).then(function (d) {
+    (!force && S.detail[id] ? Promise.resolve(S.detail[id]) : fetchJSON("gebied/" + id + ".json",force)).then(function (d) {
       if (token !== slot.latest || slot.select.value !== id) return;
       S.detail[id] = d;
       var period = d.tekst && (d.tekst.perioden || []).find(function(p){return p.id==="kort";});
@@ -187,6 +204,8 @@
       var label=g.naam+" ("+g.land+")";
       var opt=elem("option");opt.value=label;list.append(opt);options.set(label,g.id);
     });
+    var city=elem("option");city.value="Wenen (stad)";list.append(city);
+    options.set("Wenen (stad)","wenen");options.set("Wenen","wenen");
     input.addEventListener("input",function(){
       if(options.has(input.value))showFourDay(options.get(input.value),false);
     });
@@ -195,26 +214,35 @@
       if(options.has(input.value))showFourDay(options.get(input.value),false);
       else $("ws-four-status").textContent="Kies een skigebied uit de zoeklijst.";
     });
+    $("ws-four-refresh").addEventListener("click",function(){if(S.fourId)showFourDay(S.fourId,false,true);});
     showFourDay(byId("kitzbuehel")?"kitzbuehel":resorts[0]?.id,false);
   }
   var fourToken=0;
-  function showFourDay(id,focus) {
-    var g=byId(id);
+  function showFourDay(id,focus,force) {
+    var city=id==="wenen";
+    var g=city?{naam:"Wenen",land:"AT"}:byId(id);
     if(!g||!window.WSFourDay)return;
+    S.fourId=id;
     var token=++fourToken, area=$("ws-fourday"), grid=$("ws-four-grid"), title=$("ws-four-title"), note=$("ws-four-note"), status=$("ws-four-status");
     var link=$("ws-four-detail");
-    $("ws-four-input").value=g.naam+" ("+g.land+")";
+    $("ws-four-input").value=city?"Wenen (stad)":g.naam+" ("+g.land+")";
     title.textContent="Vooruitzichten "+(id==="kitzbuehel"?"Kitzbühel":g.naam);
     grid.replaceChildren();note.textContent="";
-    status.textContent="Vierdaagse laden…";
-    link.href="#gebied/"+encodeURIComponent(id);
+    status.textContent=force?"Nieuwste gegevens ophalen…":"Vierdaagse laden…";
+    link.hidden=city; link.href=city?"#gebieden":"#gebied/"+encodeURIComponent(id);
     area.hidden=false;
     if(focus){title.focus({preventScroll:true});area.scrollIntoView({block:"start"});}
-    (S.detail[id]?Promise.resolve(S.detail[id]):fetchJSON("gebied/"+id+".json")).then(function(d){
+    (!force&&S.detail[id]?Promise.resolve(S.detail[id]):fetchJSON((city?"stad/":"gebied/")+id+".json",force)).then(function(d){
       if(token!==fourToken)return;
       S.detail[id]=d;
       window.WSFourDay.render(d,grid,note);
-      status.textContent="";
+      var runs=[];
+      if(city&&d.modellen&&d.modellen.metno&&d.modellen.metno.run)runs.push("MET Norway: "+W.fmtRun(d.modellen.metno.run));
+      if(!city&&S.data.bronnen){
+        if(S.data.bronnen.ecmwf&&S.data.bronnen.ecmwf.run)runs.push("ECMWF: "+W.fmtRun(S.data.bronnen.ecmwf.run));
+        if(S.data.bronnen.claef&&S.data.bronnen.claef.run)runs.push("C-LAEF: "+W.fmtRun(S.data.bronnen.claef.run));
+      }
+      status.textContent=(force?"Bijgewerkt. ":"")+(runs.length?"Beschikbare modelruns: "+runs.join(" · "):"");
     }).catch(function(){
       if(token===fourToken)status.textContent="Geen vierdaagse beschikbaar voor "+g.naam+".";
     });
