@@ -88,6 +88,7 @@
     if (className) el.className = className;
     return el;
   }
+  var PICK_EDITORIAL = { "bad-kleinkirchheim":"Bad Kleinkirchheim", kitzbuehel:"Kitzbühel", "salzburg-stad":"Salzburg", ischgl:"Ischgl" };
   function editorCopy(name) {
     var box = document.querySelector("#ws-redactie [data-austria-cards]");
     var stamp = document.querySelector("#ws-redactie time");
@@ -147,8 +148,8 @@
       if (token !== slot.latest || slot.select.value !== id) return;
       S.detail[id] = d;
       var period = d.tekst && (d.tekst.perioden || []).find(function(p){return p.id==="kort";});
-      var editorialName = { "bad-kleinkirchheim":"Bad Kleinkirchheim", kitzbuehel:"Kitzbühel", ischgl:"Ischgl" }[id];
-      var short = period && period.tekst || (editorialName && editorCopy(editorialName)) || "Geen korte verwachting beschikbaar.";
+      var editorial = PICK_EDITORIAL[id] && editorCopy(PICK_EDITORIAL[id]);
+      var short = editorial || (period && period.tekst) || "Geen korte verwachting beschikbaar.";
       target.replaceChildren(elem("p",short));
       var used = new Set();
       ["berg","dal"].forEach(function (h) {
@@ -166,7 +167,9 @@
       var link = elem("a","Bekijk skigebied →"); link.href = "#gebied/" + encodeURIComponent(id); target.append(link);
     }).catch(function () {
       if (token !== slot.latest || slot.select.value !== id) return;
-      target.replaceChildren(elem("p","Plaatsverwachting tijdelijk niet beschikbaar."));
+      var editorial = PICK_EDITORIAL[id] && editorCopy(PICK_EDITORIAL[id]);
+      target.replaceChildren(elem("p",editorial || "Plaatsverwachting tijdelijk niet beschikbaar."));
+      if (editorial) target.append(elem("p","Meetgegevens en modeldetails tijdelijk niet beschikbaar.","meta"));
       var link = elem("a","Bekijk skigebied →"); link.href = "#gebied/" + encodeURIComponent(id); target.append(link);
     });
   }
@@ -213,7 +216,7 @@
     document.addEventListener("ws-editorial-ready", function () {
       if (!S.winterPicks) return;
       S.winterPicks.forEach(function (slot) {
-        if (slot.select.value === "salzburg-stad") loadPick(slot);
+        if (PICK_EDITORIAL[slot.select.value]) loadPick(slot);
       });
     });
   }
