@@ -82,7 +82,7 @@
       for(const col of ['Plaats','0 °C-niveau','Sneeuwvalgrens']){const th=node('th',col);th.scope='col';headrow.append(th);}
       thead.append(headrow);tab.append(thead,body);tableWrap.append(node('summary','Bekijk beide hoogtes per plaats'),tab);
       wrap.append(heading,controls,meta,panel,legend,key,tableWrap);
-      let mode='zero', pointRows=[], map=null, layer=null, selectedRun;
+      let mode='zero', pointRows=[], map=null, layer=null, overlay=null, grid=null, request=0, selectedRun;
       function paint(){
         const stamp=Number(times.value);
         zero.setAttribute('aria-pressed',String(mode==='zero'));snow.setAttribute('aria-pressed',String(mode==='snow'));
@@ -97,12 +97,12 @@
           if(s.state==='value'&&Number.isFinite(row.top)&&s.meters>row.top+50)
             snowcell.append(node('small','Boven de top van het skigebied'));
           const tr=node('tr');tr.append(name,node('td',short(z)),snowcell);body.append(tr);
-          if(!layer)continue;
+          if(!layer||(mode==='zero'&&grid))continue;
           const popup=node('div',null,'ws-height-popup');
           popup.append(node('strong',row.name),node('div','0 °C-niveau: '+short(z)),node('div','Sneeuwvalgrens: '+short(s)));
           if(i>=0&&Number.isFinite(row.m.neerslag_cum?.[i-1])&&Number.isFinite(row.m.neerslag_cum?.[i]))
             popup.append(node('small','Neerslag voorafgaande 3 uur: '+new Intl.NumberFormat('nl-NL',{maximumFractionDigits:1}).format(Math.max(0,row.m.neerslag_cum[i]-row.m.neerslag_cum[i-1]))+' mm'));
-          const icon=w.L.divIcon({className:'ws-height-pin ws-height-band-'+band(v),html:short(v),iconSize:[68,24],iconAnchor:[34,17]});
+          const icon=w.L.divIcon({className:'ws-height-pin ws-height-band-'+band(v),html:short(v),iconSize:[57,21],iconAnchor:[28,16]});
           const pin=w.L.marker(row.coords,{icon,alt:row.name+': '+short(v),title:row.name+' · '+short(v)}).bindPopup(popup).addTo(layer);
           pins.push(pin);
         }
@@ -112,9 +112,31 @@
           ' · '+count+'/'+idString.split(' ').length+' plaatsen met gegevens'+(skipped?' (enkele meetpunten ontbreken)':'')+warn;
         if(!map)tableWrap.open=true;
       }
-      zero.addEventListener('click',()=>{mode='zero';paint()});
-      snow.addEventListener('click',()=>{mode='snow';paint()});
-      times.addEventListener('change',paint);
+      const status=node('p','', 'meta ws-height-grid-status');status.setAttribute('role','status');
+      panel.after(status);
+      function redraw(){
+        if(!grid||!overlay||mode!=='zero')return;
+        const stats=w.WSFreezingGrid.draw(w.L,map,overlay,grid);
+        if(!stats){status.textContent='Geen geldige nulgradenwaarden in dit kaartbeeld.';return;}
+        status.textContent=stats.points+' zichtbare ECMWF-roosterpunten (0,1°) · '+
+          (stats.drawn?'contouren om de '+stats.interval+' m':'geen contourdoorsnijding binnen dit kaartbeeld')+
+          '. Getallen op de kaart zijn meters boven zee. De tabel toont aparte plaatsprofielen.';
+      }
+      function change(){
+        const token=++request;grid=null;if(overlay)overlay.clearLayers();
+        status.textContent='';paint();
+        if(mode!=='zero'||!w.WSFreezingGrid||!overlay)return;
+        status.textContent='ECMWF-rooster ophalen…';
+        w.WSFreezingGrid.fetchField(selectedRun,Number(times.value)).then(frame=>{
+          if(token!==request||mode!=='zero')return;
+          grid=frame;paint();redraw();
+        }).catch(()=>{
+          if(token===request)status.textContent='Geen rooster voor deze modelrun en dit tijdstip. De plaatswaarden blijven zichtbaar.';
+        });
+      }
+      zero.addEventListener('click',()=>{mode='zero';change()});
+      snow.addEventListener('click',()=>{mode='snow';change()});
+      times.addEventListener('change',change);
       wrap.loadWeatherMap=async()=>{
         try{
           const d=await load();
@@ -136,17 +158,19 @@
           for(const t of valid){const o=node('option',fmt.format(t)+' uur');o.value=String(t);times.append(o);}
           times.value=String(valid.find(t=>t>=now)??valid[0]);
           controls.hidden=legend.hidden=key.hidden=tableWrap.hidden=false;
-          if(w.L&&w.WeerlabOndergrond){
+          if(w.L&&w.WSFreezingGrid){
             panel.hidden=false;
             try{
               map=w.L.map(panel,{scrollWheelZoom:false,zoomSnap:.25,zoomDelta:.5,maxZoom:12});
               map.fitBounds(pointRows.map(p=>p.coords),{padding:[42,30],maxZoom:9});
-              w.WeerlabOndergrond.voegToe(map,{plaatsen:false});
+              w.WSFreezingGrid.basemap(w.L,map).catch(()=>{map?.getContainer().classList.add('ws-height-missing-base');});
               layer=w.L.layerGroup().addTo(map);
+              overlay=w.L.layerGroup().addTo(map);
+              map.on('moveend',redraw);
               if(typeof ResizeObserver==='function')new ResizeObserver(()=>map?.invalidateSize({pan:false})).observe(panel);
             }catch{if(map)map.remove();map=null;layer=null;panel.hidden=true;}
           }
-          paint();
+          change();
         }catch{meta.textContent='Voor deze regio zijn op dit moment geen actuele hoogtegegevens beschikbaar.';}
       };
       return wrap;
