@@ -64,7 +64,7 @@
     function build([label,region,idString]){
       const wrap=node('section',null,'ws-height-map');
       wrap.setAttribute('aria-label',label+': nulgradenniveau en sneeuwvalgrens');
-      const heading=node('h4',label+' · nulgradenniveau en sneeuwvalgrens');
+      const heading=node('h4',label);
       const controls=node('div',null,'ws-height-controls');
       const timeLabel=node('label','Geldig op ');const times=node('select');timeLabel.append(times);
       const modes=node('div',null,'ws-height-modes');modes.setAttribute('aria-label','Kaartlaag');
@@ -81,7 +81,15 @@
       const tab=node('table');const thead=node('thead'), headrow=node('tr'), body=node('tbody');
       for(const col of ['Plaats','0 °C-niveau','Sneeuwvalgrens']){const th=node('th',col);th.scope='col';headrow.append(th);}
       thead.append(headrow);tab.append(thead,body);tableWrap.append(node('summary','Bekijk beide hoogtes per plaats'),tab);
-      wrap.append(heading,controls,meta,panel,legend,key,tableWrap);
+      const note=node('div',null,'ws-height-foot');
+      const status=node('span','','ws-height-grid-status');status.setAttribute('role','status');
+      const toggler=node('label',null,'ws-height-grid-toggle'), pointCheckbox=node('input');pointCheckbox.type='checkbox';
+      toggler.append(pointCheckbox,node('span','Modelpunten'));toggler.hidden=true;
+      note.append(status,toggler);note.hidden=true;
+      const reading=node('output','','ws-height-pointer');reading.hidden=true;
+      panel.append(reading);
+      tableWrap.append(key);
+      wrap.append(heading,controls,panel,note,legend,tableWrap,meta);
       let mode='zero', pointRows=[], map=null, layer=null, overlay=null, grid=null, request=0, selectedRun;
       function paint(){
         const stamp=Number(times.value);
@@ -106,32 +114,43 @@
           const pin=w.L.marker(row.coords,{icon,alt:row.name+': '+short(v),title:row.name+' · '+short(v)}).bindPopup(popup).addTo(layer);
           pins.push(pin);
         }
-        const warn=map?'':' · Kaartondergrond niet beschikbaar; alle cijfers staan hieronder.';
+        const warn=map?'':' · Kaart niet beschikbaar; zie de tabel.';
         const skipped=idString.split(' ').length-pointRows.length;
-        meta.textContent='ECMWF IFS · run '+selectedRun.replace('T',' ').replace('Z',' UTC')+
-          ' · '+count+'/'+idString.split(' ').length+' plaatsen met gegevens'+(skipped?' (enkele meetpunten ontbreken)':'')+warn;
+        const runFmt=new Intl.DateTimeFormat('nl-NL',{timeZone:'UTC',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+        meta.textContent='ECMWF IFS · '+runFmt.format(Date.parse(selectedRun))+' UTC'+
+          (skipped?' · '+count+'/'+idString.split(' ').length+' punten beschikbaar':'')+warn;
+        legend.hidden=mode!=='snow';
         if(!map)tableWrap.open=true;
       }
-      const status=node('p','', 'meta ws-height-grid-status');status.setAttribute('role','status');
-      panel.after(status);
+      const meters=new Intl.NumberFormat('nl-NL',{useGrouping:'always'});
+      function resetPointer(){reading.hidden=true;reading.textContent='';}
       function redraw(){
         if(!grid||!overlay||mode!=='zero')return;
-        const stats=w.WSFreezingGrid.draw(w.L,map,overlay,grid);
-        if(!stats){status.textContent='Geen geldige nulgradenwaarden in dit kaartbeeld.';return;}
-        status.textContent=stats.points+' zichtbare ECMWF-roosterpunten (0,1°) · '+
-          (stats.drawn?'contouren om de '+stats.interval+' m':'geen contourdoorsnijding binnen dit kaartbeeld')+
-          '. Getallen op de kaart zijn meters boven zee. De tabel toont aparte plaatsprofielen.';
+        const stats=w.WSFreezingGrid.draw(w.L,map,overlay,grid,{points:pointCheckbox.checked});
+        toggler.hidden=!stats;
+        if(!stats){status.textContent='Geen geldige waarden in dit kaartbeeld.';return;}
+        const round=n=>meters.format(Math.round(n/50)*50);
+        const range=round(stats.min)===round(stats.max)?'Rond '+round(stats.min)+' m':round(stats.min)+'–'+round(stats.max)+' m in beeld';
+        status.textContent=stats.drawn?'Contouren om de '+stats.interval+' m':range;
       }
+      function inspect(e){
+        if(!grid||mode!=='zero')return;
+        const v=w.WSFreezingGrid.nearest(grid,e.latlng.lat,e.latlng.lng);
+        if(!v){resetPointer();return;}
+        reading.textContent=meters.format(Math.round(v.meters/50)*50)+' m · modelpunt';
+        reading.hidden=false;
+      }
+      pointCheckbox.addEventListener('change',redraw);
       function change(){
         const token=++request;grid=null;if(overlay)overlay.clearLayers();
-        status.textContent='';paint();
+        status.textContent='';note.hidden=mode!=='zero'||!overlay;toggler.hidden=true;resetPointer();paint();
         if(mode!=='zero'||!w.WSFreezingGrid||!overlay)return;
-        status.textContent='ECMWF-rooster ophalen…';
+        status.textContent='Contouren laden…';
         w.WSFreezingGrid.fetchField(selectedRun,Number(times.value)).then(frame=>{
           if(token!==request||mode!=='zero')return;
           grid=frame;paint();redraw();
         }).catch(()=>{
-          if(token===request)status.textContent='Geen rooster voor deze modelrun en dit tijdstip. De plaatswaarden blijven zichtbaar.';
+          if(token===request)status.textContent='Geen contouren voor dit tijdstip; plaatswaarden blijven zichtbaar.';
         });
       }
       zero.addEventListener('click',()=>{mode='zero';change()});
@@ -157,7 +176,7 @@
           if(!valid.length)throw Error('Oude modeldata');
           for(const t of valid){const o=node('option',fmt.format(t)+' uur');o.value=String(t);times.append(o);}
           times.value=String(valid.find(t=>t>=now)??valid[0]);
-          controls.hidden=legend.hidden=key.hidden=tableWrap.hidden=false;
+          controls.hidden=key.hidden=tableWrap.hidden=false;
           if(w.L&&w.WSFreezingGrid){
             panel.hidden=false;
             try{
@@ -166,7 +185,8 @@
               w.WSFreezingGrid.basemap(w.L,map).catch(()=>{map?.getContainer().classList.add('ws-height-missing-base');});
               layer=w.L.layerGroup().addTo(map);
               overlay=w.L.layerGroup().addTo(map);
-              map.on('moveend',redraw);
+              map.on('moveend',()=>{resetPointer();redraw();});
+              map.on('mousemove click',inspect);map.on('mouseout',resetPointer);
               if(typeof ResizeObserver==='function')new ResizeObserver(()=>map?.invalidateSize({pan:false})).observe(panel);
             }catch{if(map)map.remove();map=null;layer=null;panel.hidden=true;}
           }

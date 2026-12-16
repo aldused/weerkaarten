@@ -17,3 +17,11 @@ test('Alleen dezelfde run, hoogte-eenheid en geldigheid kunnen worden gebruikt',
  assert.throws(()=>selectFrame(m,key,run,stamp+1000*60*60));
  assert.throws(()=>selectFrame(m,key,'2026-12-15T12:00Z',stamp));
 });
+
+test('Aanwijzen toont het dichtstbijzijnde echte modelpunt; nul en buiten domein ontbreken',()=>{
+ const {nearest}=require('../wintersport-freezing-grid.js');
+ const m={g:{lat0:48,lon0:12,dlat:-.1,dlon:.1,nx:2,ny:2},q:Uint8Array.from([130,128,0,131])};
+ assert.deepEqual(nearest(m,47.99,12.01),{meters:3250,lat:48,lon:12});
+ assert.equal(nearest(m,47.90,12.01),null);
+ assert.equal(nearest(m,47,12),null);
+});

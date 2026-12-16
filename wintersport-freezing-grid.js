@@ -103,7 +103,16 @@
    const y0=Math.max(0,Math.floor((north-g.lat0)/g.dlat)),y1=Math.min(g.ny-1,Math.ceil((south-g.lat0)/g.dlat));
    return {x0,x1,y0,y1};
  }
- function draw(L,map,layer,field){
+ function nearest(field,lat,lon){
+   if(!field||![lat,lon].every(Number.isFinite))return null;
+   const {g,q}=field;
+   const x=Math.round((lon-g.lon0)/g.dlon),y=Math.round((lat-g.lat0)/g.dlat);
+   if(x<0||x>=g.nx||y<0||y>=g.ny)return null;
+   const n=q[y*g.nx+x]*25;
+   return n>0?{meters:n,lat:g.lat0+y*g.dlat,lon:g.lon0+x*g.dlon}:null;
+ }
+ function draw(L,map,layer,field,options={}){
+   const showPoints=options.points===true;
    layer.clearLayers();
    const {g,q}=field,{x0,x1,y0,y1}=boundsOf(g,map.getBounds().pad(.02));
    const loc=([y,x])=>[g.lat0+y*g.dlat,g.lon0+x*g.dlon];
@@ -111,7 +120,7 @@
    let min=Infinity,max=0;
    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const q=num(y,x);if(q>0){min=Math.min(min,q);max=Math.max(max,q);}}
    if(!Number.isFinite(min))return null;
-   const interval=max-min>900?250:100, occupied=[];
+   const interval=max-min>850?250:100, occupied=[];
    const sz=map.getSize();
    function reserve(p,wx,hy){
      const x=p.x,y=p.y;
@@ -132,9 +141,9 @@
      const lines=stitch(segments).filter(p=>p.length>2).map(p=>roundCorners(p).map(loc));
      if(!lines.length)continue;
      drawn++;
-     L.polyline(lines,{color:'#fff',weight:3.3,opacity:.83,interactive:false,smoothFactor:.35,lineJoin:'round'}).addTo(layer);
-     L.polyline(lines,{color:'#27496c',weight:1.55,opacity:.92,interactive:false,smoothFactor:.35,lineJoin:'round'}).addTo(layer);
-     for(const line of lines.sort((a,b)=>b.length-a.length).slice(0,sz.x<500?2:4)){
+     L.polyline(lines,{color:'#fcfbf6',weight:3,opacity:.86,interactive:false,smoothFactor:.5,lineJoin:'round'}).addTo(layer);
+     L.polyline(lines,{color:level%500===0?'#244867':'#426883',weight:level%500===0?1.9:1.35,opacity:.87,interactive:false,smoothFactor:.5,lineJoin:'round'}).addTo(layer);
+     for(const line of lines.sort((a,b)=>b.length-a.length).slice(0,1)){
        if(line.length<5)continue;
        for(const frac of [.5,.27,.68,.13,.86]){
          const xy=line[Math.floor(frac*(line.length-1))],p=map.latLngToContainerPoint(xy);
@@ -144,27 +153,22 @@
        }
      }
    }
-   let points=0,labels=0;
-   const mid=loc([Math.floor((y0+y1)/2),Math.floor((x0+x1)/2)]), center=map.latLngToContainerPoint(mid);
-   const p2=map.latLngToContainerPoint([mid[0],mid[1]+g.dlon]);
-   const p3=map.latLngToContainerPoint([mid[0]+g.dlat,mid[1]]);
-   const stride=Math.max(1,Math.ceil(13/Math.max(1,Math.min(Math.abs(p2.x-center.x),Math.abs(p3.y-center.y)))));
-   const startX=Math.ceil(x0/stride)*stride,startY=Math.ceil(y0/stride)*stride;
-   const lx=stride*Math.max(1,Math.ceil((sz.x<500?43:53)/(stride*Math.max(1,Math.abs(p2.x-center.x)))));
-   const ly=stride*Math.max(1,Math.ceil((sz.x<500?23:33)/(stride*Math.max(1,Math.abs(p3.y-center.y)))));
-   for(let y=startY;y<=y1;y+=stride)for(let x=startX;x<=x1;x+=stride){
-     const n=num(y,x);if(!n)continue;
-     const ll=loc([y,x]),p=map.latLngToContainerPoint(ll);
-     if(p.x<5||p.y<5||p.x>sz.x-5||p.y>sz.y-5)continue;
-     points++;
-     const b=Math.min(5,Math.max(0,Math.floor((n-500)/500)));
-     L.circleMarker(ll,{radius:2.35,color:'#f9fbfc',weight:1,fillColor:palette[b],fillOpacity:1,interactive:false}).addTo(layer);
-     const label=[p.x+20,p.y-4];
-     if(x%lx||y%ly||!reserve({x:label[0],y:label[1]},21,7))continue;
-     labels++;
-     L.marker(ll,{keyboard:false,interactive:false,icon:L.divIcon({className:'ws-height-grid-point',html:format.format(Math.round(n/50)*50),iconSize:[48,16],iconAnchor:[1,11]})}).addTo(layer);
+   let points=0;
+   if(showPoints){
+     const mid=loc([Math.floor((y0+y1)/2),Math.floor((x0+x1)/2)]), center=map.latLngToContainerPoint(mid);
+     const p2=map.latLngToContainerPoint([mid[0],mid[1]+g.dlon]);
+     const p3=map.latLngToContainerPoint([mid[0]+g.dlat,mid[1]]);
+     const stride=Math.max(1,Math.ceil(12/Math.max(1,Math.min(Math.abs(p2.x-center.x),Math.abs(p3.y-center.y)))));
+     for(let y=Math.ceil(y0/stride)*stride;y<=y1;y+=stride)for(let x=Math.ceil(x0/stride)*stride;x<=x1;x+=stride){
+       const n=num(y,x);if(!n)continue;
+       const ll=loc([y,x]),p=map.latLngToContainerPoint(ll);
+       if(p.x<5||p.y<5||p.x>sz.x-5||p.y>sz.y-5)continue;
+       points++;
+       const b=Math.min(5,Math.max(0,Math.floor((n-500)/500)));
+       L.circleMarker(ll,{radius:2,color:'#f9fbfc',weight:.6,fillColor:palette[b],fillOpacity:.54,interactive:false,className:'ws-height-sample'}).addTo(layer);
+     }
    }
-   return {interval,drawn,points};
+   return {interval,drawn,points,min,max};
  }
  function basemap(L,map){
    map.getContainer().style.background='#d7e8ef';
@@ -181,5 +185,5 @@
      map.attributionControl.addAttribution('Natural Earth 1:10m');
    });
  }
- return {selectFrame,cellLines,stitch,fetchField,draw,basemap};
+ return {selectFrame,cellLines,stitch,nearest,fetchField,draw,basemap};
 });
