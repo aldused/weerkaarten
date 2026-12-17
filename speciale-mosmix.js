@@ -148,7 +148,13 @@ function decodeNeerslag(j){
     const mm=i2(d.mm10),pct=u1(d.sneeuw_pct);
     if(mm.length!==n||pct.length!==n||Date.parse(d.start)!==middernacht(d.label)||
        Date.parse(d.eind)!==middernacht(plusDag(d.label)))throw Error('Onvolledig of verkeerd gedateerd neerslagveld');
-    return {...d,neerslagsom:c=>mm[c]>=0&&mm[c]<=20000?mm[c]/10:NaN,
+    const delen={};
+    for(const [id,raw] of Object.entries(d.dagdelen_mm10||{})){
+      const veld=i2(raw);
+      if(veld.length!==n)throw Error('Onvolledig neerslagrooster voor '+id);
+      delen[id]=c=>veld[c]>=0&&veld[c]<=20000?veld[c]/10:NaN;
+    }
+    return {...d,delen,neerslagsom:c=>mm[c]>=0&&mm[c]<=20000?mm[c]/10:NaN,
                  sneeuwkans:c=>pct[c]<=100?pct[c]:NaN};
   });
   return {...j,dagen};
@@ -302,7 +308,56 @@ function veldNaarCanvas(canvas, celWaarde, stops) {
   ctx.drawImage(klein, x0, y0, x1 - x0, y1 - y0);
   ctx.restore();
 }
+const basisKnop={tx:'Hoogste van de dag',tn:'Nachtminimum 18–09',neerslagsom:'Dagsom'};
+const perDeel=id=>id===S.param && Object.hasOwn(basisKnop,id) && S.dagdeel!=='dag';
+const omTien=id=>id==='tx' && S.dagdeel==='ochtend';
+function deelNaam(id,deel){
+  if(deel==='dag'&&basisKnop[id])return basisKnop[id];
+  if(id==='tx'&&deel==='ochtend')return 'Ochtend 10 uur';
+  return DAGDELEN.find(([k])=>k===deel)[1];
+}
+function uitleg(id){
+  if(!perDeel(id))return PARAMS[id].toelichting;
+  const bron=id==='neerslagsom'?'Neerslagsom · Weerlab-MOS':
+    (omTien(id)?'Temperatuur':PARAMS[id].naam)+' op 2 m · TX-MOS per uur';
+  return deelNaam(id,S.dagdeel)+' · Nederlandse tijd · '+bron;
+}
+function tijdvak(id,dag){
+  // Reken terug vanaf de volgende lokale middernacht vanwege zomer- en wintertijd.
+  const eind=middernacht(plusDag(dag)), uur=3600000;
+  if(omTien(id))return [eind-14*uur,eind-13*uur];
+  if(S.dagdeel==='nacht')return [middernacht(dag),eind-18*uur];
+  const start=eind-({ochtend:18,middag:12,avond:6}[S.dagdeel])*uur;
+  return [start,start+6*uur];
+}
+function deelVeld(id,dag){
+  if(id==='neerslagsom')return neerslagDag(dag)?.delen[S.dagdeel]||null;
+  const u=D.uur;
+  if(!u)return null;
+  const [start,eind]=tijdvak(id,dag);
+  const offsets=[];
+  for(let t=start;t<eind;t+=3600000){
+    const i=u.tijdMs.indexOf(t);
+    if(i>=0)offsets.push(i*u.C);
+  }
+  if(!offsets.length)return null;
+  const kies=id==='tn'?Math.min:Math.max;
+  const veld=c=>{
+    let v=id==='tn'?Infinity:-Infinity;
+    for(const offset of offsets)v=kies(v,v16(u.t2[offset+c]));
+    return v;
+  };
+  veld.onvolledig=offsets.length*3600000!==eind-start;
+  return veld;
+}
+// De dagtabellen blijven hun oorspronkelijke etmaal- en nachtwaarden gebruiken.
+function kaartWaarde(param,dag,st,veld){
+  if(!perDeel(param))return waarde(param,dag,st);
+  const v=st.cel==null?NaN:veld?.(st.cel);
+  return fin(v)?{v}:null;
+}
 function celFunctie(param, dag) {
+  if(perDeel(param))return deelVeld(param,dag);
   if(PARAMS[param].uur)return uurVeld(param,dag);
   if(PARAMS[param].schaal)return neerslagDag(dag)?.[param]||null;
   const p = PARAMS[param];
@@ -357,7 +412,7 @@ function tekenWeerbeeld(svg, st, code, temp) {
 function kaartTitel(param, dag) {
   if(PARAMS[param].uur)return {naam:tijd(dag),datum:fmtDag(new Date(dag),{weekday:'short',day:'numeric',month:'short'})};
   const p = PARAMS[param];
-  if (p.nacht) {
+  if (p.nacht && !perDeel(param)) {
     const n = nachtNa(dag), volgend = n?localDay(Date.parse(n.eind)):plusDag(dag);
     const naam = dag === S.vandaag ? 'Vannacht' : 'Nacht naar ' + fmtDag(volgend, { weekday: 'long' });
     return { naam, datum: fmtDag(dag, { weekday: 'short', day: 'numeric' }) + ' → ' + fmtDag(volgend, { weekday: 'short', day: 'numeric', month: 'short' }), sub:n?[n.start,n.eind].map(t=>tijd(t).split(' ')[0]).join('–'):'' };
@@ -402,13 +457,16 @@ function vulKaart(card, canvas, over, ext, param, dag) {
     else canvas.width=canvas.height=1;
     svgEl('path',{d:buitenPath,class:'base-grens'},over);
   }
-  const e=extremen(param,dag);
+  const e=extremen(param,dag,cf);
   const rooster=roosterExtremen(param,cf);
-  const aantal=tekenStations(over,param,dag,e,rooster);
+  const aantal=tekenStations(over,param,dag,e,rooster,cf);
   // tags
   const d = txDag(dag), n = nachtNa(dag);
   const tags = [];
-  if (p.bron === 'eigen' || p.bron === 'mix') {
+  if(perDeel(param)){
+    if(!aantal)tags.push(['nb','Dagdeel niet beschikbaar']);
+    else if(cf?.onvolledig)tags.push(['warn','Onvolledig dagdeel']);
+  }else if (p.bron === 'eigen' || p.bron === 'mix') {
     if (!aantal) tags.push(['nb', 'Geen Weerlab-MOS-verwachting voor deze ' + (p.nacht ? 'nacht' : 'dag')]);
     else if ((param === 'tx' || param === 'weerbeeld') && heeftMeting(d)) tags.push(['warn', 'Deels gemeten: tot ' + new Date(d.gemeten_tot_utc).toLocaleTimeString('nl-NL', { timeZone: TZ, hour: '2-digit', minute: '2-digit' })]);
     else if ((p.soort === 'wind' || p.soort === 'stoot') && S.dagdeel !== 'dag') { const per = windPerioden(dag).find(x => x.dagdeel === S.dagdeel); if (!per) tags.push(['nb', 'Dagdeel niet beschikbaar']); }
@@ -434,10 +492,10 @@ function vulKaart(card, canvas, over, ext, param, dag) {
 }
 
 // ── Landelijke extremen ────────────────────────────────────────────────────
-function extremen(param, dag) {
+function extremen(param, dag, veld) {
   const p = PARAMS[param];
   const rows = [];
-  for (const st of stationsVoor(param)) { const w = waarde(param, dag, st); if (w) rows.push({ st, ...w }); }
+  for (const st of stationsVoor(param)) { const w = veld===undefined?waarde(param,dag,st):kaartWaarde(param,dag,st,veld); if (w) rows.push({ st, ...w }); }
   const uit = { n: rows.length, rows };
   if (!rows.length) return uit;
   const sorted = [...rows].sort((a, b) => b.v - a.v);
@@ -464,8 +522,8 @@ function extremen(param, dag) {
   return uit;
 }
 const dagdeelNaam = { nacht: 'nacht', ochtend: 'ochtend', middag: 'middag', avond: 'avond' };
-function vulExtremen(ext, param, dag) {
-  const p = PARAMS[param], e = extremen(param, dag);
+function vulExtremen(ext, param, dag, e=extremen(param,dag)) {
+  const p = PARAMS[param];
   ext.replaceChildren();
   const rij = (cls, naam, val, valCls, titel) => {
     const i = el('i', cls), n = el('span', 'naam'), v = el('span', 'val ' + (valCls || ''));
@@ -481,7 +539,7 @@ function vulExtremen(ext, param, dag) {
       rij('laag', slot(e.laagAlle), f(e.laag.v) + ' °C', 'laag');
       const r3 = el('div', 'rij3');
       let extra = '';
-      if(p.uur||p.bron==='dwd')extra='Gemiddeld <b>'+f(e.gem)+' °C</b>';
+      if(perDeel(param)||p.uur||p.bron==='dwd')extra='Gemiddeld <b>'+f(e.gem)+' °C</b>';
       else if (p.nacht || param === 'tn' || param === 't10') extra = (param === 't10' ? 'Vorst aan de grond ' : 'Vorst ') + `<b>${e.vorst} van ${e.n}</b>`;
       else if (e.ijsdag) extra = `IJsdag <b>${e.ijsdag} van ${e.n}</b>`;
       else if (e.tropisch) extra = `Tropisch <b>${e.tropisch}</b> · zomers <b>${e.zomers}</b>`;
@@ -623,11 +681,11 @@ function kaartSelectie(id){
   return EXTREEM.map(st=>KAART.find(s=>s.knmi===st.naam)||st);
 }
 const meter=document.createElement('canvas').getContext('2d');
-function tekenStations(svg,param,dag,e,rooster){
+function tekenStations(svg,param,dag,e,rooster,cf){
   const p=PARAMS[param], rasterkaart=p.temperatuur||p.schaal, set=selectie(param,e), items=new Map();
   const ontbreekt=[];
   for(const st of kaartSelectie(param)){
-    const w=waarde(param,dag,st);
+    const w=kaartWaarde(param,dag,st,cf);
     if(w)items.set(st.knmi,{st,w});
     else ontbreekt.push(st);
   }
@@ -746,8 +804,8 @@ function bouwMenu(){
   }
   compact.onchange=()=>ga(compact.value);
   $('detail').hidden=!details[S.param];$('detail').href=details[S.param]||'#';
-  dd.hidden=!['bft','stoot'].includes(S.param);
-  if(!dd.hidden)for(const [id,naam] of DAGDELEN)knop(dd,naam,id===S.dagdeel,()=>{S.dagdeel=id;bouwMenu();renderGrid();renderStations()});
+  dd.hidden=!basisKnop[S.param]&&!['bft','stoot'].includes(S.param);
+  if(!dd.hidden)for(const [id] of DAGDELEN)knop(dd,deelNaam(S.param,id),id===S.dagdeel,()=>{S.dagdeel=id;kiesParam(S.param)});
   $('uren').hidden=!PARAMS[S.param].uur;
   document.querySelector('.sm-tijd').hidden=dd.hidden&&$('uren').hidden;
   if(!dd.hidden){
@@ -802,10 +860,14 @@ function uurKeuze(){
 let generatie=0,keuze=0;
 async function kiesParam(id){
   const n=++keuze;++generatie;
+  if(id!==S.param && !(basisKnop[id]&&basisKnop[S.param]) &&
+     !(['bft','stoot'].includes(id)&&['bft','stoot'].includes(S.param)))S.dagdeel='dag';
   S.param=id;bouwMenu();
+  const deelTemp=perDeel(id)&&id!=='neerslagsom';
   const grid=$('grid');grid.setAttribute('aria-busy','true');
-  if((PARAMS[id].uur&&!D[id])||(id==='zicht'&&!D.zicht)){status('','Gegevens laden…');$('sub').replaceChildren();grid.replaceChildren(...Array.from({length:PARAMS[id].uur?UREN_PER_PAGINA:MAX_DAGEN},()=>el('div','skelet')))}
+  if((deelTemp&&!D.uur)||(PARAMS[id].uur&&!D[id])||(id==='zicht'&&!D.zicht)){status('','Gegevens laden…');$('sub').replaceChildren();grid.replaceChildren(...Array.from({length:PARAMS[id].uur?UREN_PER_PAGINA:MAX_DAGEN},()=>el('div','skelet')))}
   try{
+    if(deelTemp)await laadUren('uur');
     if(id==='zicht'&&!D.zicht)await eenmaal('zicht',laadZicht);
     if(PARAMS[id].uur){
       await laadUren(id);
@@ -852,12 +914,12 @@ let lijnstand='provincies';
 try{lijnstand=localStorage.getItem('wl-temp-lijnen')||'provincies'}catch{}
 function renderSub(){
   const id=S.param,p=PARAMS[id],sub=$('sub'),leg=el('div','sm-legend');
-  const bron=p.schaal?D.neerslag:p.uur?D[id]:p.bron==='dwd'?D.dwd:p.nacht?D.nacht:id==='zicht'?D.zicht:['stoot','bft'].includes(id)?D.wind:D.tx;
+  const bron=perDeel(id)&&!p.schaal?D.uur:p.schaal?D.neerslag:p.uur?D[id]:p.bron==='dwd'?D.dwd:p.nacht?D.nacht:id==='zicht'?D.zicht:['stoot','bft'].includes(id)?D.wind:D.tx;
   const run=bron?.analyse_utc||bron?.run;
   const oud=leeftijdU(bron?.gemaakt_utc||run)>(p.schaal?3:bron===D.wind?30:bron===D.dwd?12:6);
   if(p.schaal)status(!bron?'fout':oud?'oud':'ok',bron?(oud?'Verouderd · ':'')+'Berekend '+datum(bron.gemaakt_utc):'Geen neerslaggegevens');
   else status(!run?'fout':oud?'oud':'ok',run?(oud?'Verouderd · ':'')+'Run '+datum(run)+(bron.gemaakt_utc?' · berekend '+datum(bron.gemaakt_utc):'')+(id==='weerbeeld'?' · DWD '+datum(D.dwd.run):''):'Geen run');
-  sub.replaceChildren(el('strong','',p.naam+' '+p.eenheid),el('span','',p.toelichting));
+  sub.replaceChildren(el('strong','',(omTien(id)?'Temperatuur':p.naam)+' '+p.eenheid),el('span','',uitleg(id)));
   const stops=id==='zicht'?klassen.map((k,i)=>[k,ZICHT_KLEUR[i]]):id==='bft'?BFT_KLEUR.map((c,i)=>[i,c]):p.stops;
   for(const [v,c] of stops||[]){
     const s=el('span','',String(v).replace('.',',')),i=el('i');i.style.background=c;s.prepend(i);leg.append(s);
@@ -896,13 +958,13 @@ function renderSub(){
     (p.bron==='dwd'?'Nederlandse uitersten over de Nederlandse DWD-stations van dezelfde run. Grensstations buiten Nederland tellen niet mee.':
     ['stoot','bft'].includes(id)?'Wind-MOS levert waarden voor 17 Nederlandse stations.':'De eerste regels onder de kaart tonen de uitersten van alle geldige Nederlandse roosterpunten. De plaatsnaam verwijst naar de dichtstbijzijnde plaats. De stationsregel vergelijkt de modelwaarden bij 34 KNMI-stations.')+
     ' Bij gedeelde uitersten toont de kaart één locatie en vermeldt de strook het aantal overige locaties. Klik op de kaart voor de volledige lijst. Alle tijden zijn Nederlands tenzij UTC is vermeld.'));
-  if(p.bron==='eigen'||p.bron==='mix'){
+  if(!perDeel(id)&&(p.bron==='eigen'||p.bron==='mix')){
     const indicatief=S.kaartDagen.filter(dag=>(id==='tx'||id==='weerbeeld')?txDag(dag)?.buiten_training:p.nacht&&nachtNa(dag)?.buiten_training);
     if(indicatief.length)bronInfo.append(el('p','', 'De verwachting voor '+indicatief.map(dag=>kaartTitel(id,dag).datum).join(', ')+' is indicatief en valt buiten het geverifieerde bereik.'));
   }
   if(id==='neerslagsom'){
     const uren=neerslagDag(S.vandaag)?.radar_uren;
-    bronInfo.append(el('p','','Weerlab combineert de neerslag per uur. De weging en correctie per model volgen uit eerdere afwijkingen ten opzichte van KNMI-metingen. Alleen volledige etmalen krijgen een som.'+
+    bronInfo.append(el('p','','Weerlab combineert de neerslag per uur. De weging en correctie per model volgen uit eerdere afwijkingen ten opzichte van KNMI-metingen. Alleen volledige tijdvakken krijgen een som.'+
       (uren?' Vandaag vervangen volledige KNMI-radarmetingen de modelwaarden waar beschikbaar ('+uren+' uur).':'')));
   }
   if(id==='sneeuwkans'){
@@ -1137,36 +1199,37 @@ function openDialoog(dag) {
 function vulDialoog() {
   const p = PARAMS[S.param], kop = kaartTitel(S.param, dlgDag);
   $('dlgTitel').textContent = kop.naam + ' · ' + kop.datum;
-  $('dlgSub').textContent = p.naam + ' · ' + p.toelichting;
+  $('dlgSub').textContent = perDeel(S.param)?uitleg(S.param):p.naam + ' · ' + p.toelichting;
   const map = $('dlgMap'); map.replaceChildren(bouwKaart(S.param, dlgDag, true));
   const i=S.kaartDagen.indexOf(dlgDag);
   $('dlgPrev').disabled=i<=0;
   $('dlgNext').disabled=i>=S.kaartDagen.length-1;
   $('dlgCount').textContent=(i+1)+' / '+S.kaartDagen.length;
   // extremen uitgebreid
-  const e = extremen(S.param, dlgDag), ext = $('dlgExt'); ext.replaceChildren();
-  const rooster=roosterExtremen(S.param,celFunctie(S.param,dlgDag));
+  const veld=celFunctie(S.param,dlgDag);
+  const e = extremen(S.param, dlgDag, veld), ext = $('dlgExt'); ext.replaceChildren();
+  const rooster=roosterExtremen(S.param,veld);
   if(rooster){
     const gridBox=el('div','sm-ext');
     toonRooster(gridBox,S.param,rooster,true);
     ext.append(el('h4','','Modelrooster · '+rooster.n+' punten'),gridBox,el('h4','','Stations · '+e.n));
   }
   if (e.n) {
-    const d = el('div', 'sm-ext'); if(!e.verschil||['kans','sneeuw'].includes(S.param))samenvatting(d,S.param,dlgDag,e);else vulExtremen(d, S.param, dlgDag); ext.append(d);
+    const d = el('div', 'sm-ext'); if(!e.verschil||['kans','sneeuw'].includes(S.param))samenvatting(d,S.param,dlgDag,e);else vulExtremen(d, S.param, dlgDag,e); ext.append(d);
     const extra = el('p', 'sm-note');
     const u = p.eenheid === '%' ? ' %' : ' ' + p.eenheid;
     const naamlijst = l => l.map(r => r.st.naam).join(', ');
     let txt = `Hoogste: ${naamlijst(e.hoogAlle)} · laagste: ${naamlijst(e.laagAlle)} · gemiddelde van ${e.n} stations ${nf(e.gem, p.dec === 0 && p.soort !== 'temp' ? 0 : 1)}${u}.`;
-    if (['tn','tx','weerbeeld','t10'].includes(S.param)) txt += ` Vorst ${e.vorst} · ≤ −5 °C ${e.matigeVorst} · ≤ −10 °C ${e.strengeVorst} · zomers ${e.zomers} · tropisch ${e.tropisch}.`;
+    if (!perDeel(S.param)&&['tn','tx','weerbeeld','t10'].includes(S.param)) txt += ` Vorst ${e.vorst} · ≤ −5 °C ${e.matigeVorst} · ≤ −10 °C ${e.strengeVorst} · zomers ${e.zomers} · tropisch ${e.tropisch}.`;
     if(S.param==='zicht')txt='Slechtste zicht · '+naamlijst(e.laagAlle);
     if(['rr','kans','sneeuw','bft','stoot'].includes(S.param))txt='Hoogste · '+naamlijst(e.hoogAlle);
     if(!e.verschil)txt='Gelijke waarde bij '+e.n+' stations.';
     extra.textContent = txt; ext.append(extra);
   } else ext.append(el('p', 'sm-note', 'Geen extremen beschikbaar.'));
   // stationstabel
-  const t = $('dlgTabel'); t.tHead.innerHTML = `<tr><th class="l">Station</th><th>${p.naam}</th>${p.soort === 'wind' ? '<th>Stoot</th>' : ''}</tr>`;
+  const t = $('dlgTabel'); t.tHead.innerHTML = `<tr><th class="l">Station</th><th>${omTien(S.param)?'10 uur':p.naam}</th>${p.soort === 'wind' ? '<th>Stoot</th>' : ''}</tr>`;
   const tb = t.tBodies[0]; tb.replaceChildren();
-  const rows = stationsVoor(S.param).map(st => ({ st, w: waarde(S.param, dlgDag, st) })).sort((a, b) => (b.w?.v ?? -1e9) - (a.w?.v ?? -1e9));
+  const rows = stationsVoor(S.param).map(st => ({ st, w: kaartWaarde(S.param, dlgDag, st,veld) })).sort((a, b) => (b.w?.v ?? -1e9) - (a.w?.v ?? -1e9));
   for (const { st, w } of rows) {
     const tr = el('tr'); tr.append(el('td', 'l', st.naam));
     let txt = '–';
@@ -1185,7 +1248,7 @@ function vulDialoog() {
 async function renderUur() {
   const box = $('dlgUur'), naam = $('dlgStation').value, st = stationsVoor(S.param).find(s => s.naam === naam);
   if (!st || st.cel == null) { box.textContent = 'Geen roostercel voor dit station.'; return; }
-  const nacht=PARAMS[S.param].nacht,bron=nacht||S.param==='grasuur'?'grasuur':'uur';
+  const nacht=PARAMS[S.param].nacht&&!perDeel(S.param),bron=nacht||S.param==='grasuur'?'grasuur':'uur';
   if(!D[bron]){
     box.textContent='Uurverloop laden…';
     try{await laadUren(bron)}catch(e){box.textContent='Uurverloop niet beschikbaar · '+e.message;return}
@@ -1197,12 +1260,16 @@ async function renderUur() {
   if(nacht&&(!periode||U.analyse_utc!==D.nacht.analyse_utc)){
     box.textContent='Geen bijpassend uurverloop voor deze nacht.';return;
   }
-  const t0=nacht?Date.parse(periode.start):middernacht(dag);
-  const t1=nacht?Date.parse(periode.eind):middernacht(plusDag(dag));
+  const [t0,t1]=perDeel(S.param)?tijdvak(S.param,dag):nacht?
+    [Date.parse(periode.start),Date.parse(periode.eind)]:[middernacht(dag),middernacht(plusDag(dag))];
   const veld=nacht&&!gras?U.lucht:U.t2;
   const reeks=U.tijdMs.map((t,i)=>({t,v:v16(veld[i*U.C+st.cel])})).filter(q=>q.t>=t0&&q.t<=t1&&fin(q.v));
   const vandaag=reeks.filter(q=>nacht||q.t<t1);
   if(!vandaag.length){box.textContent='Geen uurverwachting voor dit tijdvak.';return}
+  if(omTien(S.param)){
+    box.textContent=naam+' · 10 uur · '+nf(vandaag[0].v,1)+' °C';
+    return;
+  }
   const W=420,H=150,L=34,Rr=8,T=10,B=24;
   const vals = reeks.map(q => q.v); const vmin = Math.floor(Math.min(...vals) - 1), vmax = Math.ceil(Math.max(...vals) + 1);
   const x = t => L + (t - t0) / (t1 - t0) * (W - L - Rr), y = v => T + (1 - (v - vmin) / (vmax - vmin)) * (H - T - B);

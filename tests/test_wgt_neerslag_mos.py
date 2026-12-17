@@ -21,6 +21,17 @@ class Kans:
 
 
 class NeerslagTest(unittest.TestCase):
+    def test_period_sums(self):
+        for day, night in [("2026-03-29", 5), ("2026-10-25", 7), ("2026-12-17", 6)]:
+            start, end = mos.boundaries(pd.Timestamp(day, tz=mos.ZONE), 1)
+            ends = mos.endpoints(start, end)
+            rain = np.ones((2, len(ends)))
+            rain[1, night] = np.nan
+            parts = mos.period_sums(rain, ends)
+            self.assertEqual([v[0] for v in parts.values()], [night, 6, 6, 6])
+            self.assertTrue(np.isnan(parts["ochtend"][1]))
+            self.assertEqual(parts["nacht"][1], night)
+
     def setUp(self):
         self.params = {"snow": Kans(), "rain": {("a", 0): (.8, 3.), ("b", 0): (1., 1.)}}
         self.t = np.zeros((2, 24))

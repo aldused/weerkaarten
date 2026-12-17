@@ -423,6 +423,18 @@ def ensemble_snow(repo, dates, now, lat, lon, classifier):
 
 
 def daily_mix(fields, params, observed, ensemble=None):
+    hourly, chance, names, snow_names = hourly_mix(fields, params, observed, ensemble)
+    return hourly.sum(1), chance, names, snow_names
+
+
+def period_sums(hourly, ends):
+    # De uursom hoort bij het lokale beginuur, ook bij de klokwissel.
+    starts = (ends - pd.Timedelta(hours=1)).tz_convert(ZONE)
+    return {name: hourly[:, starts.hour // 6 == i].sum(1)
+            for i, name in enumerate(("nacht", "ochtend", "middag", "avond"))}
+
+
+def hourly_mix(fields, params, observed, ensemble=None):
     """Voeg eerst de modellen per uur samen. Vervang een gemeten uur precies één keer."""
     weight = np.zeros_like(observed, dtype=float)
     total = np.zeros_like(weight)
@@ -459,7 +471,7 @@ def daily_mix(fields, params, observed, ensemble=None):
             members[ok] += 1
     hourly = np.divide(total, weight, out=np.full_like(total, np.nan), where=weight > 0)
     measured = np.isfinite(observed) & (observed >= 0)
-    amount = np.where(measured, observed, hourly).sum(1)
+    amount = np.where(measured, observed, hourly)
     chance = np.divide(probability, members, out=np.full_like(probability, np.nan), where=members > 0)
     return amount, chance, names, snow_names
 
@@ -503,12 +515,15 @@ def forecast(root, params, now):
         ix = (hours > start) & (hours <= end)
         inputs = {m:(a[:,ix], b[:,ix], c[:,ix], l[ix]) for m,(a,b,c,l,_) in raw.items()}
         plume, cycle = ens.get(start, (None, None))
-        rr, snow, names, snow_names = daily_mix(inputs, params, measured[:,ix], plume)
+        hourly, snow, names, snow_names = hourly_mix(inputs, params, measured[:,ix], plume)
+        rr = hourly.sum(1)
+        parts = period_sums(hourly, hours[ix])
         measured_hours = hours[ix & np.isfinite(measured).any(0)]
         print(f"{start.date()} {int(ix.sum())} uur, {len(names)}/{len(snow_names)} modellen, "
               f"mm {np.isfinite(rr).sum()} cellen, sneeuw {np.isfinite(snow).sum()} cellen", flush=True)
         days.append(dict(label=str(start.date()), start=start.isoformat(), eind=end.isoformat(),
-                         mm10=encode(rr), sneeuw_pct=encode(snow, True), modellen=names,
+                         mm10=encode(rr), dagdelen_mm10={k: encode(v) for k, v in parts.items()},
+                         sneeuw_pct=encode(snow, True), modellen=names,
                          sneeuw_modellen=snow_names, ens_run=cycle, radar_uren=len(measured_hours)))
     # Een storing in één bron mag niet leiden tot een leeg gepubliceerd bestand.
     if not all(any((np.frombuffer(base64.b64decode(day[field]), dtype=dtype) != missing).mean() >= .9

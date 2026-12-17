@@ -10,9 +10,9 @@ const document={
   querySelectorAll:()=>[]
 };
 // Test exact de productiecode met een klein rooster, zonder een browser of netwerk.
-const context={...window,window,document,atob,innerWidth:1000,WeerlabTemperatuurKaart:{},WeerlabMosStations:{KNMI:[]}};
+const context={...window,window,document,atob,innerWidth:1000,WeerlabTemperatuurKaart:{},WeerlabMosStations:{KNMI:[],temperatuur:v=>v/10}};
 vm.runInNewContext(bron('speciale-mosmix.js').replace('\ntoonPagina();',
-  '\nwindow.api={heeftMeting,decodeNeerslag,bouwCelIndex,roosterExtremen,celFunctie,waarde,heeftKaartwaarden,D};'),context);
+  '\nwindow.api={S,deelNaam,heeftMeting,decodeNeerslag,bouwCelIndex,roosterExtremen,celFunctie,waarde,heeftKaartwaarden,D};'),context);
 const api=window.api;
 const rooster={nx:3,ny:1,lat0:52,lon0:5,dlat:.05,dlon:.07,iy:[0,0,0],ix:[0,1,2]};
 const label='2026-12-17';
@@ -68,4 +68,32 @@ test('Een onvolledig toekomstig etmaal is geen meting en krijgt geen Invalid Dat
   for(const d of [{label,onvolledig:true},{...meting,label},{...meting,gemeten_stations:0},
     {...meting,gemeten_tot_utc:'ongeldig'},{...meting,gemeten_tot_utc:'2026-12-14T12:00:00Z'}])
     assert.equal(api.heeftMeting(d,nu),false);
+});
+test('Ochtend 10 uur volgt Nederlandse tijd, minimum gebruikt alle ochtenduren',()=>{
+  const {S,D,celFunctie,deelNaam}=api;
+  for(const [dag,utc] of [[label,9],['2026-03-29',8],['2026-10-25',9]]){
+    const uren=Array.from({length:24},(_,i)=>i);
+    D.uur={tijdMs:uren.map(h=>Date.parse(dag+'T00:00Z')+3600000*h),C:1,t2:uren.map(h=>10*h)};
+    S.param='tx';S.dagdeel='ochtend';
+    assert.equal(deelNaam(S.param,S.dagdeel),'Ochtend 10 uur');
+    assert.equal(celFunctie('tx',dag)(0),utc);
+    S.param='tn';
+    assert.equal(celFunctie('tn',dag)(0),utc-4);
+    S.param='tx';S.dagdeel='middag';
+    assert.equal(celFunctie('tx',dag)(0),utc+7);
+  }
+  S.dagdeel='dag';
+});
+test('Een ontbrekend dagdeel krijgt geen dagsom',()=>{
+  const j=bronbestand();
+  j.dagen[0].dagdelen_mm10={avond:Buffer.from(new Int16Array([0,31,-32768]).buffer).toString('base64')};
+  api.D.neerslag=api.decodeNeerslag(j);
+  api.S.param='neerslagsom';api.S.dagdeel='avond';
+  const veld=api.celFunctie('neerslagsom',label);
+  assert.equal(veld(1),3.1);
+  assert.ok(Number.isNaN(veld(2)));
+  api.S.dagdeel='nacht';
+  assert.equal(api.celFunctie('neerslagsom',label),null);
+  api.S.dagdeel='dag';
+  assert.equal(api.celFunctie('neerslagsom',label)(1),86.7);
 });
