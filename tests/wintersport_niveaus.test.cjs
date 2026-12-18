@@ -66,3 +66,22 @@ test("json en excel bevatten alle weergaven", async () => {
   assert.ok(j.dorp && j.top && j.gebied && j.lawine.let_op);
   const x = await X.maak(doc(), "alle", "xlsx", { lawine: true }); assert.equal(String.fromCharCode(x.data[0], x.data[1]), "PK");
 });
+
+test("landkaart: alleen stations bij dorp of in het gebied, nooit een modelgetal", () => {
+  const st = (naam, hoogte, hs) => ({ naam, hoogte, hs, tijd: "2026-12-18T16:00Z" });
+  const zones = [{ van: 1400, tot: 1900 }, { van: 1900, tot: 2400 }, { van: 2400, tot: 2900 }];
+  const doc = (m, dorp = 1440) => ({ dorp: { punt: { hoogte: dorp } }, gebied: { zones }, metingen: m });
+  let k = N.kaartSneeuw(doc({ dorp: { sneeuw: st("Dorp", 1440, 36) }, top: { sneeuw: null }, gebied: [st("Dorp", 1440, 36), st("Gütsch", 2209, 64)] }));
+  assert.deepStrictEqual([k.dal.naam, k.berg.naam], ["Dorp", "Gütsch"]);
+  k = N.kaartSneeuw(doc({ dorp: { sneeuw: null }, top: { sneeuw: null }, gebied: [st("Hoog", 2209, 64)] }));
+  assert.deepStrictEqual([k.dal, k.berg.naam], [null, "Hoog"]);
+  k = N.kaartSneeuw(doc({ dorp: { sneeuw: st("Dorp", 1440, 0) }, top: { sneeuw: st("Net erboven", 1560, 5) }, gebied: [] }));
+  assert.deepStrictEqual([k.dal.hs, k.berg], [0, null]);
+  k = N.kaartSneeuw(doc({ dorp: { sneeuw: null }, top: { sneeuw: null }, gebied: [st("Halverwege", 1750, 30), st("Hoog", 2500, 90)] }));
+  assert.deepStrictEqual([k.dal, k.berg.naam], [null, "Hoog"]);
+  k = N.kaartSneeuw(doc({ dorp: { sneeuw: null }, top: { sneeuw: null }, gebied: [st("Buurdorp", 1500, 20)] }));
+  assert.deepStrictEqual([k.dal.naam, k.berg], ["Buurdorp", null]);
+  k = N.kaartSneeuw(doc({ dorp: null, top: null, gebied: [] }));
+  assert.deepStrictEqual(k, { dal: null, berg: null });
+  assert.deepStrictEqual(N.kaartSneeuw({}), { dal: null, berg: null });
+});

@@ -5,7 +5,7 @@
   var params = new URLSearchParams(location.search);
   var DATA = (params.get("data") || "https://data.weerlab.nl/wintersport").replace(/\/$/, "");
   var REFRESH_MS = 5 * 60 * 1000;
-  var S = { data: null, tl: null, tlIdx: 0, map: null, markers: null, detail: {}, view: "start", play: null };
+  var S = { data: null, tl: null, tlIdx: 0, map: null, markers: null, detail: {}, niveau: {}, view: "start", play: null };
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s === null || s === undefined ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
   var H = { berg: "Bergstation", midden: "Middenstation", dal: "Dalstation" };
@@ -25,7 +25,7 @@
       var first = !S.data;
       S.data = d; S.tl = null;
       $("err").hidden = true;
-      S.detail = {};
+      S.detail = {}; S.niveau = {};
       if (first) initControls();
       if (S.view === "start") {
         refreshPicks();
@@ -175,41 +175,25 @@
     S.winterPicks.forEach(function(slot){loadPick(slot);});
   }
   function depthText(cm){return cm>0&&cm<1?"<1 cm":Math.round(cm).toLocaleString("nl-NL")+" cm";}
-  function snowDepth(target, data) {
-    var measurements=data.gebied.meting, used=new Set(), measured=[], absent=[];
-    [["berg","Top"],["dal","Dal"]].forEach(function(pair){
-      var m=measurements&&measurements[pair[0]], key=m&&[m.id||m.naam,m.hoogte].join("/");
-      if(m&&Number.isFinite(m.hs)&&m.hs>=0&&Number.isFinite(m.hoogte)&&!used.has(key)){
-        measured.push([pair[1],m]);used.add(key);
-      }else absent.push(pair[1].toLowerCase());
-    });
-    var glyph=elem("span","◭","ws-pick-mountain");glyph.setAttribute("aria-hidden","true");target.append(glyph);
-    measured.forEach(function(pair){
-      var m=pair[1], group=elem("span","","ws-pick-depth");
-      group.append(elem("strong",pair[0]),elem("span",depthText(m.hs)));
-      group.title="Gemeten · "+m.hs.toLocaleString("nl-NL")+" cm · "+(m.naam?m.naam+" · ":"")+m.hoogte+" m"+(m.tijd?" · "+W.fmtTime(m.tijd):"");
-      target.append(group);
-    });
-    if(!absent.length)return;
-    var fallback=W.modelSnowDepth(data.modellen?.ecmwf,S.data?.bronnen?.ecmwf);
-    var missingText=measured.length?"Geen aparte "+absent[0]+"meting":"Geen top- of dalmeting";
-    if(!fallback){
-      target.append(elem("span",missingText+" · geen actueel modelcijfer","ws-pick-loading"));
+  function snowDepth(target, niv) {
+    // Alleen metingen van stations bij het dorp of in het skigebied zelf (niveau/<id>.json);
+    // elk getal krijgt stationsnaam en hoogte. Geen station = geen getal.
+    var N=window.WSNiveau, k=niv&&N?N.kaartSneeuw(niv):null;
+    if(!k||(!k.dal&&!k.berg)){
+      target.append(elem("span",k?"Geen actuele sneeuwmeting in dit gebied":"Sneeuwmeting nu niet beschikbaar","ws-pick-loading"));
       return;
     }
-    var group=elem("span","","ws-pick-model");
-    var label=elem("span","","ws-pick-depth");
-    label.append(elem("strong","Model sneeuwdek"),elem("span",depthText(fallback.cm)));
-    var timezone=data.gebied.land==="FI"?"Europe/Helsinki":"Europe/Amsterdam";
-    var valid=W.fmtTime(fallback.tijd,{timeZone:timezone,weekday:undefined});
-    var sub=elem("small","Modelhoogte "+fallback.hoogte.toLocaleString("nl-NL")+" m · "+valid,"ws-pick-model-meta");
-    group.title=missingText+" · "+fallback.naam+" · geldt voor "+valid+" (lokale tijd)";
-    group.append(label,sub);target.append(group);
-    // Keep unavailable elevations explicit for screen readers too; no model
-    // number is ever inserted in a Top or Dal measurement slot.
-    var note=elem("small",missingText,"ws-pick-model-meta");
-    if(measured.length)target.append(note);
-    else group.setAttribute("aria-label",missingText+"; model sneeuwdek "+depthText(fallback.cm)+", "+sub.textContent);
+    var glyph=elem("span","◭","ws-pick-mountain");glyph.setAttribute("aria-hidden","true");target.append(glyph);
+    [["Dal",k.dal],["Berg",k.berg]].forEach(function(pair){
+      var m=pair[1];
+      if(!m)return;
+      var group=elem("span","","ws-pick-model"), label=elem("span","","ws-pick-depth");
+      label.append(elem("strong",pair[0]),elem("span",depthText(m.hs)));
+      var sub=elem("small",m.naam+" · "+Math.round(m.hoogte).toLocaleString("nl-NL")+" m","ws-pick-model-meta");
+      group.title="Gemeten "+N.tijd(m.tijd,niv.tijdzone)+" · "+(m.bron||"")+(m.net?" "+m.net:"");
+      group.append(label,sub);target.append(group);
+    });
+    if(!k.dal||!k.berg)target.append(elem("small",k.dal?"Geen bergmeting":"Geen dalmeting","ws-pick-model-meta"));
   }
   function loadPick(slot,force) {
     var id=slot.select.value, token=++slot.latest, target=slot.summary, desc=slot.description;
@@ -232,7 +216,10 @@
       if(token!==slot.latest||slot.select.value!==id)return;
       if(d.gebied?.id!==id)throw Error("Andere plaats ontvangen");
       S.detail[id]=d;
-      target.replaceChildren();snowDepth(target,d);
+      (force||!S.niveau[id]?fetchJSON("niveau/"+id+".json",force).then(function(n){if(n.id!==id)throw Error("Andere plaats ontvangen");S.niveau[id]=n;return n;}):Promise.resolve(S.niveau[id])).catch(function(){return null;}).then(function(n){
+        if(token!==slot.latest||slot.select.value!==id)return;
+        target.replaceChildren();snowDepth(target,n);
+      });
       var period=d.tekst&&(d.tekst.perioden||[]).find(function(p){return p.id==="kort";});
       var editorial=PICK_EDITORIAL[id]&&editorCopy(PICK_EDITORIAL[id]);
       desc.append(elem("h3",placeName),elem("p",editorial||period?.tekst||"Geen korte verwachting beschikbaar."));

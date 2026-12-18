@@ -207,6 +207,22 @@
     (m.gebied || []).forEach(function (s) { if (!uit.some(function (u) { return u.s.naam === s.naam && u.s.hoogte === s.hoogte; })) uit.push({ waar: "Skigebied", s: s }); });
     return uit;
   }
+  /* Sneeuwhoogte voor de landkaarten: alleen stations die echt bij het dorp of in het skigebied liggen.
+     Geen station = geen getal; een modelwaarde komt hier nooit in de plaats van een meting. */
+  function kaartSneeuw(doc) {
+    var m = doc.metingen || {}, z = (doc.gebied && doc.gebied.zones) || [], lijst = (m.gebied || []).filter(function (s) { return ok(s.hs); });
+    var dal = m.dorp && m.dorp.sneeuw && ok(m.dorp.sneeuw.hs) ? m.dorp.sneeuw : null;
+    var laag = doc.dorp ? doc.dorp.punt.hoogte : z.length ? z[0].van : null;       // 'dal' mag niet halverwege de berg liggen
+    if (!dal && laag !== null && lijst.length && Math.abs(lijst[0].hoogte - laag) <= 250) dal = lijst[0];
+    var berg = m.top && m.top.sneeuw && ok(m.top.sneeuw.hs) ? m.top.sneeuw : null;
+    var onder = dal ? dal.hoogte : doc.dorp ? doc.dorp.punt.hoogte : null;
+    if (!berg && z.length > 1 && lijst.length) {
+      var hoog = lijst[lijst.length - 1];
+      if (hoog.hoogte >= z[1].van) berg = hoog;
+    }
+    if (berg && (berg === dal || (onder !== null && berg.hoogte - onder < 200))) berg = null;
+    return { dal: dal, berg: berg };
+  }
   function nieuw(s) {
     if (ok(s.hn24)) return { t: cm(s.hn24), s: "verse sneeuw, door de dienst opgegeven" };
     if (ok(s.hs_d24)) return { t: (s.hs_d24 >= 0 ? "+" : "−") + Math.round(Math.abs(s.hs_d24)) + " cm", s: "verandering sneeuwhoogte" };
@@ -214,7 +230,7 @@
   }
 
   var kern = { WEERGAVEN: WEERGAVEN, LAND: LAND, WEER: WEER, ZONE: ZONE, NIVEAU: NIVEAU, PROBLEEM: PROBLEEM, TENDENS: TENDENS, HELLINGEN: HELLINGEN, HELLING: HELLING, GEEN_BERICHT: GEEN_BERICHT, REGIONAAL: REGIONAAL, VELDEN: VELDEN, ICOON: ICOON,
-    tabel: tabel, lawineNu: lawineNu, grens: grens, dagdeel: dagdeel, volgorde: volgorde, reden: reden, hellingen: hellingen, svg: svg, gegevens: gegevens, sneeuwmetingen: sneeuwmetingen, nieuw: nieuw, heeft: heeft, tijd: tijd, run: run, sneeuwgrens: sneeuwgrens, nul: nul, cm: cm, mm: mm, graad: graad };
+    tabel: tabel, lawineNu: lawineNu, grens: grens, dagdeel: dagdeel, volgorde: volgorde, reden: reden, hellingen: hellingen, svg: svg, gegevens: gegevens, sneeuwmetingen: sneeuwmetingen, kaartSneeuw: kaartSneeuw, nieuw: nieuw, heeft: heeft, tijd: tijd, run: run, sneeuwgrens: sneeuwgrens, nul: nul, cm: cm, mm: mm, graad: graad };
   if (typeof module === "object" && module.exports) { module.exports = kern; return; }
 
   // ================================================================ pagina
