@@ -637,7 +637,7 @@
     // kerncijfers
     var cell = function (t, v, m) { return '<div class="kc"><span class="t">' + t + '</span><span class="v">' + v + "</span>" + (m ? '<span class="meta">' + m + "</span>" : "") + "</div>"; };
     var meas = function (h) { var m = g.meting && g.meting[h]; return m ? Math.round(m.hs) + " cm" : "—"; };
-    var measMeta = function (h) { var m = g.meting && g.meting[h]; return m ? esc(m.naam) + " " + Math.round(m.hoogte) + " m · " + W.fmtTime(m.tijd, { weekday: undefined }) : "geen meting ≤15 km"; };
+    var measMeta = function (h) { var m = g.meting && g.meting[h]; return m ? esc(m.naam) + " " + Math.round(m.hoogte) + " m · " + W.fmtTime(m.tijd, { weekday: undefined }) : "geen station op dit niveau"; };
     var s48 = W.sumOf(g, 48), s48d = W.sumOf(g, 48, "dal");
     var kc = '<div class="kc-row">' +
       cell("Temp. dal (24 u)", W.fmtT(k.tmin_dal) + " / " + W.fmtT(k.tmax_dal), P.dal.hoogte + " m") +
