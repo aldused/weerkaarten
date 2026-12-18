@@ -257,10 +257,11 @@
     });
     var cities=elem("optgroup");cities.label="Steden";
     var city=elem("option","Wenen (stad)");city.value="wenen";cities.append(city);input.append(cities);
-    input.addEventListener("change",function(){showFourDay(input.value,false);});
+    input.addEventListener("change",function(){if(window.WSNiveau)window.WSNiveau.plaats(input.value);showFourDay(input.value,false);});
     $("ws-four-form").addEventListener("submit",function(e){e.preventDefault();});
     $("ws-four-refresh").addEventListener("click",function(){if(S.fourId)showFourDay(S.fourId,false,true);});
-    showFourDay(byId("kitzbuehel")?"kitzbuehel":resorts[0]?.id,false);
+    var eerder=window.WSNiveau&&window.WSNiveau.plaats();
+    showFourDay(eerder&&(eerder==="wenen"||byId(eerder))?eerder:byId("kitzbuehel")?"kitzbuehel":resorts[0]?.id,false);
   }
   var fourToken=0;
   function showFourDay(id,focus,force) {
@@ -271,12 +272,33 @@
     var token=++fourToken, area=$("ws-fourday"), grid=$("ws-four-grid"), title=$("ws-four-title"), note=$("ws-four-note"), status=$("ws-four-status");
     var link=$("ws-four-detail");
     $("ws-four-input").value=id;
-    title.textContent="Vooruitzichten "+g.naam.replace(/\s*\([^)]*\)\s*$/, "");
-    grid.replaceChildren();note.textContent="";
-    status.textContent=force?"Nieuwste gegevens ophalen…":"Vierdaagse laden…";
+    var N=window.WSNiveau, zelfde=N&&area.dataset.plaats===id&&area.classList.contains("wsn-aan");
+    area.dataset.plaats=id;
+    if(!zelfde){
+      if(N)N.verberg();
+      title.textContent="Vooruitzichten "+g.naam.replace(/\s*\([^)]*\)\s*$/, "");
+      grid.replaceChildren();note.textContent="";
+    }
+    status.textContent=zelfde&&!force?"":force?"Nieuwste gegevens ophalen…":"Vierdaagse laden…";
     link.hidden=city; link.href=city?"#gebieden":"#gebied/"+encodeURIComponent(id);
     area.hidden=false;
     if(focus){title.focus({preventScroll:true});area.scrollIntoView({block:"start"});}
+    (city||!N?Promise.reject():fetchJSON("niveau/"+id+".json",force).then(function(d){
+      if(token!==fourToken)return;
+      if(d.id!==id)throw new Error("verkeerde plaats");
+      grid.replaceChildren();note.textContent="";
+      N.toon(d);
+      status.textContent=force?"Bijgewerkt.":"";
+    })).catch(function(e){
+      if(token!==fourToken)return;
+      if(zelfde){status.textContent="Bijwerken mislukt; de laatst geladen verwachting blijft zichtbaar.";return;}
+      if(N)N.verberg();
+      basisVierdaagse(id,g,city,force,token);
+    });
+  }
+  // Eenvoudige vierdaagse: Wenen, en terugval als er voor een gebied geen niveaubestand is.
+  function basisVierdaagse(id,g,city,force,token) {
+    var grid=$("ws-four-grid"), note=$("ws-four-note"), status=$("ws-four-status");
     (!force&&S.detail[id]?Promise.resolve(S.detail[id]):fetchJSON((city?"stad/":"gebied/")+id+".json",force)).then(function(d){
       if(token!==fourToken)return;
       S.detail[id]=d;
