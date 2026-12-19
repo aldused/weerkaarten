@@ -310,22 +310,25 @@ function veldNaarCanvas(canvas, celWaarde, stops) {
 }
 const basisKnop={tx:'Hoogste van de dag',tn:'Nachtminimum 18–09',neerslagsom:'Dagsom'};
 const perDeel=id=>id===S.param && Object.hasOwn(basisKnop,id) && S.dagdeel!=='dag';
-const omTien=id=>id==='tx' && S.dagdeel==='ochtend';
+const ochtendTijden={ochtend:'10 uur',twaalf:'12 uur'};
+const ochtendTijd=id=>id==='tx' && ochtendTijden[S.dagdeel];
+const txDelen=DAGDELEN.flatMap(([id])=>id==='ochtend'?Object.keys(ochtendTijden):[id]);
 function deelNaam(id,deel){
   if(deel==='dag'&&basisKnop[id])return basisKnop[id];
-  if(id==='tx'&&deel==='ochtend')return 'Ochtend 10 uur';
+  if(id==='tx'&&ochtendTijden[deel])return 'Ochtend '+ochtendTijden[deel];
   return DAGDELEN.find(([k])=>k===deel)[1];
 }
 function uitleg(id){
   if(!perDeel(id))return PARAMS[id].toelichting;
   const bron=id==='neerslagsom'?'Neerslagsom · Weerlab-MOS':
-    (omTien(id)?'Temperatuur':PARAMS[id].naam)+' op 2 m · TX-MOS per uur';
+    (ochtendTijd(id)?'Temperatuur':PARAMS[id].naam)+' op 2 m · TX-MOS per uur';
   return deelNaam(id,S.dagdeel)+' · Nederlandse tijd · '+bron;
 }
 function tijdvak(id,dag){
   // Reken terug vanaf de volgende lokale middernacht vanwege zomer- en wintertijd.
   const eind=middernacht(plusDag(dag)), uur=3600000;
-  if(omTien(id))return [eind-14*uur,eind-13*uur];
+  if(id==='tx' && S.dagdeel==='twaalf')return [eind-12*uur,eind-11*uur];
+  if(ochtendTijd(id))return [eind-14*uur,eind-13*uur];
   if(S.dagdeel==='nacht')return [middernacht(dag),eind-18*uur];
   const start=eind-({ochtend:18,middag:12,avond:6}[S.dagdeel])*uur;
   return [start,start+6*uur];
@@ -805,7 +808,8 @@ function bouwMenu(){
   compact.onchange=()=>ga(compact.value);
   $('detail').hidden=!details[S.param];$('detail').href=details[S.param]||'#';
   dd.hidden=!basisKnop[S.param]&&!['bft','stoot'].includes(S.param);
-  if(!dd.hidden)for(const [id] of DAGDELEN)knop(dd,deelNaam(S.param,id),id===S.dagdeel,()=>{S.dagdeel=id;kiesParam(S.param)});
+  const delen=S.param==='tx'?txDelen:DAGDELEN.map(([id])=>id);
+  if(!dd.hidden)for(const id of delen)knop(dd,deelNaam(S.param,id),id===S.dagdeel,()=>{S.dagdeel=id;kiesParam(S.param)});
   $('uren').hidden=!PARAMS[S.param].uur;
   document.querySelector('.sm-tijd').hidden=dd.hidden&&$('uren').hidden;
   if(!dd.hidden){
@@ -862,6 +866,7 @@ async function kiesParam(id){
   const n=++keuze;++generatie;
   if(id!==S.param && !(basisKnop[id]&&basisKnop[S.param]) &&
      !(['bft','stoot'].includes(id)&&['bft','stoot'].includes(S.param)))S.dagdeel='dag';
+  if(id!=='tx'&&S.dagdeel==='twaalf')S.dagdeel='ochtend';
   S.param=id;bouwMenu();
   const deelTemp=perDeel(id)&&id!=='neerslagsom';
   const grid=$('grid');grid.setAttribute('aria-busy','true');
@@ -919,7 +924,7 @@ function renderSub(){
   const oud=leeftijdU(bron?.gemaakt_utc||run)>(p.schaal?3:bron===D.wind?30:bron===D.dwd?12:6);
   if(p.schaal)status(!bron?'fout':oud?'oud':'ok',bron?(oud?'Verouderd · ':'')+'Berekend '+datum(bron.gemaakt_utc):'Geen neerslaggegevens');
   else status(!run?'fout':oud?'oud':'ok',run?(oud?'Verouderd · ':'')+'Run '+datum(run)+(bron.gemaakt_utc?' · berekend '+datum(bron.gemaakt_utc):'')+(id==='weerbeeld'?' · DWD '+datum(D.dwd.run):''):'Geen run');
-  sub.replaceChildren(el('strong','',(omTien(id)?'Temperatuur':p.naam)+' '+p.eenheid),el('span','',uitleg(id)));
+  sub.replaceChildren(el('strong','',(ochtendTijd(id)?'Temperatuur':p.naam)+' '+p.eenheid),el('span','',uitleg(id)));
   const stops=id==='zicht'?klassen.map((k,i)=>[k,ZICHT_KLEUR[i]]):id==='bft'?BFT_KLEUR.map((c,i)=>[i,c]):p.stops;
   for(const [v,c] of stops||[]){
     const s=el('span','',String(v).replace('.',',')),i=el('i');i.style.background=c;s.prepend(i);leg.append(s);
@@ -1227,7 +1232,7 @@ function vulDialoog() {
     extra.textContent = txt; ext.append(extra);
   } else ext.append(el('p', 'sm-note', 'Geen extremen beschikbaar.'));
   // stationstabel
-  const t = $('dlgTabel'); t.tHead.innerHTML = `<tr><th class="l">Station</th><th>${omTien(S.param)?'10 uur':p.naam}</th>${p.soort === 'wind' ? '<th>Stoot</th>' : ''}</tr>`;
+  const t = $('dlgTabel'); t.tHead.innerHTML = `<tr><th class="l">Station</th><th>${ochtendTijd(S.param)||p.naam}</th>${p.soort === 'wind' ? '<th>Stoot</th>' : ''}</tr>`;
   const tb = t.tBodies[0]; tb.replaceChildren();
   const rows = stationsVoor(S.param).map(st => ({ st, w: kaartWaarde(S.param, dlgDag, st,veld) })).sort((a, b) => (b.w?.v ?? -1e9) - (a.w?.v ?? -1e9));
   for (const { st, w } of rows) {
@@ -1260,16 +1265,17 @@ async function renderUur() {
   if(nacht&&(!periode||U.analyse_utc!==D.nacht.analyse_utc)){
     box.textContent='Geen bijpassend uurverloop voor deze nacht.';return;
   }
+  if(ochtendTijd(S.param)){
+    const v=deelVeld(S.param,dag)?.(st.cel);
+    box.textContent=fin(v)?naam+' · '+ochtendTijd(S.param)+' · '+nf(v,1)+' °C':'Geen uurverwachting voor dit tijdvak.';
+    return;
+  }
   const [t0,t1]=perDeel(S.param)?tijdvak(S.param,dag):nacht?
     [Date.parse(periode.start),Date.parse(periode.eind)]:[middernacht(dag),middernacht(plusDag(dag))];
   const veld=nacht&&!gras?U.lucht:U.t2;
   const reeks=U.tijdMs.map((t,i)=>({t,v:v16(veld[i*U.C+st.cel])})).filter(q=>q.t>=t0&&q.t<=t1&&fin(q.v));
   const vandaag=reeks.filter(q=>nacht||q.t<t1);
   if(!vandaag.length){box.textContent='Geen uurverwachting voor dit tijdvak.';return}
-  if(omTien(S.param)){
-    box.textContent=naam+' · 10 uur · '+nf(vandaag[0].v,1)+' °C';
-    return;
-  }
   const W=420,H=150,L=34,Rr=8,T=10,B=24;
   const vals = reeks.map(q => q.v); const vmin = Math.floor(Math.min(...vals) - 1), vmax = Math.ceil(Math.max(...vals) + 1);
   const x = t => L + (t - t0) / (t1 - t0) * (W - L - Rr), y = v => T + (1 - (v - vmin) / (vmax - vmin)) * (H - T - B);

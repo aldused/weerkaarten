@@ -69,7 +69,7 @@ test('Een onvolledig toekomstig etmaal is geen meting en krijgt geen Invalid Dat
     {...meting,gemeten_tot_utc:'ongeldig'},{...meting,gemeten_tot_utc:'2026-12-14T12:00:00Z'}])
     assert.equal(api.heeftMeting(d,nu),false);
 });
-test('Ochtend 10 uur volgt Nederlandse tijd, minimum gebruikt alle ochtenduren',()=>{
+test('Ochtend 10 en 12 uur volgen Nederlandse tijd, minimum gebruikt alle ochtenduren',()=>{
   const {S,D,celFunctie,deelNaam}=api;
   for(const [dag,utc] of [[label,9],['2026-03-29',8],['2026-10-25',9]]){
     const uren=Array.from({length:24},(_,i)=>i);
@@ -77,6 +77,14 @@ test('Ochtend 10 uur volgt Nederlandse tijd, minimum gebruikt alle ochtenduren',
     S.param='tx';S.dagdeel='ochtend';
     assert.equal(deelNaam(S.param,S.dagdeel),'Ochtend 10 uur');
     assert.equal(celFunctie('tx',dag)(0),utc);
+    S.dagdeel='twaalf';
+    assert.equal(deelNaam('tx',S.dagdeel),'Ochtend 12 uur');
+    assert.equal(celFunctie('tx',dag)(0),utc+2);
+    const tijden=D.uur.tijdMs;
+    D.uur.tijdMs=tijden.filter((_,i)=>i!==utc+2);
+    assert.equal(celFunctie('tx',dag),null);
+    D.uur.tijdMs=tijden;
+    S.dagdeel='ochtend';
     S.param='tn';
     assert.equal(celFunctie('tn',dag)(0),utc-4);
     S.param='tx';S.dagdeel='middag';
