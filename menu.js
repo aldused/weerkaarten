@@ -489,8 +489,9 @@
   }
   const normalize=value=>value.toLocaleLowerCase('nl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/mos[\s/-]*mix/g,'mosmix').replace(/[^a-z0-9]+/g,' ').trim();
   const searchIndex=new Map(products.map(p=>[p.id,normalize(p.name+' '+p.description+' '+p.keywords+' '+typeNames[p.type]+' '+categories[p.category].name+' '+({radar:'regen buien neerslag',nowcast:'regen buien neerslag verwachting',satelliet:'wolken',bliksem:'onweer ontladingen',actueel:'actueel temperatuur stations vandaag',normalen:'klimaat normaal',droogte:'droogte neerslagtekort'}[p.id]||''))]));
+  const plumeQuery=/^(?:weer)?pluim(?:en)?$/;
   const rankedTopics=[
-    [/^(?:weer)?pluim(?:en)?$/,['kansenpluim','pluim-viewer','pluim-ens6','pluimstudio']],
+    [plumeQuery,['pluim-ens6','kansenpluim','pluim-viewer','pluimstudio']],
     [/^(?:regen|bui|buien|neerslag|regenradar|buienradar|radar)$/,['radar','nowcast','modelkaarten']],
     [/^(?:mist|mistkans|dichte mist|zicht)$/,['speciale-mos-mix','pluim-mist','live-weer']],
     [/^(?:windstoten?|windkracht|wind)$/,['speciale-mos-mix','weerkaart','live-weer']],
@@ -709,7 +710,7 @@
       if(search.value.trim()){
         if(state.page!=='zoeken')searchOrigin=location.hash||'#start';
         if(dialog.open)closeDialog();
-        if(event.key==='Enter'&&isPlumeSearch(search.value)){navigate('#pluim-ens6');return;}
+        if(event.key==='Enter'&&plumeQuery.test(normalize(search.value))&&byId.has('pluim-ens6')){navigate('#pluim-ens6');return;}
         navigate('#menu/zoeken?q='+encodeURIComponent(search.value.slice(0,180)),{replace:state.page==='zoeken',keepScroll:true});
         main.querySelector('.row-link')?.focus();
       }
