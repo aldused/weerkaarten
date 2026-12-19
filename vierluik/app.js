@@ -235,7 +235,7 @@ function restoreCardOrder(){
  catch{return normalizeCardOrder(null,cards.length);}
 }
 let cardOrder=restoreCardOrder(),cardDrag=null;
-function storeCardOrder(){try{localStorage.setItem(orderStorage,JSON.stringify(cardOrder));}catch{}}
+function storeCardOrder(){saveTab();try{localStorage.setItem(orderStorage,JSON.stringify(cardOrder));}catch{}}
 function updateMobileTabs(){
  const focus=$('focus-model'),selected=focus.value;
  for(const id of cardOrder){
@@ -382,6 +382,7 @@ function buildCards(){
        if(!frame.contentWindow.prepareVierluikMap)return;
        clearTimeout(timeout);frame.removeEventListener('load',loaded);
        frame.contentWindow.setVierluikOptions(details());
+       if(views[i])command(i,{view:views[i]});
        resolve(frame.contentWindow);
      };
      frame.addEventListener('load',loaded);loaded();
@@ -394,8 +395,13 @@ function buildCards(){
  });
  document.querySelectorAll('[data-card]').forEach(b=>b.onclick=()=>setActive(Number(b.dataset.card)));
  applyCardOrder();new ResizeObserver(resizeNavigation).observe($('maps'));
+ if(savedPosition){
+   $('maps').scrollTo({...savedPosition,behavior:'instant'});
+   if(Number.isInteger(savedPosition.expanded)&&cards[savedPosition.expanded]&&!phone.matches)toggleFocus(savedPosition.expanded);
+   savedPosition=null;
+ }
 }
-function toggleFocus(index){if(matchMedia('(max-width: 699px)').matches){layout(1,String(index));return;}const card=$(`card-${index}`),active=card.classList.contains('focused');document.querySelectorAll('.map-card.focused').forEach(c=>c.classList.remove('focused'));card.classList.toggle('focused',!active);const b=card.querySelector('.card-expand');b.innerHTML=icon(active?'maximize':'close');b.setAttribute('aria-label',active?`${definitions[cards[index].model].name} vergroten`:'Vergrote kaart sluiten');if(!active){b.focus();showToast('Gebruik de kaart om te zoomen of lokale waarden te bekijken.');}}
+function toggleFocus(index){if(matchMedia('(max-width: 699px)').matches){layout(1,String(index));return;}const card=$(`card-${index}`),active=card.classList.contains('focused');document.querySelectorAll('.map-card.focused').forEach(c=>c.classList.remove('focused'));card.classList.toggle('focused',!active);const b=card.querySelector('.card-expand');b.innerHTML=icon(active?'maximize':'close');b.setAttribute('aria-label',active?`${definitions[cards[index].model].name} vergroten`:'Vergrote kaart sluiten');if(!active){b.focus();showToast('Gebruik de kaart om te zoomen of lokale waarden te bekijken.');}saveTab();}
 function renderDaylight(){
  const slider=$('time-slider'),marks=daylightMarks(state.times);
  if(!marks.length){slider.style.removeProperty('--daylight');return;}
@@ -440,6 +446,7 @@ function setTime(index,{followNow=false,send=true,debounce=0,move=0}={}){
  $('time-slider').max=state.times.length-1;$('time-slider').value=target;
  $('time-slider').style.setProperty('--progress',`${target/Math.max(1,state.times.length-1)*100}%`);
  const time=currentTime(),day=dayKey(time);
+ saveTab();
  $('time-slider').setAttribute('aria-valuetext',`${dateFormatter.format(time)} ${timeFormatter.format(time)}`);
  $('prev').disabled=target===0;$('next').disabled=target===state.times.length-1;
  if(dayButtonsFor!==state.times){
@@ -494,14 +501,18 @@ function selectMenuLayer(value){
  if(state.layer==='ptot'){setRainWindow(match[1]);return;}
  $('rain-window').value=match[1];setLayer('ptot');
 }
-function setLayer(layer){
- if(!layers[layer]||layer===state.layer)return;
- stop();state.layer=layer;syncLayerSelect();
+function syncLayerControls(){
+ const layer=state.layer;
+ syncLayerSelect();
  $('radar-style-label').hidden=!['radar','rate','weather'].includes(layer);
  $('wind-style-label').hidden=layer!=='ws';
  $('rain-window-label').hidden=layer!=='ptot';
  document.querySelectorAll('button[data-quick]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.quick===layer)));
  $('values-explanation').textContent=['weather','ptypeMap'].includes(layer)?'Temperatuur °C · neerslag mm/u':layers[layer]+' · '+units[layer];
+}
+function setLayer(layer){
+ if(!layers[layer]||layer===state.layer)return;
+ stop();state.layer=layer;syncLayerControls();saveTab();
  const mode=catalogModeFor(layer);
  if(mode!==state.catalogMode||!state.catalogs){stopSelection();markBusy();refreshCatalogs();}
  else{
@@ -605,8 +616,12 @@ window.addEventListener('message',e=>{
  if(e.origin!==location.origin)return;
  const id=cards.findIndex((_,i)=>$(`frame-${i}`)?.contentWindow===e.source);if(id<0)return;
  const d=e.data;
- if(d.type==='map-view'&&state.sync){
-   const k=JSON.stringify(d.view);if(k===lastView)return;lastView=k;clearTimeout(viewTimer);viewTimer=setTimeout(()=>broadcast({view:d.view},id),30);
+ if(d.type==='map-view'){
+   const view=validView(d.view);
+   if(!view)return;
+   if(!state.sync){views[id]=view;saveTab();return;}
+   views.fill(view);saveTab();
+   const k=JSON.stringify(view);if(k===lastView)return;lastView=k;clearTimeout(viewTimer);viewTimer=setTimeout(()=>broadcast({view},id),30);
  }else if(d.type==='map-step'){stop();setTime(state.index+d.delta,{debounce:24});}
  else if(d.type==='map-play')togglePlay();
  else if(d.type==='map-close'){if($(`card-${id}`).classList.contains('focused'))toggleFocus(id);}
@@ -615,7 +630,6 @@ $('time-mode').onchange=e=>{
  const previous=state.timeMode,stamp=currentTime().getTime();stop();state.timeMode=e.target.value;
  if(state.catalogs)try{updateComparison(stamp,false);}catch(error){state.timeMode=previous;e.target.value=previous;showToast(error.message);}
 };
-syncLayerSelect();
 const compactTools=matchMedia('(max-width: 1330px)');
 function positionOptions(){
  const options=$('comparison-options');
@@ -639,7 +653,17 @@ $('rain-window').onchange=e=>setRainWindow(e.target.value);
  $('radar-style').onchange=()=>broadcast({details:details()});$('show-values').onchange=()=>broadcast({details:details()});
 $('prev').onclick=()=>{stop();setTime(state.index-1);};$('next').onclick=()=>{stop();setTime(state.index+1);};$('time-slider').oninput=e=>{stop();setTime(e.target.value,{debounce:33});};$('play').onclick=togglePlay;$('speed').onchange=()=>{if(state.playing&&animation)scheduleNext();};
 $('zoomout').onclick=()=>broadcast({zoom:1/1.25});$('zoomin').onclick=()=>broadcast({zoom:1.25});$('reset').onclick=()=>broadcast({reset:true});
-$('sync').onclick=()=>{state.sync=!state.sync;$('sync').classList.toggle('active',state.sync);$('sync').setAttribute('aria-pressed',String(state.sync));$('sync').querySelector('span:last-child').textContent=state.sync?'Gekoppeld':'Los';if(state.sync){lastView='';broadcast({reset:true});}showToast(state.sync?'Zoomen en verschuiven zijn gekoppeld.':'Elke kaart kan nu afzonderlijk worden verschoven.');};
+function syncLinkButton(){
+ $('sync').classList.toggle('active',state.sync);
+ $('sync').setAttribute('aria-pressed',String(state.sync));
+ $('sync').querySelector('span:last-child').textContent=state.sync?'Gekoppeld':'Los';
+}
+$('sync').onclick=()=>{
+ state.sync=!state.sync;syncLinkButton();
+ if(state.sync){lastView='';views.fill(null);broadcast({reset:true});}
+ saveTab();
+ showToast(state.sync?'Zoomen en verschuiven zijn gekoppeld.':'Elke kaart kan nu afzonderlijk worden verschoven.');
+};
 $('wind-style').onchange=()=>{broadcast({details:details()});renderLegend();};
 $('settings').onclick=()=>$('options-dialog').showModal();['provinces','arrows','pressure','fog'].forEach(id=>$(id).onchange=()=>broadcast({details:details()}));
 $('point-info').onchange=()=>{
@@ -706,7 +730,7 @@ async function refreshCatalogs(){
    if(unavailable>=0)throw Error(definitions[selected[unavailable]].name+': '+results[unavailable].reason?.message);
    const catalogs=Object.fromEntries(results.map(r=>r.value));
    const signature=mode+JSON.stringify(selected.map(k=>[k,catalogs[k].updated,catalogs[k].runs[0].id]));
-   const stamp=state.followNow?Math.floor(Date.now()/HOUR)*HOUR:currentTime().getTime();
+   const stamp=state.followNow?Math.floor(Date.now()/HOUR)*HOUR:(state.times[state.index]??savedTime);
    const nextTimes=comparisonTimes(catalogs,cards.map(c=>c.model),state.timeMode);
    if(!nextTimes.length)throw Error('Geen gezamenlijke actuele geldigheid beschikbaar.');
    if(signature!==lastSignature||JSON.stringify(nextTimes)!==JSON.stringify(state.times)
@@ -723,7 +747,13 @@ async function refreshCatalogs(){
    if(controller.signal.aborted)return;
    clearBusy();
    $('snapshot-info').textContent='Verversen mislukt · probeer opnieuw';$('snapshot-info').classList.add('error');$('snapshot-info').title=error.message;
-   if(!state.catalogs)$('maps').innerHTML='<p class="feed-error">De actuele modelgegevens zijn tijdelijk niet bereikbaar. Gebruik de verversknop om opnieuw te proberen.</p>';
+   if(!state.catalogs){
+     $('maps').innerHTML='<p class="feed-error">De actuele modelgegevens zijn tijdelijk niet bereikbaar. Gebruik de verversknop om opnieuw te proberen. <button id="reset-tab">Standaardkaarten herstellen</button></p>';
+     $('reset-tab').onclick=()=>{
+       try{sessionStorage.removeItem(tabKey);}catch{}
+       resetRequested=true;location.reload();
+     };
+   }
   }finally{
    if(refreshing?.controller===controller){$('refresh-data').disabled=false;refreshing=null;}
   }
@@ -732,13 +762,6 @@ async function refreshCatalogs(){
 }
 $('refresh-data').onclick=()=>refreshCatalogs();
 $('fog').addEventListener('change',renderLegend);
-renderLegend();
-$('maps').innerHTML='<p class="feed-error">Nieuwste modelruns ophalen…</p>';
-refreshCatalogs();
-
-
-
-
 $('reset-card-order').onclick=()=>{
  cardOrder=normalizeCardOrder(null,cards.length);storeCardOrder();
  if($('card-0'))applyCardOrder();$('options-dialog').close();
@@ -750,7 +773,70 @@ function layout(n,focus=focusSelect.value){
  focusSelect.value=focus;$('focus-model-label').hidden=n!==1;
  for(const b of document.querySelectorAll('[data-layout]:is(button)'))b.setAttribute('aria-pressed',String(+b.dataset.layout===n));
  maps.scrollLeft=0;maps.scrollTop=0;resizeNavigation();
- broadcast({details:details()});
+ broadcast({details:details()});saveTab();
 }
 for(const b of document.querySelectorAll('button[data-layout]'))b.onclick=()=>layout(+b.dataset.layout);
 focusSelect.onchange=()=>layout(1);
+
+// sessionStorage hoort bij dit browsertabblad, ook wanneer de browser het uit geheugen haalt.
+const tabKey='weerlab.vierluik.tab.v1';
+const tabControls=['rain-window','radar-style','wind-style','speed','time-mode','show-values',
+ 'point-info','provinces','arrows','pressure','fog'];
+let savedTime=null,savedPosition=null,resetRequested=false;
+const views=cards.map(()=>null);
+function validView(view){
+ if(!view)return null;
+ const {lon,lat,zoom}=view;
+ return [lon,lat,zoom].every(Number.isFinite)&&zoom>=1&&zoom<=5&&Math.abs(lat)<=90&&Math.abs(lon)<=180
+   ?{lon,lat,zoom}:null;
+}
+function saveTab(){
+ if(resetRequested)return;
+ const maps=$('maps'),{layout,focus}=maps.dataset;
+ const expanded=maps.querySelector('.map-card.focused');
+ const position=savedPosition??{left:maps.scrollLeft,top:maps.scrollTop,expanded:expanded?Number(expanded.id.slice(5)):null};
+ const controls=Object.fromEntries(tabControls.map(id=>{
+   const el=$(id);
+   return [id,el.type==='checkbox'?el.checked:el.value];
+ }));
+ try{
+   sessionStorage.setItem(tabKey,JSON.stringify({
+     layer:state.layer,layout,focus,position,models:cards.map(c=>c.model),order:cardOrder,views,
+     sync:state.sync,controls,time:state.followNow?null:(state.times[state.index]??savedTime)
+   }));
+ }catch{}
+}
+function restoreTab(){
+ let tab;
+ try{tab=JSON.parse(sessionStorage.getItem(tabKey));}catch{}
+ if(!tab||!Object.hasOwn(layers,tab.layer))return;
+ state.layer=tab.layer;
+ if(Number.isFinite(tab.position?.left)&&Number.isFinite(tab.position?.top)){
+   const {left,top,expanded}=tab.position;
+   savedPosition={left,top,expanded};
+ }
+ if(Number.isFinite(tab.time)){savedTime=tab.time;state.followNow=false;}
+ for(const id of tabControls){
+   const el=$(id),value=tab.controls?.[id];
+   if(el.type==='checkbox'){if(typeof value==='boolean')el.checked=value;}
+   else if([...el.options].some(o=>o.value===value))el.value=value;
+ }
+ state.timeMode=$('time-mode').value;
+ state.sync=tab.sync!==false;
+ cardOrder=normalizeCardOrder(tab.order);
+ cards.forEach((card,i)=>{
+   const model=tab.models?.[i];
+   if(MODEL_KEYS.includes(model))Object.assign(card,definitions[model]);
+   views[i]=validView(tab.views?.[i]);
+ });
+ layout(['1','2','4'].includes(tab.layout)?Number(tab.layout):4,/^[0-3]$/.test(tab.focus)?String(tab.focus):'0');
+}
+restoreTab();
+syncLinkButton();syncLayerControls();
+document.addEventListener('change',saveTab);
+$('maps').addEventListener('scrollend',saveTab);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveTab();});
+window.addEventListener('pagehide',saveTab);
+renderLegend();
+$('maps').innerHTML='<p class="feed-error">Nieuwste modelruns ophalen…</p>';
+refreshCatalogs();

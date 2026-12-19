@@ -211,7 +211,27 @@
   function save(key,value){try{localStorage.setItem(key,JSON.stringify(value));return true;}catch{return false;}}
   function say(message,toast=false){$('#announcement').textContent=message;if(toast){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').classList.add('visible');toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),2500);}}
   function routeUrl(page,type,filters={}){const q=new URLSearchParams();if(type)q.set('type',type);Object.entries(filters).forEach(([key,value])=>{if(value)q.set(key,value);});return '#menu/'+page+(q.size?'?'+q:'');}
+  // Alleen een hersteld tabblad zonder eigen deeplink mag de vorige route overnemen.
+  const tabRouteKey=storagePrefix+'-tabroute';
+  function rememberTabRoute(){
+    if(!site.preferDefaultOnEntry)return;
+    const hash=location.hash==='#main'?'':location.hash;
+    try{sessionStorage.setItem(tabRouteKey,hash||'#'+(state.productRoute||site.defaultRoute));}catch{}
+  }
+  function restoreTabRoute(){
+    if(!site.preferDefaultOnEntry||location.hash)return;
+    const navigation=performance.getEntriesByType('navigation')[0];
+    if(!document.wasDiscarded&&!['reload','back_forward'].includes(navigation?.type)&&!navigation?.redirectCount)return;
+    try{
+      const hash=sessionStorage.getItem(tabRouteKey);
+      if(hash&&/^#[a-z0-9_/-]+(?:\?[^#]*)?$/i.test(hash))history.replaceState(history.state,'',hash);
+    }catch{}
+  }
+  restoreTabRoute();
+  window.addEventListener('pagehide',rememberTabRoute);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)rememberTabRoute();});
   function readRoute(){
+    if(location.hash&&location.hash!=='#main')rememberTabRoute();
     const incoming=location.hash.slice(1) || site.defaultRoute || '';
     if(/^weerbewaking(?:-|$)/.test(incoming)){location.replace('https://meteobewaking.nl/cms/weerbewaking/weerbewaking.html');return {page:'start',type:'',filters:{},q:''};}
     let raw=site.routeAliases?.[incoming] ?? incoming;
@@ -554,6 +574,7 @@
     document.querySelectorAll('a[href^="#"]').forEach(a=>{if(a.id==='product-permalink'||a.hash==='#main'||a.hash.startsWith('#menu/'))return;a.setAttribute('href','#menu/'+a.hash.slice(1));});
   }
   function render(){
+    rememberTabRoute();
     closePageTools();restoringPageView=false;
     renderNav();
     const climate=document.getElementById('wereldklimaat');
@@ -905,5 +926,15 @@
 
   window.addEventListener('storage',event=>{if(!personal&&event.key===storagePrefix+'-saved-pages'){savedPages=readSavedPages();renderNav();refreshPageActions();if(!state.productRoute)render();}});
   state=personal&&!location.hash&&!site.preferDefaultOnEntry?{page:'favorieten',type:'',filters:{},q:''}:readRoute();render();
-  if(personal)personal.init(()=>{favorites=personal.ids();savedPages=personal.savedPages();state=!location.hash&&!personal.loaded()&&!site.preferDefaultOnEntry?{page:'favorieten',type:'',filters:{},q:''}:readRoute();render();if(personal.error())say(personal.error(),true);});
+  if(personal)personal.init(()=>{
+    favorites=personal.ids();savedPages=personal.savedPages();
+    // Een accountcontrole na sluimerstand hoeft een geopende kaart niet opnieuw op te bouwen.
+    if(state.productRoute){
+      renderNav();prefixMenuLinks();refreshPageActions();trackPersonalProduct();
+    }else{
+      state=!location.hash&&!personal.loaded()&&!site.preferDefaultOnEntry?{page:'favorieten',type:'',filters:{},q:''}:readRoute();
+      render();
+    }
+    if(personal.error())say(personal.error(),true);
+  });
 })();
