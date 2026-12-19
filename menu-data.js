@@ -507,7 +507,7 @@ const MENU_PRODUCTS = [
   },
   {
     "id": "pluim-ens6",
-    "name": "ECMWF overzicht",
+    "name": "Pluim ECMWF",
     "description": "Temperatuur, wind en neerslag voor één plaats",
     "category": "verwachting",
     "type": "pluim",
@@ -535,7 +535,7 @@ const MENU_PRODUCTS = [
         "6"
       ]
     },
-    "keywords": "Ensemble 6-pluim 6 kernstations in één beeld ENS-pluim Temperatuur Neerslag De Bilt Groningen Twente Maastricht Den Helder / Schiphol Vlissingen Zes plaatsen",
+    "keywords": "ECMWF overzicht ECMWF-pluim Ensemble 6-pluim ENS-pluim Temperatuur Wind Neerslag De Bilt Groningen Twente Maastricht Den Helder Schiphol Vlissingen",
     "restricted": false
   },
   {

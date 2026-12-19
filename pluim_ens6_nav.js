@@ -1,9 +1,9 @@
-// Wissel tussen "ECMWF overzicht" en "ECMWF uitgebreid" — zelfde plek en
+// Wissel tussen "Pluim ECMWF" en "ECMWF uitgebreid" — zelfde plek en
 // uitstraling op beide pagina's (rechts in de .wb-nav van weerbewaking_return.js).
 (function(){
   const PAGINAS = [
     {key:'viewer',hash:'#pluim',file:'pluim_interactief.html',label:'Pluim viewer'},
-    {key:'ens6',hash:'#pluim-ens6',file:'weerbewaking_pluim.html',label:'ECMWF overzicht'},
+    {key:'ens6',hash:'#pluim-ens6',file:'weerbewaking_pluim.html',label:'Pluim ECMWF'},
     {key:'ens6plus',hash:'#pluim-ens6plus',file:'pluim_6_plus.html',label:'ECMWF uitgebreid'},
     {key:'modellenweer',hash:'#pluim-modellenweer',file:'pluim_modelvergelijking.html',view:'weer',label:'ECMWF vs GFS en ICON'},
     {key:'aifs',hash:'#pluim-aifs',file:'pluim_modelvergelijking.html',view:'aifs',label:'ECMWF vs ECMWF AIFS'},
