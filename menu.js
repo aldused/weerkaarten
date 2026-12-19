@@ -488,28 +488,61 @@
     return html;
   }
   const normalize=value=>value.toLocaleLowerCase('nl').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/mos[\s/-]*mix/g,'mosmix').replace(/[^a-z0-9]+/g,' ').trim();
-  const searchIndex=new Map(products.map(p=>[p.id,normalize(p.name+' '+p.description+' '+p.keywords+' '+typeNames[p.type]+' '+categories[p.category].name+' '+({radar:'regen buien neerslag',nowcast:'regen buien neerslag verwachting',satelliet:'wolken',bliksem:'onweer ontladingen',actueel:'actueel temperatuur stations vandaag',normalen:'klimaat normaal',droogte:'droogte neerslagtekort'}[p.id]||''))]));
+  const extraTerms={radar:'regen buien neerslag',nowcast:'regen buien neerslag verwachting',satelliet:'wolken',bliksem:'onweer ontladingen',actueel:'actueel temperatuur stations vandaag',normalen:'klimaat normaal',droogte:'droogte neerslagtekort'};
+  const searchIndex=products.map(product=>{
+    const {id,name,description,keywords,section,type,category}=product;
+    const [labels='',body='']=window.WEERLAB_ZOEKINDEX?.[id]||[];
+    return {
+      product,title:normalize(name),
+      catalog:normalize([name,description,keywords,section,typeNames[type],categories[category].name,extraTerms[id]].join(' ')),
+      labels:' '+labels+' ',body:' '+body+' '
+    };
+  });
   const plumeQuery=/^(?:weer)?pluim(?:en)?$/;
   const rankedTopics=[
     [plumeQuery,['pluim-ens6','kansenpluim','pluim-viewer','pluimstudio']],
     [/^(?:regen|bui|buien|neerslag|regenradar|buienradar|radar)$/,['radar','nowcast','modelkaarten']],
     [/^(?:mist|mistkans|dichte mist|zicht)$/,['speciale-mos-mix','pluim-mist','live-weer']],
     [/^(?:windstoten?|windkracht|wind)$/,['speciale-mos-mix','weerkaart','live-weer']],
+    [/^(?:onweer|onweersbuien|bliksemschichten)$/,['bliksem','celltracking','waarschuwingen']],
     [/^ecmwf$/,['weerkaart-europa','pluim-ens6','kansenpluim']],
   ];
+  const synonyms={regen:'neerslag',buien:'neerslag',wolken:'bewolking',temperaturen:'temperatuur',windstoten:'windstoot',nachtvorst:'vorst',onweersbuien:'onweer',bliksemschichten:'bliksem',regenbui:'bui',regenbuien:'buien',regenval:'neerslag'};
+  function termScore(entry,term){
+    const {title,catalog,labels,body}=entry;
+    const word=' '+term+' ';
+    if((' '+title+' ').includes(word))return 60;
+    if(title.includes(term))return 40;
+    if((' '+catalog+' ').includes(word))return 30;
+    if(catalog.includes(term))return 20;
+    if(labels.includes(word))return 14;
+    if(body.includes(word))return 8;
+    // Ook samengestelde woorden, maar geen korte fragmenten in lange teksten.
+    if(term.length>=4 && labels.includes(term))return 5;
+    if(term.length>=4 && body.includes(term))return 2;
+    return 0;
+  }
   function findResults(q){
     const normalized=normalize(q);
-    const synonyms={regen:'neerslag',buien:'neerslag',wolken:'bewolking',temperaturen:'temperatuur',windstoten:'windstoot'};
-    const terms=normalized.split(' ').filter(Boolean);
+    if(!normalized)return [];
+    const terms=[...new Set(normalized.split(' '))];
     const pinned=(rankedTopics.find(([rx])=>rx.test(normalized))?.[1]||[]).filter(id=>byId.has(id));
-    const score=p=>{
-      const i=pinned.indexOf(p.id), title=normalize(p.name), words=title.split(' ');
-      return (i===-1?0:10000-i*500)+(title===normalized?500:0)+(title.startsWith(normalized)?100:0)
-        +terms.reduce((n,t)=>n+(words.includes(t)?40:title.includes(t)?20:0),0);
-    };
-    return products.filter(p=>pinned.includes(p.id)||terms.every(term=>{
-      const txt=searchIndex.get(p.id);return txt.includes(term)||!!synonyms[term]&&txt.includes(synonyms[term]);
-    })).sort((a,b)=>score(b)-score(a));
+    const results=[];
+    for(const entry of searchIndex){
+      const {product,title}=entry;
+      if(pinned.includes(product.id))continue;
+      let total=0;
+      for(const term of terms){
+        const score=termScore(entry,term) || (Object.hasOwn(synonyms,term)?termScore(entry,synonyms[term])/2:0);
+        if(!score){total=0;break;}
+        total+=score;
+      }
+      if(!total)continue;
+      // Een vermelding in het nieuwsoverzicht komt na de productpagina zelf.
+      if(product.id==='nieuws'&&!title.includes(normalized))total*=0.1;
+      results.push({product,score:total+(title===normalized?500:title.startsWith(normalized)?100:0)});
+    }
+    return [...pinned.map(id=>byId.get(id)),...results.sort((a,b)=>b.score-a.score).map(r=>r.product)];
   }
   function searchPage(){
     const q=state.q.trim();
