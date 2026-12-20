@@ -41,7 +41,7 @@
     <div class="ctrl-group" id="jaar-enkel-wrap" style="display:none"><label class="ctrl-label" for="jaar-enkel">Jaar</label><input type="number" min="1901" class="ctrl-select year-input" id="jaar-enkel"></div>
   </div>
   <section class="selection-banner" aria-labelledby="selection-title"><div class="selection-main"><div class="eyebrow" id="station-banner"></div><h2 id="selection-title"></h2><p id="selection-rule"></p><span class="date-badge" id="selection-date"></span></div><div class="latest-observation"><div class="eyebrow" id="latest-label">Laatste gemeten editie</div><div id="latest-values"></div><p id="selection-coverage"></p></div></section>
-  <div class="view-tabs" role="group" aria-label="Weergave"><button type="button" data-view="overview" aria-pressed="true">Records &amp; trend</button><button type="button" data-view="years" aria-pressed="false">Alle jaren</button><button type="button" data-view="year" aria-pressed="false">Jaaroverzicht</button><button type="button" data-view="midnight" aria-pressed="false">Nieuwjaar · 00:00 uur</button></div>
+  <div class="view-tabs" role="group" aria-label="Weergave"><button type="button" data-view="overview" aria-pressed="true">Records &amp; trend</button><button type="button" data-view="years" aria-pressed="false">Alle jaren</button><button type="button" data-view="year" aria-pressed="false">Jaaroverzicht</button><button type="button" data-view="kerstavond" aria-pressed="false">Kerstavond · 23:00 uur</button><button type="button" data-view="midnight" aria-pressed="false">Nieuwjaar · 00:00 uur</button></div>
   <section id="view-overview" class="view-panel">
     <div class="stat-grid" id="stat-grid"></div>
     <details id="extra-stats" class="extra-stats"><summary>Meer records &amp; gemiddelden</summary><div class="stat-grid" id="extra-stat-grid"></div></details>
@@ -52,7 +52,7 @@
   </section>
   <section id="view-years" class="view-panel" hidden><div class="section-head"><h2 id="years-title">Alle jaren</h2><button type="button" class="param-tab" id="sinterklaas-csv" hidden>Download CSV</button><span>Nieuwste metingen bovenaan</span></div><p class="table-note" id="years-note"></p><div class="table-scroll"><table class="ranking-table data-table" id="all-years-table"><thead><tr><th scope="col">Jaar</th><th scope="col">Datum</th><th scope="col">Max <small>°C</small></th><th scope="col">Min <small>°C</small></th><th scope="col">Gem. <small>°C</small></th><th scope="col">Regen <small>mm</small></th><th scope="col">Zon <small>uur</small></th><th scope="col">Windstoot <small>km/u</small></th></tr></thead><tbody id="all-years-body"></tbody></table></div></section>
   <section id="view-year" class="view-panel" hidden><div id="jaar-panel"><div class="section-head"><h2 id="jaar-panel-titel">Jaaroverzicht</h2></div><p class="table-note">Alle bijzondere dagen in het gekozen jaar. Voor toekomstige dagen zijn nog geen waarnemingen beschikbaar.</p><div class="table-scroll"><table class="ranking-table data-table"><thead><tr><th scope="col">Feestdag</th><th scope="col">Datum</th><th scope="col">Max <small>°C</small></th><th scope="col">Min <small>°C</small></th><th scope="col">Gem. <small>°C</small></th><th scope="col">Regen <small>mm</small></th><th scope="col">Zon <small>uur</small></th><th scope="col">Windstoot <small>km/u</small></th></tr></thead><tbody id="jaar-panel-body"></tbody></table></div></div></section>
-  <section id="view-midnight" class="view-panel" hidden><div class="section-head"><h2>Nieuwjaar om precies 00:00 uur</h2><span>KNMI-uurgegevens</span></div><p class="table-note">Temperatuur om 00:00 uur lokale tijd op 1 januari: het moment dat oudjaar overgaat in nieuwjaar. Deze meting verschilt van de minimum- en maximumtemperatuur van de hele dag. Station en periode volgen je selectie hierboven.</p><p class="table-note" id="jw-data-status"></p><div class="stat-grid" id="jw-stat-grid"></div><section class="chart-section"><div class="chart-header"><h3 class="chart-title" id="jw-chart-title">Temperatuur om 00:00</h3></div><div class="chart-wrap"><canvas id="jw-chart" role="img" aria-label="Temperatuur tijdens de jaarwisseling"></canvas></div></section><div class="ranking-header"><div><h3 class="ranking-title" id="jw-rank-title">Zachtste jaarwisselingen</h3><p class="ranking-subtitle"></p></div><button class="ranking-toggle" id="jw-toggle" onclick="jwToggle()">Toon koudste</button></div><div id="jw-rank-wrap"><table class="ranking-table"><tbody id="jw-rank-body"></tbody></table></div></section>
+  <section id="view-midnight" class="view-panel" hidden><div class="section-head"><h2 id="jw-title"></h2><span>KNMI-uurgegevens</span></div><p class="table-note" id="jw-note"></p><p class="table-note" id="jw-data-status"></p><div class="stat-grid" id="jw-stat-grid"></div><section class="chart-section"><div class="chart-header"><h3 class="chart-title" id="jw-chart-title">Temperatuur om 00:00</h3></div><div class="chart-wrap"><canvas id="jw-chart" role="img" aria-label="Temperatuur tijdens de jaarwisseling"></canvas></div></section><div class="ranking-header"><div><h3 class="ranking-title" id="jw-rank-title">Zachtste jaarwisselingen</h3><p class="ranking-subtitle"></p></div><button class="ranking-toggle" id="jw-toggle" onclick="jwToggle()">Toon koudste</button></div><div id="jw-rank-wrap"><table class="ranking-table"><tbody id="jw-rank-body"></tbody></table></div></section>
 </main>
 <footer class="footer">© <span id="footer-year"></span> Ed Aldus WM · Bron: KNMI</footer>
 
@@ -84,11 +84,12 @@ function alleSelectieRijen() {
   return stations.flatMap(([nr,st])=>(st[huidigFeestdag]||[]).filter(r=>r.jaar>=van&&r.jaar<=tot).map(r=>({...r,_station:huidigStation==='__alle__'?DATA.stations[nr]?.naam:null})));
 }
 function toonDataFout() { document.getElementById('initial-loading').hidden=true;document.getElementById('no-data-banner').hidden=false; }
+function isUurView() { return huidigView==='midnight' || huidigView==='kerstavond'; }
 function toonView() {
-  document.querySelector('.selection-banner').hidden=huidigView==='midnight';
-  document.querySelector('.holiday-picker').hidden=huidigView==='midnight';
+  document.querySelector('.selection-banner').hidden=isUurView();
+  document.querySelector('.holiday-picker').hidden=isUurView();
   document.querySelectorAll('[data-view]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.view===huidigView)));
-  for(const v of ['overview','years','year','midnight']) document.getElementById('view-'+v).hidden=v!==huidigView;
+  for(const v of ['overview','years','year','midnight']) document.getElementById('view-'+v).hidden=v!==(isUurView()?'midnight':huidigView);
 }
 function kiesView(view) {
   huidigView=view;
@@ -259,7 +260,7 @@ function init() {
     document.getElementById('jaar-van-wrap').style.display   = v==='custom'?'':'none';
     document.getElementById('jaar-tot-wrap').style.display   = v==='custom'?'':'none';
     document.getElementById('jaar-enkel-wrap').style.display = v==='jaar'?'':'none';
-    if(v==='jaar') huidigView='year';
+    if(v==='jaar' && !isUurView()) huidigView='year';
     else if(huidigView==='year') huidigView='overview';
     toonView();
     ververs();
@@ -347,6 +348,14 @@ function bouwFeestdagTiles() {
     div.type='button';
     div.setAttribute('aria-pressed','false');
     div.className = 'tile';
+    if(naam==='1e Kerstdag') {
+      const kerst = document.createElement('button');
+      kerst.type='button';
+      kerst.className='tile';
+      kerst.dataset.view='kerstavond';
+      kerst.innerHTML='<span class="tile-emoji">🌟</span><span class="tile-naam">Kerstavond · 23:00 uur</span><span class="tile-date">24 december</span>';
+      cont.appendChild(kerst);
+    }
     div.dataset.fd = naam;
     div.innerHTML = `<span class="tile-emoji">${meta.emoji}</span><span class="tile-naam">${naam}</span><span class="tile-date">${korteDatum(kalenderDatum(naam,new Date().getFullYear()))}</span>`;
     div.addEventListener('click', () => {
@@ -429,13 +438,14 @@ function bouwChartParamBtns() {
 // ── Ververs alles ─────────────────────────────────────
 function ververs() {
   toonView();
+  if(isUurView()) return jwRender();
   verversSelectie();
   verversJaarPanel();
   verversStats();
   verversRanking();
   verversAlleJaren();
   if(huidigView==='overview') tekenChart();
-  if(huidigView==='midnight') jwRender();
+
 }
 
 // ── Jaar-panel: alle feestdagen voor één jaar ─────────
@@ -774,10 +784,14 @@ function jwSetVisible(show) {
 }
 
 // Bouw de huidige weergave op basis van het geselecteerde station
-function jwBuild(station) {
+function jwBuild(station, archief, kerst) {
+  const tijd = kerst ? '23:00' : '00:00';
+  const moment = kerst ? 'kerstavond' : 'middernacht';
+  const meervoud = kerst ? 'kerstavonden' : 'jaarwisselingen';
+  const jaarLabel = jaar => kerst ? String(jaar) : (jaar-1)+' → '+jaar;
   const [van,tot]=getJaarRange();
-  const D = Object.fromEntries(Object.entries(JAARWISSELING_DATA.data || {}).map(([nr,jaren])=>[nr,Object.fromEntries(Object.entries(jaren).filter(([j,t])=>+j>=van&&+j<=tot&&Number.isFinite(t)))]));
-  const S = JAARWISSELING_DATA.stations || {};
+  const D = Object.fromEntries(Object.entries(archief.data || {}).map(([nr,jaren])=>[nr,Object.fromEntries(Object.entries(jaren).filter(([j,t])=>+j>=van&&+j<=tot&&Number.isFinite(t)))]));
+  const S = archief.stations || DATA.stations;
 
   if(station === '__alle__') {
     const allPairs = [];          // {jaar, temp, station, label}
@@ -785,7 +799,7 @@ function jwBuild(station) {
     for(const [stn, jaren] of Object.entries(D)) {
       const naam = S[stn]?.naam || stn;
       for(const [j, t] of Object.entries(jaren)) {
-        const jaar = +j, label = (jaar-1)+' → '+jaar;
+        const jaar = +j, label = jaarLabel(jaar);
         allPairs.push({ jaar, temp:t, station:naam, label });
         if(!perYearWarm[jaar] || t > perYearWarm[jaar].temp) perYearWarm[jaar] = { jaar, temp:t, station:naam, label };
       }
@@ -804,8 +818,8 @@ function jwBuild(station) {
       stats: [
         { icon:'🔥', c:'#dc2626', val:warmList[0].temp.toFixed(1)+'°C', label:'Zachtste ooit', sub:warmList[0].label+' · '+warmList[0].station },
         { icon:'❄️', c:'#3b82f6', val:coldList[0].temp.toFixed(1)+'°C', label:'Koudste ooit', sub:coldList[0].label+' · '+coldList[0].station },
-        { icon:'📊', c:'#d4a843', val:gem.toFixed(1)+'°C', label:'Gemiddeld 00:00', sub:Object.keys(D).length+' stations' },
-        { icon:'🕛', c:'#16a34a', val:laatste.temp.toFixed(1)+'°C', label:'Laatste (warmste)', sub:laatste.label+' · '+laatste.station },
+        { icon:'📊', c:'#d4a843', val:gem.toFixed(1)+'°C', label:'Gemiddeld '+tijd, sub:Object.values(D).filter(r=>Object.keys(r).length).length+' stations' },
+        { icon:kerst?'🌟':'🕛', c:'#16a34a', val:laatste.temp.toFixed(1)+'°C', label:'Laatste (warmste)', sub:laatste.label+' · '+laatste.station },
       ],
     };
   }
@@ -813,7 +827,7 @@ function jwBuild(station) {
   const raw = D[station];
   if(!raw || !Object.keys(raw).length) return null;
   const entries = Object.entries(raw)
-    .map(([j,t]) => ({ jaar:+j, temp:t, label:(+j-1)+' → '+j }))
+    .map(([j,t]) => ({ jaar:+j, temp:t, label:jaarLabel(j) }))
     .sort((a,b)=>a.jaar-b.jaar);
   const allTemps = entries.map(e=>e.temp);
   const warm = entries.reduce((a,b)=>b.temp>a.temp?b:a);
@@ -826,30 +840,45 @@ function jwBuild(station) {
     warmList: [...entries].sort((a,b)=>b.temp-a.temp),
     coldList: [...entries].sort((a,b)=>a.temp-b.temp),
     allTemps, alle:false, chartNaam: naam,
-    subtitle: naam + ' · middernacht 00:00',
+    subtitle: naam + ' · '+moment+' '+tijd,
     stats: [
-      { icon:'🔥', c:'#dc2626', val:warm.temp.toFixed(1)+'°C', label:'Zachtste middernacht', sub:warm.label },
-      { icon:'❄️', c:'#3b82f6', val:koud.temp.toFixed(1)+'°C', label:'Koudste middernacht', sub:koud.label },
-      { icon:'📊', c:'#d4a843', val:gem.toFixed(1)+'°C', label:'Gemiddeld 00:00', sub:entries.length+' jaarwisselingen' },
-      { icon:'🕛', c:'#16a34a', val:laatste.temp.toFixed(1)+'°C', label:'Laatste jaarwisseling', sub:laatste.label },
+      { icon:'🔥', c:'#dc2626', val:warm.temp.toFixed(1)+'°C', label:'Zachtste '+moment, sub:warm.label },
+      { icon:'❄️', c:'#3b82f6', val:koud.temp.toFixed(1)+'°C', label:'Koudste '+moment, sub:koud.label },
+      { icon:'📊', c:'#d4a843', val:gem.toFixed(1)+'°C', label:'Gemiddeld '+tijd, sub:entries.length+' '+meervoud },
+      { icon:kerst?'🌟':'🕛', c:'#16a34a', val:laatste.temp.toFixed(1)+'°C', label:kerst?'Laatste kerstavond':'Laatste jaarwisseling', sub:laatste.label },
     ],
   };
 }
 
 function jwRender() {
-  if(!DATA || huidigView!=='midnight') return;
-  if(typeof JAARWISSELING_DATA === 'undefined') {document.getElementById('jw-data-status').textContent='De uurgegevens zijn nog niet beschikbaar. Probeer de pagina opnieuw te laden.';return;}
+  if(!DATA || !isUurView()) return;
+  const kerst = huidigView==='kerstavond';
+  const archief = kerst ? (typeof KERSTAVOND_DATA !== 'undefined' && KERSTAVOND_DATA)
+                        : (typeof JAARWISSELING_DATA !== 'undefined' && JAARWISSELING_DATA);
+  const titel = kerst ? 'Kerstavond om 23:00 uur' : 'Nieuwjaar om precies 00:00 uur';
+  document.getElementById('jw-title').textContent=titel;
+  document.getElementById('jw-chart').setAttribute('aria-label','Temperatuur op '+titel);
+  document.getElementById('jw-note').textContent=kerst
+    ? 'Temperatuur op 24 december om 23:00 uur Nederlandse tijd. De eerste uurmetingen in dit overzicht zijn uit 1951.'
+    : 'Temperatuur om 00:00 uur lokale tijd op 1 januari, het moment dat oudjaar overgaat in nieuwjaar.';
+  if(!archief) {
+    document.getElementById('jw-data-status').textContent='De uurgegevens zijn nog niet beschikbaar. Probeer de pagina opnieuw te laden.';
+    document.getElementById('jw-stat-grid').innerHTML='';
+    jwStationGetoond=null;
+    jwSetVisible(false);
+    return;
+  }
   const station = (typeof huidigStation !== 'undefined' && huidigStation) ? huidigStation : '260';
-  const viewKey=station+getJaarRange().join('-');
+  const viewKey=huidigView+station+getJaarRange().join('-');
   if(viewKey === jwStationGetoond) return;   // station ongewijzigd → niets te doen
   jwStationGetoond = viewKey;
-  document.getElementById('jw-data-status').textContent='Uurarchief bijgewerkt op '+formatDatum(JAARWISSELING_DATA.gegenereerd.slice(0,10));
+  document.getElementById('jw-data-status').textContent='Uurarchief bijgewerkt op '+formatDatum(archief.gegenereerd.slice(0,10));
 
-  jwCurrent = jwBuild(station);
+  jwCurrent = jwBuild(station, archief, kerst);
   const grid = document.getElementById('jw-stat-grid');
 
   if(!jwCurrent) {
-    const naam = (JAARWISSELING_DATA.stations||{})[station]?.naam ||
+    const naam = (archief.stations||{})[station]?.naam ||
                  (DATA.stations||{})[station]?.naam || station;
     grid.innerHTML = `<div style="grid-column:1/-1;font-size:13px;color:var(--text3);padding:10px 2px">
       Geen uurmetingen voor ${naam} in deze periode. Kies een ander station of een ruimere periode.</div>`;
@@ -869,7 +898,7 @@ function jwRender() {
   const subEl = document.getElementById('jw-rank-title').nextElementSibling;
   if(subEl) subEl.textContent = jwCurrent.subtitle;
   const ctEl = document.getElementById('jw-chart-title');
-  if(ctEl) ctEl.textContent = '🕛 Temperatuur om 00:00 — ' + jwCurrent.chartNaam;
+  if(ctEl) ctEl.textContent = (kerst?'🌟 Temperatuur om 23:00 — ':'🕛 Temperatuur om 00:00 — ') + jwCurrent.chartNaam;
 
   jwTekenChart();
   jwRenderRank();
@@ -892,7 +921,7 @@ function jwTekenChart() {
     data: {
       labels,
       datasets: [
-        { type:'bar', label:'T om 00:00', data, backgroundColor:colors.map(c=>c+'cc'), borderColor:colors, borderWidth:1, borderRadius:2, order:2 },
+        { type:'bar', label:huidigView==='kerstavond'?'T om 23:00':'T om 00:00', data, backgroundColor:colors.map(c=>c+'cc'), borderColor:colors, borderWidth:1, borderRadius:2, order:2 },
         { type:'line', label:'Gemiddelde (venster van 9 jaar)', data:gem10, borderColor:trendColor, borderWidth:2, pointRadius:0, tension:0.4, order:1 },
       ]
     },
@@ -901,7 +930,7 @@ function jwTekenChart() {
       plugins: {
         legend:{ display:false },
         tooltip:{ callbacks:{
-          title: c => 'Jaarwisseling ' + E[c[0].dataIndex].label + (jwCurrent.alle ? ' · ' + E[c[0].dataIndex].station : ''),
+          title: c => (huidigView==='kerstavond'?'Kerstavond ':'Jaarwisseling ') + E[c[0].dataIndex].label + (jwCurrent.alle ? ' · ' + E[c[0].dataIndex].station : ''),
           label: c => ' ' + c.dataset.label + ': ' + c.raw + ' °C',
         }}
       },
@@ -916,7 +945,7 @@ function jwTekenChart() {
 function jwRenderRank() {
   const list = (jwToonKoud ? jwCurrent.coldList : jwCurrent.warmList).slice(0,12);
   const absMax = Math.max(...jwCurrent.allTemps), absMin = Math.min(...jwCurrent.allTemps), range = (absMax-absMin)||1;
-  document.getElementById('jw-rank-title').textContent = jwToonKoud ? '❄️ Koudste jaarwisselingen' : '🔥 Zachtste jaarwisselingen';
+  document.getElementById('jw-rank-title').textContent = (jwToonKoud ? '❄️ Koudste ' : '🔥 Zachtste ') + (huidigView==='kerstavond'?'kerstavonden':'jaarwisselingen');
   document.getElementById('jw-toggle').textContent = jwToonKoud ? 'Toon zachtste' : 'Toon koudste';
   const tbody = document.getElementById('jw-rank-body');
   tbody.innerHTML = '';
@@ -938,14 +967,12 @@ function jwRenderRank() {
 
 function jwToggle() { jwToonKoud = !jwToonKoud; if(jwCurrent) jwRenderRank(); }
 
-// Laad jaarwisselingsdata onafhankelijk (file:// safe, net als feestdagen_data.js)
-(function() {
+for(const bestand of ['jaarwisseling_data.js','kerstavond_data.js']) {
   const s = document.createElement('script');
-  s.src = 'jaarwisseling_data.js';
+  s.src = bestand;
   s.onload = () => { jwStationGetoond = null; jwRender(); };
-  s.onerror = () => { const el = document.getElementById('jw-stat-grid'); if(el) el.innerHTML = ''; jwSetVisible(false); };
   document.head.appendChild(s);
-})();
+}
 </script>
 </body>
 </html>

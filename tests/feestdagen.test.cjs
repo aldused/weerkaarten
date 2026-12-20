@@ -24,3 +24,14 @@ dom['periode-select'].value='custom';assert.equal(context.getJaarRange().join(',
 dom['jaar-van'].value='';dom['jaar-tot'].value='garbage';assert.equal(context.getJaarRange().join(','),'1901,'+new Date().getFullYear());
 dom['periode-select'].value='jaar';assert.equal(context.alleSelectieRijen().length,0,'Future holiday is never shown as an observation');
 console.log('OK: scripts parse, 500 years of third Tuesdays, national records, invalid periods and future dates.');
+
+const kerst=vm.runInContext(fs.readFileSync(path.join(root,'kerstavond_data.js'),'utf8')+'\nKERSTAVOND_DATA',context);
+vm.runInContext(html.slice(html.indexOf('function jwBuild('),html.indexOf('function jwRender(')),context);
+dom['jaar-enkel'].value='2025';
+const bilt=context.jwBuild('260',kerst,true);
+assert.equal(bilt.chartEntries[0].label,'2025');
+assert.equal(bilt.chartEntries[0].temp,-0.8);
+assert.equal(bilt.stats[2].label,'Gemiddeld 23:00');
+assert.equal(context.jwBuild('260',kerst,false).chartEntries[0].label,'2024 → 2025');
+assert.equal(context.jwBuild('20',kerst,true),null);
+assert.equal(context.jwBuild('__alle__',kerst,true).chartEntries.length,1);

@@ -11,6 +11,13 @@ fd = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fd)
 
 class FeestdagenTest(unittest.TestCase):
+    def test_kerstavond(self):
+        from kerstavond_ophalen import lees_uur
+        regels = "# STN,YYYYMMDD,HH,T\n260,20251224,22,-8\n235,20251224,22,  "
+        self.assertEqual(lees_uur(regels, 2025), {"260": -0.8})
+        with self.assertRaises(ValueError):
+            lees_uur("260,20251224,23,-7", 2025)
+
     def test_third_tuesday_full_gregorian_cycle(self):
         for year in range(1901, 2401):
             day = date.fromisoformat(fd.nde_weekdag(year, 9, 1, 3))

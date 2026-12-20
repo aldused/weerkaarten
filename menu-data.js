@@ -1172,7 +1172,7 @@ const MENU_PRODUCTS = [
     "href": "index.html#feestdagen",
     "thumbnail": null,
     "facets": {},
-    "keywords": "Feestdagen-weer Incl. jaarwisseling 00:00 ",
+    "keywords": "Feestdagen-weer Kerstavond 24 december 23:00 uur jaarwisseling 00:00",
     "restricted": false
   },
   {
