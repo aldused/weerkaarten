@@ -17,8 +17,11 @@
   // Light reading surface for the climate archive.
 </script>
 <link rel="stylesheet" href="klimaat.css?v=20260908-2">
+<script src="temperature-map-core.js?v=20261122-1"></script>
+<script src="speciale-mosmix-stations.js?v=20261213-mos1"></script>
+<script src="kerstavond-mos.js?v=20261220-1"></script>
 <script src="klimaat.js?v=20260914-1"></script>
-<link rel="stylesheet" href="feestdagen.css?v=20260913-1">
+<link rel="stylesheet" href="feestdagen.css?v=20261220-mos">
 <link rel="stylesheet" href="records-ui.css?v=20260914-1">
 <script defer src="records-ui.js?v=20261101-navigation"></script>
 </head>
@@ -52,7 +55,15 @@
   </section>
   <section id="view-years" class="view-panel" hidden><div class="section-head"><h2 id="years-title">Alle jaren</h2><button type="button" class="param-tab" id="sinterklaas-csv" hidden>Download CSV</button><span>Nieuwste metingen bovenaan</span></div><p class="table-note" id="years-note"></p><div class="table-scroll"><table class="ranking-table data-table" id="all-years-table"><thead><tr><th scope="col">Jaar</th><th scope="col">Datum</th><th scope="col">Max <small>°C</small></th><th scope="col">Min <small>°C</small></th><th scope="col">Gem. <small>°C</small></th><th scope="col">Regen <small>mm</small></th><th scope="col">Zon <small>uur</small></th><th scope="col">Windstoot <small>km/u</small></th></tr></thead><tbody id="all-years-body"></tbody></table></div></section>
   <section id="view-year" class="view-panel" hidden><div id="jaar-panel"><div class="section-head"><h2 id="jaar-panel-titel">Jaaroverzicht</h2></div><p class="table-note">Alle bijzondere dagen in het gekozen jaar. Voor toekomstige dagen zijn nog geen waarnemingen beschikbaar.</p><div class="table-scroll"><table class="ranking-table data-table"><thead><tr><th scope="col">Feestdag</th><th scope="col">Datum</th><th scope="col">Max <small>°C</small></th><th scope="col">Min <small>°C</small></th><th scope="col">Gem. <small>°C</small></th><th scope="col">Regen <small>mm</small></th><th scope="col">Zon <small>uur</small></th><th scope="col">Windstoot <small>km/u</small></th></tr></thead><tbody id="jaar-panel-body"></tbody></table></div></div></section>
-  <section id="view-midnight" class="view-panel" hidden><div class="section-head"><h2 id="jw-title"></h2><span>KNMI-uurgegevens</span></div><p class="table-note" id="jw-note"></p><p class="table-note" id="jw-data-status"></p><div class="stat-grid" id="jw-stat-grid"></div><section class="chart-section"><div class="chart-header"><h3 class="chart-title" id="jw-chart-title">Temperatuur om 00:00</h3></div><div class="chart-wrap"><canvas id="jw-chart" role="img" aria-label="Temperatuur tijdens de jaarwisseling"></canvas></div></section><div class="ranking-header"><div><h3 class="ranking-title" id="jw-rank-title">Zachtste jaarwisselingen</h3><p class="ranking-subtitle"></p></div><button class="ranking-toggle" id="jw-toggle" onclick="jwToggle()">Toon koudste</button></div><div id="jw-rank-wrap"><table class="ranking-table"><tbody id="jw-rank-body"></tbody></table></div></section>
+  <section id="view-midnight" class="view-panel" hidden><div class="section-head"><h2 id="jw-title"></h2><span>KNMI-uurgegevens</span></div><p class="table-note" id="jw-note"></p><p class="table-note" id="jw-data-status"></p><div class="stat-grid" id="jw-stat-grid"></div>
+  <p id="kerst-mos-status" role="status" hidden></p>
+  <section class="chart-section"><div class="chart-header"><h3 class="chart-title" id="jw-chart-title">Temperatuur om 00:00</h3></div><div class="chart-wrap"><canvas id="jw-chart" role="img" aria-label="Temperatuur tijdens de jaarwisseling"></canvas></div></section>
+  <section id="kerst-mos" class="chart-section" hidden>
+    <h3 class="chart-title" id="kerst-mos-titel"></h3>
+    <p class="table-note" id="kerst-mos-bron"></p>
+    <div class="chart-wrap"><canvas id="kerst-mos-uren" role="img" aria-label="Speciale MOS-temperatuurverwachting van 18 uur tot middernacht"></canvas></div>
+  </section>
+  <div class="ranking-header"><div><h3 class="ranking-title" id="jw-rank-title">Zachtste jaarwisselingen</h3><p class="ranking-subtitle"></p></div><button class="ranking-toggle" id="jw-toggle" onclick="jwToggle()">Toon koudste</button></div><div id="jw-rank-wrap"><table class="ranking-table"><tbody id="jw-rank-body"></tbody></table></div></section>
 </main>
 <footer class="footer">© <span id="footer-year"></span> Ed Aldus WM · Bron: KNMI</footer>
 
@@ -870,13 +881,16 @@ function jwRender() {
   }
   const station = (typeof huidigStation !== 'undefined' && huidigStation) ? huidigStation : '260';
   const viewKey=huidigView+station+getJaarRange().join('-');
-  if(viewKey === jwStationGetoond) return;   // station ongewijzigd → niets te doen
+  if(viewKey === jwStationGetoond && (!kerst || !KerstMos.verlopen())) return;
   jwStationGetoond = viewKey;
   document.getElementById('jw-data-status').textContent='Uurarchief bijgewerkt op '+formatDatum(archief.gegenereerd.slice(0,10));
 
   jwCurrent = jwBuild(station, archief, kerst);
   const grid = document.getElementById('jw-stat-grid');
 
+  KerstMos.toon(station, kerst && archief, ...getJaarRange(), voorspelling=>{
+    if(jwCurrent) jwTekenChart(voorspelling);
+  });
   if(!jwCurrent) {
     const naam = (archief.stations||{})[station]?.naam ||
                  (DATA.stations||{})[station]?.naam || station;
@@ -904,9 +918,9 @@ function jwRender() {
   jwRenderRank();
 }
 
-function jwTekenChart() {
+function jwTekenChart(voorspelling) {
   if(typeof Chart==='undefined')return;
-  const E = jwCurrent.chartEntries;
+  const E = [...jwCurrent.chartEntries];
   const labels = E.map(e => e.jaar);
   const data   = E.map(e => e.temp);
   const colors = E.map(e => jwColor(e.temp));
@@ -916,22 +930,44 @@ function jwTekenChart() {
   });
   const trendColor = document.documentElement.getAttribute('data-theme')==='dark' ? '#f1f5f9' : '#0f172a';
   const ctx = document.getElementById('jw-chart').getContext('2d');
+  const vulling = colors.map(c=>c+'cc');
+  if(voorspelling) {
+    E.push(voorspelling);
+    labels.push(voorspelling.jaar);
+    data.push(voorspelling.temp);
+    colors.push('#995008');
+    vulling.push(KerstMos.patroon(ctx));
+    gem10.push(null);
+  }
   if(jwChart) jwChart.destroy();
   jwChart = new Chart(ctx, {
+    // Geef de arcering op smalle schermen ruimte naast de laatste meetbalk.
+    plugins: voorspelling ? [{
+      id:'mosBalk',
+      afterDatasetUpdate({chartArea}, {index,meta}) {
+        if(index!==0) return;
+        const balk=meta.data.at(-1);
+        if(balk.width<10) {
+          balk.x=chartArea.right+5;
+          balk.width=10;
+        }
+      }
+    }] : [],
     data: {
       labels,
       datasets: [
-        { type:'bar', label:huidigView==='kerstavond'?'T om 23:00':'T om 00:00', data, backgroundColor:colors.map(c=>c+'cc'), borderColor:colors, borderWidth:1, borderRadius:2, order:2 },
+        { type:'bar', clip:voorspelling?12:undefined, animations:{x:{duration:0},width:{duration:0}}, label:huidigView==='kerstavond'?'T om 23:00':'T om 00:00', data, backgroundColor:vulling, hoverBackgroundColor:vulling, borderColor:colors, borderWidth:1, borderRadius:2, order:2 },
         { type:'line', label:'Gemiddelde (venster van 9 jaar)', data:gem10, borderColor:trendColor, borderWidth:2, pointRadius:0, tension:0.4, order:1 },
       ]
     },
     options: {
       responsive:true, maintainAspectRatio:false, interaction:{ mode:'index', intersect:false },
+      layout:{padding:{right:voorspelling?15:0}},
       plugins: {
         legend:{ display:false },
         tooltip:{ callbacks:{
           title: c => (huidigView==='kerstavond'?'Kerstavond ':'Jaarwisseling ') + E[c[0].dataIndex].label + (jwCurrent.alle ? ' · ' + E[c[0].dataIndex].station : ''),
-          label: c => ' ' + c.dataset.label + ': ' + c.raw + ' °C',
+          label: c => (E[c.dataIndex].mos?'TX-MOS · verwachting':c.dataset.label)+' · '+String(c.raw).replace('.',',')+' °C',
         }}
       },
       scales: {

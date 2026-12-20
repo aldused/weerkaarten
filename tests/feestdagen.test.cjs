@@ -35,3 +35,17 @@ assert.equal(bilt.stats[2].label,'Gemiddeld 23:00');
 assert.equal(context.jwBuild('260',kerst,false).chartEntries[0].label,'2024 → 2025');
 assert.equal(context.jwBuild('20',kerst,true),null);
 assert.equal(context.jwBuild('__alle__',kerst,true).chartEntries.length,1);
+
+// 23:00 Nederlandse wintertijd valt op 22 UTC. Een ontbrekend uur blijft leeg.
+const mosContext=vm.createContext({
+  window:{addEventListener(){}},document:{addEventListener(){}},setInterval(){},atob,
+  WeerlabMosStations:{celVoor:()=>0,temperatuur:v=>v/10}
+});
+const mos=vm.runInContext(fs.readFileSync(path.join(root,'kerstavond-mos.js'),'utf8')+'\nKerstMos',mosContext);
+const bron={stations:[],rooster:{iy:[0]},velden:{t2:Buffer.from([94,0,86,0]).toString('base64')},
+  tijden:['2026-12-24T22:00:00Z','2026-12-24T23:00:00Z']};
+const reeks=mos.lees(bron,2026,DATA.stations).reeksen[260];
+assert.equal(reeks.temp,9.4);
+assert.equal(reeks.reeks[6],8.6);
+assert(Number.isNaN(reeks.reeks[4]));
+assert.equal(mos.lees(bron,2027,DATA.stations).reeksen[260],undefined);
