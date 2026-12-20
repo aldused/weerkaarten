@@ -496,7 +496,7 @@
         if (z >= 7) label(s.lat, s.lon, Math.round(s.hs) + "", placed);
       });
       legend(W.HS, "cm sneeuwhoogte (meetstation)");
-      $("map-note").textContent = "Sneeuwhoogte op meetstations (SLF, GeoSphere): geldt voor de stationshoogte, niet voor een heel skigebied.";
+      $("map-note").textContent = "Sneeuwhoogte op officiële meetstations: geldt voor de stationshoogte, niet voor een heel skigebied.";
     } else {
       gs.forEach(function (g) {
         var p = g.punten.berg, v = layerValue(g, layer);
