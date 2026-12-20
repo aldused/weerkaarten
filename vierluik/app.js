@@ -411,26 +411,45 @@ function renderDays(){
   b.setAttribute('aria-label',shortDateFormatter.format(date));b.classList.toggle('active',key===selected);b.setAttribute('aria-pressed',String(key===selected));b.onclick=()=>{stop();setTime(state.times.findIndex(t=>dayKey(t)===key));};return b;
  }));
 }
+// Eén kolom per modeltijd, ook als de reeks over middernacht loopt.
 function renderHours(){
- const selectedDay=dayKey(currentTime());
- const sun=sunTimes(selectedDay);
+ const times=state.times,axis=$('time-axis');
+ axis.style.setProperty('--count',times.length);
+ $('time-slider').disabled=times.length<2;
+ const days=new Map();
  const clock=stamp=>timeFormatter.format(Math.round(stamp/60000)*60000);
- const info=`De Bilt · Zonsopkomst ${clock(sun.rise)} · Zonsondergang ${clock(sun.set)}`;
- const times=state.times.filter(t=>dayKey(t)===selectedDay);
- const first=state.times.indexOf(times[0]);
- $('hours').title=info+' · Geel is daglicht, blauw is nacht.';
- $('hours').setAttribute('aria-label','Kies een uur. '+info);
- $('hours').replaceChildren(...times.map((stamp,index)=>{
-  const i=first+index,date=new Date(stamp),b=document.createElement('button');
-  const {start,end,midnight}=hourLight(times,index,sun);
-  b.style.setProperty('--rise',start+'%');
-  b.style.setProperty('--set',end+'%');
-  b.classList.toggle('midnight',midnight);
-  b.type='button';b.textContent=timeFormatter.format(date);b.dataset.hour=i;b.setAttribute('aria-label',shortDateFormatter.format(date)+' '+timeFormatter.format(date));b.setAttribute('aria-pressed',String(i===state.index));b.classList.toggle('active',i===state.index);b.onclick=()=>{stop();setTime(i);};return b;
+ $('hours').replaceChildren(...times.map((stamp,i)=>{
+   const day=dayKey(stamp);
+   if(!days.has(day))days.set(day,sunTimes(day));
+   const sun=days.get(day);
+   const {start,end,midnight}=hourLight(times,i,sun);
+   const b=document.createElement('button'),time=timeFormatter.format(stamp);
+   b.type='button';b.dataset.hour=i;
+   b.dataset.day=day;
+   b.style.setProperty('--rise',start+'%');
+   b.style.setProperty('--set',end+'%');
+   b.classList.toggle('midnight',midnight);
+   b.append(time.slice(0,2));
+   const minutes=document.createElement('span');
+   minutes.textContent=time.slice(2);b.append(minutes);
+   const label=shortDateFormatter.format(stamp)+' '+time;
+   b.setAttribute('aria-label',label);
+   b.title=label+' · De Bilt · Zonsopkomst '+clock(sun.rise)+' · Zonsondergang '+clock(sun.set);
+   b.setAttribute('aria-pressed','false');
+   b.onclick=()=>{stop();setTime(i);};
+   return b;
  }));
- const current=$('hours').querySelector('.active');if(current){const left=current.offsetLeft-$('hours').offsetLeft,right=left+current.offsetWidth;if(left<$('hours').scrollLeft)$('hours').scrollLeft=left;else if(right>$('hours').scrollLeft+$('hours').clientWidth)$('hours').scrollLeft=right-$('hours').clientWidth;}
 }
-let dayButtonsFor,hourButtonsFor,hourDay,activeHour,activeDay;
+let dayButtonsFor,activeHour,activeDay;
+function revealHour(){
+ if(!activeHour)return;
+ const strip=$('time-window');
+ const left=activeHour.offsetLeft,right=left+activeHour.offsetWidth;
+ if(left<strip.scrollLeft||right>strip.scrollLeft+strip.clientWidth){
+   strip.scrollLeft=(left+right-strip.clientWidth)/2;
+ }
+}
+new ResizeObserver(revealHour).observe($('time-window'));
 function setTime(index,{followNow=false,send=true,debounce=0,move=0}={}){
  if(!state.times.length||!Number.isFinite(Number(index)))return;
  const target=Math.max(0,Math.min(state.times.length-1,Number(index))),previous=state.index;
@@ -442,25 +461,19 @@ function setTime(index,{followNow=false,send=true,debounce=0,move=0}={}){
  $('time-slider').setAttribute('aria-valuetext',`${dateFormatter.format(time)} ${timeFormatter.format(time)}`);
  $('prev').disabled=target===0;$('next').disabled=target===state.times.length-1;
  if(dayButtonsFor!==state.times){
-   renderDays();dayButtonsFor=state.times;
+   renderDays();renderHours();dayButtonsFor=state.times;
    activeDay=document.querySelector('.day-switch .active');
- }else if(day!==dayKey(state.times[previous])){
-   const next=[...document.querySelectorAll('.day-switch button')].find(b=>b.dataset.date===day);
+   activeHour=null;
+ }else if(activeDay?.dataset.date!==day){
+   const next=document.querySelector(`.day-switch button[data-date="${day}"]`);
    activateTimeButton(activeDay,next);activeDay=next;
  }
- if(hourButtonsFor!==state.times||hourDay!==day){
-   renderHours();hourButtonsFor=state.times;hourDay=day;
-   activeHour=$('hours').querySelector('.active');
- }else{
-   const next=$('hours').querySelector(`[data-hour="${target}"]`);
-   activateTimeButton(activeHour,next);activeHour=next;
-   const strip=$('hours');
-   if(next){
-     const left=next.offsetLeft-strip.offsetLeft,right=left+next.offsetWidth;
-     if(left<strip.scrollLeft)strip.scrollLeft=left;
-     else if(right>strip.scrollLeft+strip.clientWidth)strip.scrollLeft=right-strip.clientWidth;
-   }
- }
+ const next=$('hours').children[target];
+ activateTimeButton(activeHour,next);activeHour=next;
+ revealHour();
+ const slider=$('time-slider');
+ slider.title=slider.getAttribute('aria-valuetext');
+ $('map-progress').textContent='Kaarten laden voor '+shortDateFormatter.format(time)+' '+timeFormatter.format(time)+'…';
  if(send&&(target!==previous||document.querySelector('.card-time.error')))requestSelection(debounce);
 }
 function activateTimeButton(previous,next){

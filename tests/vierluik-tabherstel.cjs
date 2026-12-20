@@ -10,7 +10,7 @@ let skip=0;
 function feed(key){
   return {key,schema:1,grid:{lon0:4,lat0:52,w:2,h:2,dx:1,dy:-1},runs:[{
     id:'2026121912',time:new Date(start).toISOString(),enc:'test',
-    steps:Array.from({length:24},(_,lead)=>({lead,valid:new Date(start+lead*hour).toISOString(),keys:[],
+    steps:Array.from({length:48},(_,lead)=>({lead,valid:new Date(start+lead*hour).toISOString(),keys:[],
       asset:key+'-2026121912-00000000000000000000.json'})).slice(skip)
   }]};
 }
@@ -80,6 +80,29 @@ const mapFixture=`<html><head></head><body><script>
     assert.equal(await f.locator('#layer-select').inputValue(),layers[i]);
   }
   console.log('Verstreken uren vervangen door het eerst beschikbare uur');
+  // De schuif loopt tussen de middelpunten van de eerste en laatste uurknop.
+  const page=tabs[0],frame=panel(page);
+  for(const width of [1920,1460,390]){
+    await page.setViewportSize({width,height:820});
+    for(const n of [0,6,23,24,42]){
+      await frame.locator('#time-slider').fill(String(n));
+      const stamp=new Date(start+(skip+n)*hour).toISOString();
+      await frame.locator('#valid-clock[datetime="'+stamp+'"]').waitFor();
+      const result=await frame.locator('#time-axis').evaluate(axis=>{
+        const slider=axis.querySelector('input'),active=axis.querySelector('.active');
+        const rect=slider.getBoundingClientRect(),button=active.getBoundingClientRect();
+        const thumb=parseFloat(getComputedStyle(axis).getPropertyValue('--thumb'));
+        const x=rect.left+thumb/2+(rect.width-thumb)*slider.value/slider.max;
+        const viewport=axis.parentElement.getBoundingClientRect();
+        return {delta:Math.abs(x-button.left-button.width/2),visible:x>=viewport.left&&x<=viewport.right,
+          hour:active.textContent,day:active.dataset.day};
+      });
+      assert.ok(result.visible&&result.delta<1,JSON.stringify({width,n,result}));
+      assert.equal(result.hour,await frame.locator('#valid-clock').textContent());
+      assert.equal(result.day,await frame.locator('.day-switch .active').getAttribute('data-date'));
+    }
+  }
+  console.log('Schuif, uurknop, dag en geldige kaarttijd komen overeen');
   for(const [i,hash] of ['#radar','#pluim-ens6','#kansenpluim?plaats=Rotterdam','#weerkaart'].entries()){
     const p=tabs[i];
     await p.goto(base+hash);
