@@ -1,4 +1,4 @@
-import {daylightMarks} from './daylight.js';
+import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261123-zonuren-geler';
 import {elevationLabels,freezingLevels,freezingColors} from './height-levels.js';
@@ -402,26 +402,6 @@ function buildCards(){
  }
 }
 function toggleFocus(index){if(matchMedia('(max-width: 699px)').matches){layout(1,String(index));return;}const card=$(`card-${index}`),active=card.classList.contains('focused');document.querySelectorAll('.map-card.focused').forEach(c=>c.classList.remove('focused'));card.classList.toggle('focused',!active);const b=card.querySelector('.card-expand');b.innerHTML=icon(active?'maximize':'close');b.setAttribute('aria-label',active?`${definitions[cards[index].model].name} vergroten`:'Vergrote kaart sluiten');if(!active){b.focus();showToast('Gebruik de kaart om te zoomen of lokale waarden te bekijken.');}saveTab();}
-function renderDaylight(){
- const slider=$('time-slider'),marks=daylightMarks(state.times);
- if(!marks.length){slider.style.removeProperty('--daylight');return;}
- const stops=[];
- let color;
- for(const {kind,percent} of marks){
-   // De knop beweegt tussen de binnenranden van de baan (straal 8,5 px).
-   const x=`${percent.toFixed(4)}% + ${(8.5-17*percent/100).toFixed(2)}px`;
-   if(kind==='midnight'){
-     stops.push(`${color} calc(${x} - 2px)`,`white calc(${x} - 2px) calc(${x} - 1px)`,
-       `#183347 calc(${x} - 1px) calc(${x} + 1px)`,`white calc(${x} + 1px) calc(${x} + 2px)`,`${color} calc(${x} + 2px)`);
-   }else{
-     if(color)stops.push(`${color} calc(${x})`);
-     color=kind==='day'?'#f4cd74':'#7593b4';
-     stops.push(`${color} calc(${x})`);
-   }
- }
- stops.push(color+' 100%');
- slider.style.setProperty('--daylight',`linear-gradient(to right,${stops.join(',')})`);
-}
 function renderDays(){
  const days=[...new Set(state.times.map(dayKey))],today=dayKey(Date.now()),tomorrow=dayKey(Date.now()+HOUR*24),selected=dayKey(currentTime());
  document.querySelector('.day-switch').replaceChildren(...days.map(key=>{
@@ -433,8 +413,20 @@ function renderDays(){
 }
 function renderHours(){
  const selectedDay=dayKey(currentTime());
- $('hours').replaceChildren(...state.times.flatMap((stamp,i)=>{
-  if(dayKey(stamp)!==selectedDay)return [];const date=new Date(stamp),b=document.createElement('button');b.type='button';b.textContent=timeFormatter.format(date);b.dataset.hour=i;b.setAttribute('aria-label',shortDateFormatter.format(date)+' '+timeFormatter.format(date));b.setAttribute('aria-pressed',String(i===state.index));b.classList.toggle('active',i===state.index);b.onclick=()=>{stop();setTime(i);};return [b];
+ const sun=sunTimes(selectedDay);
+ const clock=stamp=>timeFormatter.format(Math.round(stamp/60000)*60000);
+ const info=`De Bilt · Zonsopkomst ${clock(sun.rise)} · Zonsondergang ${clock(sun.set)}`;
+ const times=state.times.filter(t=>dayKey(t)===selectedDay);
+ const first=state.times.indexOf(times[0]);
+ $('hours').title=info+' · Geel is daglicht, blauw is nacht.';
+ $('hours').setAttribute('aria-label','Kies een uur. '+info);
+ $('hours').replaceChildren(...times.map((stamp,index)=>{
+  const i=first+index,date=new Date(stamp),b=document.createElement('button');
+  const {start,end,midnight}=hourLight(times,index,sun);
+  b.style.setProperty('--rise',start+'%');
+  b.style.setProperty('--set',end+'%');
+  b.classList.toggle('midnight',midnight);
+  b.type='button';b.textContent=timeFormatter.format(date);b.dataset.hour=i;b.setAttribute('aria-label',shortDateFormatter.format(date)+' '+timeFormatter.format(date));b.setAttribute('aria-pressed',String(i===state.index));b.classList.toggle('active',i===state.index);b.onclick=()=>{stop();setTime(i);};return b;
  }));
  const current=$('hours').querySelector('.active');if(current){const left=current.offsetLeft-$('hours').offsetLeft,right=left+current.offsetWidth;if(left<$('hours').scrollLeft)$('hours').scrollLeft=left;else if(right>$('hours').scrollLeft+$('hours').clientWidth)$('hours').scrollLeft=right-$('hours').clientWidth;}
 }
@@ -450,7 +442,7 @@ function setTime(index,{followNow=false,send=true,debounce=0,move=0}={}){
  $('time-slider').setAttribute('aria-valuetext',`${dateFormatter.format(time)} ${timeFormatter.format(time)}`);
  $('prev').disabled=target===0;$('next').disabled=target===state.times.length-1;
  if(dayButtonsFor!==state.times){
-   renderDaylight();renderDays();dayButtonsFor=state.times;
+   renderDays();dayButtonsFor=state.times;
    activeDay=document.querySelector('.day-switch .active');
  }else if(day!==dayKey(state.times[previous])){
    const next=[...document.querySelectorAll('.day-switch button')].find(b=>b.dataset.date===day);
