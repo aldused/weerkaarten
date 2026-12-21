@@ -23,12 +23,24 @@ plus een kleine maandprijs voor de bewaarde kopie (snapshot).
    Halverwege vraagt het script om een sleutel als *deploy key* (met "Allow write access") toe te voegen op
    <https://github.com/aldused/weerkaarten/settings/keys>. Daarmee mag de server naar GitHub pushen, en alleen naar deze repository.
 
+## Menubalk-app (Mac Studio en MacBook)
+
+```bash
+bash cloud/menubalk/installeer.sh
+```
+
+Rechtsboven verschijnt **☁︎ uit** of **☁︎ aan** (met **⚠︎2** als er twee taken mislukt zijn). Via het menu:
+status bekijken, de server aan- of uitzetten, mislukte taken bekijken, een taak herstarten en inloggen.
+Aan- en uitzetten kan alleen op de Mac waar de taken normaal draaien (`HOOFD_MAC` in de instellingen);
+op de MacBook zijn die knoppen grijs, de rest werkt wel. Op de MacBook ook eenmalig
+`brew install hcloud` en `hcloud context create weerlab` doen. Verwijderen: `bash cloud/menubalk/installeer.sh --verwijder`.
+
 ## Op vakantie
 
 | Moment | Opdracht (op de iMac) |
 | --- | --- |
 | Vlak voor vertrek | `cloud/vakantie.sh aan` |
-| Onderweg kijken | `cloud/vakantie.sh status` of `cloud/vakantie.sh ssh` (ook vanaf de MacBook) |
+| Onderweg kijken | de menubalk-app, of `cloud/vakantie.sh status` / `ssh` (ook vanaf de MacBook) |
 | Na terugkomst | `cloud/vakantie.sh uit` |
 
 `aan` kopieert de laatste stand naar de server, zet de taken op de iMac uit (ook na een herstart) en zet ze op

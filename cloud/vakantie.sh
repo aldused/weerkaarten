@@ -7,6 +7,7 @@
 #   vakantie.sh aan      vóór vertrek: server starten, laatste stand kopiëren, Mac-taken uit, server-taken aan
 #   vakantie.sh uit      na terugkomst: server-taken uit, nieuwe data terug naar de Mac, Mac-taken aan, server weg
 #   vakantie.sh status   draait de server, en hoe gaat het met de taken
+#   vakantie.sh herstart TAAK   één taak op de server opnieuw starten
 #   vakantie.sh ssh      inloggen op de server (daar: `weerlab status`, `weerlab log radar`, ...)
 #
 # Nodig op de Mac (eenmalig): `brew install hcloud` en een Hetzner API-token:
@@ -24,6 +25,7 @@ if [[ ! -f "$CONF" ]]; then
 SERVER_NAAM=weerlab
 SERVER_TYPE=cx53          # cx53 (16 kernen, 32 GB). Niet leverbaar? cax41 (ARM) of cpx62.
 LOCATIE=fsn1              # fsn1/nbg1 = Duitsland, hel1 = Finland
+HOOFD_MAC="$(scutil --get ComputerName 2>/dev/null || hostname)"   # alleen deze Mac mag aan/uit zetten
 SSH_SLEUTEL=$(whoami)-mac # naam van je SSH-sleutel in Hetzner (wordt aangemaakt als hij er niet is)
 NTFY_TOPIC=weerlab-$(LC_ALL=C tr -dc a-z0-9 </dev/urandom | head -c 20)   # abonneer hierop in de ntfy-app
 EOF
@@ -197,6 +199,11 @@ verwijder_server() {
 }
 
 need hcloud hcloud
+hoofdmac_check() {
+  local hier; hier=$(scutil --get ComputerName 2>/dev/null || hostname)
+  [[ -z "${HOOFD_MAC:-}" || "$hier" == "$HOOFD_MAC" ]] || die "'$1' mag alleen op $HOOFD_MAC (dit is $hier): daar draaien de Mac-taken."
+}
+case "${1:-}" in bouw|aan|uit) hoofdmac_check "$1" ;; esac
 case "${1:-}" in
   bouw)
     zorg_voor_basis
@@ -245,6 +252,18 @@ case "${1:-}" in
     if [[ -z "$(server_ip)" ]]; then echo "Er draait geen vakantieserver (kosten nu alleen de snapshot)."
     else hcloud server describe "$SERVER_NAAM" -o format='Server {{.Name}}: {{.Status}}, {{.ServerType.Name}}, {{.PublicNet.IPv4.IP}}'; echo; on weerlab status; fi
     ;;
+  status-json)   # voor de menubalk-app: één regel JSON, geen opmaak
+    ip=$(server_ip)
+    if [[ -z "$ip" ]]; then printf '{"server":"uit","snapshot":%s}\n' "$([[ -n "$(snapshot_id)" ]] && echo true || echo false)"
+    else
+      t=$(on 'printf "%s %s " "$(sudo systemctl is-active weerlab.target)" "$(sudo systemctl list-units "weerlab-*" --state=failed --no-legend --plain | wc -l)"; df --output=pcent / | tail -1 | tr -dc 0-9' 2>/dev/null || echo "onbereikbaar 0 0")
+      read -r actief mislukt schijf <<<"$t"
+      typ=$(hcloud server describe "$SERVER_NAAM" -o format='{{.ServerType.Name}}' 2>/dev/null)
+      printf '{"server":"aan","ip":"%s","type":"%s","taken":"%s","mislukt":%d,"schijf":%d}\n' "$ip" "$typ" "$actief" "${mislukt:-0}" "${schijf:-0}"
+    fi
+    ;;
+  mislukt) on "sudo systemctl list-units 'weerlab-*' --state=failed --no-legend --plain | awk '{print \$1}'" ;;
+  herstart) [[ -n "${2:-}" ]] || die "gebruik: vakantie.sh herstart TAAK"; on weerlab herstart "$(printf %q "$2")" ;;
   ssh) ssh "${SSH_OPTS[@]}" "aldus@$(server_ip)" ;;
   *) sed -n '2,15p' "$0"; exit 1 ;;
 esac
