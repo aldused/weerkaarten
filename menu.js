@@ -600,6 +600,7 @@
     lastPersonalProduct='';
     const oldFrame=$('#product-frame');
     if(oldFrame.hasAttribute('src') || oldFrame.dataset.route){
+      $('#load-warning')?.remove();
       const blank=oldFrame.cloneNode(false);
       blank.removeAttribute('src');blank.dataset.route='';blank.hidden=true;
       oldFrame.replaceWith(blank);
@@ -858,7 +859,32 @@
         if(tab&&/^[a-z0-9_-]+$/i.test(tab))betaURL.hash=tab;
         frame.src=betaURL.href;
       }
-      frame.addEventListener('load',()=>{if(state.product?.src)wireDirectProduct(frame);wirePageActions(frame);restoreBetaView(frame);refreshPageActions();});
+      $('#load-warning')?.remove();
+      const checkFrame=()=>{
+        if(!frame.isConnected || new URL(frame.src).origin!==location.origin)return false;
+        let doc;
+        try{doc=frame.contentDocument;}catch{}
+        if(doc && doc.URL!=='about:blank'){
+          $('#load-warning')?.remove();
+          return true;
+        }
+        if(!$('#load-warning')){
+          const notice=document.createElement('div');
+          notice.id='load-warning';
+          notice.setAttribute('role','alert');
+          notice.style.cssText='padding:1rem;text-align:center;line-height:1.6';
+          notice.textContent='Deze pagina kon niet worden geopend. Mogelijk moet je opnieuw inloggen. ';
+          const retry=document.createElement('button');
+          retry.type='button';
+          retry.textContent='Weerlab opnieuw laden';
+          retry.addEventListener('click',()=>location.reload());
+          notice.append(retry);
+          frame.before(notice);
+        }
+        return false;
+      };
+      const timer=setTimeout(checkFrame,15000);
+      frame.addEventListener('load',()=>{clearTimeout(timer);if(!checkFrame())return;if(state.product?.src)wireDirectProduct(frame);wirePageActions(frame);restoreBetaView(frame);refreshPageActions();});
       previousFrame.replaceWith(frame);
     }
     search.value='';$('#clear-search').hidden=true;$('.search-key').hidden=false;
