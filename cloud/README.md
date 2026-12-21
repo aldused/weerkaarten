@@ -1,11 +1,11 @@
-# Vakantieserver: Weerlab draaien terwijl de iMac uit staat
+# Vakantieserver: Weerlab draaien terwijl de Mac Studio uit staat
 
-Met `vakantie.sh` neemt een gehuurde Hetzner-server tijdelijk alle automatische taken van de iMac over:
+Met `vakantie.sh` neemt een gehuurde Hetzner-server tijdelijk alle automatische taken van de Mac Studio over:
 Weerlab, de data voor data.weerlab.nl en de gladheidstaken van Meteobewaking. Na de vakantie gaat alles
-terug naar de iMac en wordt de server verwijderd. Je betaalt alleen voor de uren dat de server bestaat,
+terug naar de Mac Studio en wordt de server verwijderd. Je betaalt alleen voor de uren dat de server bestaat,
 plus een kleine maandprijs voor de bewaarde kopie (snapshot).
 
-## Eenmalig voorbereiden (op de iMac)
+## Eenmalig voorbereiden (op de Mac Studio)
 
 1. Maak een account op [hetzner.com](https://www.hetzner.com/cloud) en een project "Weerlab".
 2. Maak in dat project een API-token (Security → API tokens, lezen en schrijven).
@@ -37,14 +37,14 @@ op de MacBook zijn die knoppen grijs, de rest werkt wel. Op de MacBook ook eenma
 
 ## Op vakantie
 
-| Moment | Opdracht (op de iMac) |
+| Moment | Opdracht (op de Mac Studio) |
 | --- | --- |
 | Vlak voor vertrek | `cloud/vakantie.sh aan` |
 | Onderweg kijken | de menubalk-app, of `cloud/vakantie.sh status` / `ssh` (ook vanaf de MacBook) |
 | Na terugkomst | `cloud/vakantie.sh uit` |
 
-`aan` kopieert de laatste stand naar de server, zet de taken op de iMac uit (ook na een herstart) en zet ze op
-de server aan. `uit` doet het omgekeerde, haalt nieuwe data en archieven terug naar de iMac en verwijdert de
+`aan` kopieert de laatste stand naar de server, zet de taken op de Mac Studio uit (ook na een herstart) en zet ze op
+de server aan. `uit` doet het omgekeerde, haalt nieuwe data en archieven terug naar de Mac Studio en verwijdert de
 server. Gebruik `uit --bewaar` als je de snapshot wilt bijwerken (sneller bij de volgende keer `aan`).
 
 ## Ingrijpen onderweg

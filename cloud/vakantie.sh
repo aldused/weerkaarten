@@ -1,7 +1,7 @@
 #!/bin/bash
-# vakantie.sh — Weerlab tijdelijk laten draaien op een Hetzner-server terwijl de iMac uit staat.
+# vakantie.sh — Weerlab tijdelijk laten draaien op een Hetzner-server terwijl de Mac Studio uit staat.
 #
-# Draai dit op de iMac (of de MacBook voor `status` en `ssh`).
+# Draai dit op de Mac Studio (of de MacBook voor `status` en `ssh`).
 #
 #   vakantie.sh bouw     EENMALIG: server inrichten, alles kopiëren, bewaren als snapshot, server weg
 #   vakantie.sh aan      vóór vertrek: server starten, laatste stand kopiëren, Mac-taken uit, server-taken aan
