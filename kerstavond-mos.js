@@ -6,6 +6,7 @@ const KerstMos = (() => {
   let controle=0;
   const verlopen = () => Date.now()>=controle;
   const graden = t => t.toFixed(1).replace('.',',')+' °C';
+  const asNotatie = new Intl.NumberFormat('nl-NL',{maximumFractionDigits:1,useGrouping:false});
 
   function lees(j, jaar, stations) {
     const {celVoor,temperatuur} = WeerlabMosStations;
@@ -95,7 +96,7 @@ const KerstMos = (() => {
         options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
           plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'TX-MOS · '+graden(c.raw)}}},
           scales:{x:{ticks:{autoSkip:false,font:c=>({size:11,weight:c.index===5?'bold':'normal'})}},
-            y:{grace:'15%',ticks:{callback:v=>String(v).replace('.',',')+'°'}}}}
+            y:{grace:'15%',ticks:{callback:v=>asNotatie.format(Math.abs(v)<0.05 ? 0 : v)+'°'}}}}
       });
     } catch(e) {
       if(id===selectie) {

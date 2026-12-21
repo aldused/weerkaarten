@@ -49,3 +49,39 @@ assert.equal(reeks.temp,9.4);
 assert.equal(reeks.reeks[6],8.6);
 assert(Number.isNaN(reeks.reeks[4]));
 assert.equal(mos.lees(bron,2027,DATA.stations).reeksen[260],undefined);
+
+// Run the Christmas Eve chart with the user's example and inspect its axis.
+(async () => {
+  const elements = new Map(), fixed = Date.UTC(2026, 11, 21, 3);
+  class TestDate extends Date { static now() { return fixed; } }
+  const station = {260:{naam:'De Bilt',lat:52.10,lon:5.18}};
+  const temps = [10.7, 10.7, 10.9, 11.2, 11.4, 11.6, 11.8];
+  const bytes = Buffer.alloc(temps.length*2);
+  temps.forEach((v,i)=>bytes.writeInt16LE(Math.round(v*10),i*2));
+  let config;
+  const fixture = {
+    DATA:{stations:station},Date:TestDate,Intl,atob,console,
+    window:{addEventListener(){}},setInterval(){},
+    document:{addEventListener(){},getElementById(id){
+      if(!elements.has(id))elements.set(id,{});
+      return elements.get(id);
+    }},
+    WeerlabMosStations:{WGT:'https://test.invalid/',celVoor:()=>0,temperatuur:v=>v/10},
+    fetch:async()=>({ok:true,json:async()=>({
+      analyse_utc:'2026-12-20T00:00:00Z',stations:[],rooster:{iy:[0]},
+      velden:{t2:bytes.toString('base64')},
+      tijden:temps.map((_,i)=>new Date(Date.UTC(2026,11,24,17+i)).toISOString())
+    })}),
+    Chart:class {constructor(_canvas,options){config=options;}}
+  };
+  const entry = vm.runInNewContext(fs.readFileSync(path.join(root,'kerstavond-mos.js'),'utf8')+'\nKerstMos',fixture);
+  await entry.toon('260',{data:{260:{}}},2026,2026,()=>{});
+  assert.equal(elements.get('kerst-mos-titel').textContent,'Kerstavond 2026 · De Bilt');
+  const label = config.options.scales.y.ticks.callback;
+  assert.equal(label(11.600000000000001),'11,6°');
+  assert.equal(label(11.000000000000002),'11°');
+  assert.equal(label(-1.4000000000000002),'-1,4°');
+  assert.equal(label(-Number.EPSILON),'0°');
+  assert.deepEqual(Array.from(config.data.datasets[0].data),temps);
+  console.log('OK: Christmas Eve axis uses at most one decimal; data unchanged.');
+})().catch(err=>{console.error(err);process.exitCode=1;});
