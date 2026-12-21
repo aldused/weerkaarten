@@ -1,0 +1,42 @@
+#!/bin/bash
+# weerlab — eenvoudige beheeropdracht op de vakantieserver.
+#
+#   weerlab status            welke taken draaien, welke zijn mislukt
+#   weerlab log TAAK          laatste regels van het logboek van een taak (bijv. radar)
+#   weerlab herstart TAAK     taak nu opnieuw starten
+#   weerlab start | stop      alle Weerlab-taken aan of uit
+#   weerlab schijf            hoeveel schijfruimte er nog is
+set -uo pipefail
+cmd="${1:-status}"; taak="${2:-}"
+unit() { local t="${1#weerlab-}"; t="${t%.service}"; t="${t%.timer}"; echo "weerlab-$t"; }
+SC="sudo systemctl"
+
+case "$cmd" in
+  status)
+    echo "Weerlab-taken: $($SC is-active weerlab.target)"
+    echo
+    failed=$($SC list-units 'weerlab-*' --state=failed --no-legend --plain | awk '{print $1}')
+    if [[ -n "$failed" ]]; then echo "MISLUKT:"; echo "$failed" | sed 's/^/  /'; else echo "Geen mislukte taken."; fi
+    echo
+    echo "Nu bezig:"; $SC list-units 'weerlab-*.service' --state=activating,active --no-legend --plain | awk '{print "  "$1}'
+    echo
+    echo "Volgende geplande starts:"; $SC list-timers 'weerlab-*' --no-pager | head -12
+    echo; df -h / | tail -1 | awk '{print "Schijf: "$3" gebruikt, "$4" vrij ("$5")"}'
+    ;;
+  log)
+    [[ -z "$taak" ]] && { echo "Gebruik: weerlab log TAAK  (bijv. weerlab log radar)"; exit 1; }
+    u=$(unit "$taak")
+    out=$($SC show -p StandardOutput --value "$u.service" | sed 's/^append://;s/^file://')
+    err=$($SC show -p StandardError --value "$u.service" | sed 's/^append://;s/^file://')
+    for f in "$out" "$err"; do [[ -f "$f" ]] && { echo "== $f"; tail -n 40 "$f"; }; done
+    echo "== systemd"; journalctl -u "$u.service" -n 20 --no-pager
+    ;;
+  herstart)
+    [[ -z "$taak" ]] && { echo "Gebruik: weerlab herstart TAAK"; exit 1; }
+    u=$(unit "$taak"); $SC reset-failed "$u.service" 2>/dev/null; $SC restart "$u.service" --no-block && echo "$u gestart"
+    ;;
+  start) $SC start weerlab.target && echo "Alle Weerlab-taken staan aan." ;;
+  stop)  $SC stop weerlab.target 'weerlab-*.timer' 'weerlab-*.service' && echo "Alle Weerlab-taken staan uit." ;;
+  schijf) df -h /; echo; du -sh /home/aldus/* 2>/dev/null | sort -rh | head ;;
+  *) sed -n '2,10p' "$0"; exit 1 ;;
+esac

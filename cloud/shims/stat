@@ -1,0 +1,10 @@
+#!/bin/bash
+# Vertaalt macOS/BSD-stat (`stat -f %m`, `stat -f%z`) naar GNU-stat. Al het andere gaat ongewijzigd door.
+# Geinstalleerd als /usr/local/bin/stat op de vakantieserver.
+if [[ "$1" == -f* ]]; then
+  fmt="${1#-f}"; shift
+  if [[ -z "$fmt" ]]; then fmt="$1"; shift; fi
+  fmt="${fmt//%m/%Y}"; fmt="${fmt//%z/%s}"; fmt="${fmt//%N/%n}"
+  exec /usr/bin/stat -c "$fmt" "$@"
+fi
+exec /usr/bin/stat "$@"

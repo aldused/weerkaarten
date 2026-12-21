@@ -1,0 +1,11 @@
+#!/bin/bash
+# Vervangt macOS-notificaties (`osascript -e 'display notification "..." with title "..."'`)
+# door een pushbericht via weerlab-melding. Geinstalleerd als /usr/local/bin/osascript en /usr/bin/osascript.
+script=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in -e) script+="$2"$'\n'; shift 2;; *) shift;; esac
+done
+msg=$(printf '%s' "$script" | sed -nE 's/.*display notification "?([^"]*)"? *(with title.*)?$/\1/p' | head -1)
+title=$(printf '%s' "$script" | sed -nE 's/.*with title "([^"]*)".*/\1/p' | head -1)
+[[ -z "$msg" ]] && msg="$script"
+exec /usr/local/bin/weerlab-melding "${title:-Weerlab}" "$msg"

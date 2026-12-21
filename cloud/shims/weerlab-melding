@@ -1,0 +1,16 @@
+#!/bin/bash
+# weerlab-melding TITEL BERICHT  ->  pushbericht naar je telefoon via ntfy.sh (gratis app "ntfy").
+# Het onderwerp (geheim, lang en willekeurig) staat als NTFY_TOPIC in /etc/weerlab/secrets.env.
+# Hetzelfde bericht wordt hoogstens eens per 6 uur verstuurd, zodat een taak die elke 5 minuten
+# faalt je telefoon niet laat ontploffen.
+[[ -r /etc/weerlab/secrets.env ]] && source /etc/weerlab/secrets.env
+title="${1:-Weerlab}"; msg="${2:-}"
+logger -t weerlab-melding -- "$title: $msg"
+[[ -z "${NTFY_TOPIC:-}" ]] && exit 0
+
+state=/var/tmp/weerlab-melding; mkdir -p "$state" 2>/dev/null || state=/tmp
+key=$(printf '%s|%s' "$title" "$msg" | md5sum | cut -c1-16)
+stamp="$state/$key"
+if [[ -f "$stamp" ]] && (( $(date +%s) - $(/usr/bin/stat -c %Y "$stamp") < 21600 )); then exit 0; fi
+touch "$stamp" 2>/dev/null
+curl -fsS -m 20 -H "Title: $title" -d "$msg" "https://ntfy.sh/$NTFY_TOPIC" >/dev/null || true
