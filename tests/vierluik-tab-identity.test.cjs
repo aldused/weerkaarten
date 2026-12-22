@@ -52,3 +52,17 @@ test('Weerbriefing krijgt een zwarte W zonder titel of andere iconen te verander
  api.apply('t2m');assert.match(decodeURIComponent(icon().attrs.href),/#c62828/);
  api.reset();assert.equal(icon(),original);
 });
+
+test('ECMWF-pluim krijgt eigen icoon met ensemblelijnen',()=>{
+ const {api,document,icon,original}=setup();
+ document.title='Pluim ECMWF · Weerlab';api.applyPlume();
+ assert.equal(document.title,'Pluim ECMWF · Weerlab');
+ assert.equal(icon().attrs.href,'pluim-tab.svg?v=20261222-p');
+ const svg=fs.readFileSync(require('node:path').join(__dirname,'../pluim-tab.svg'),'utf8');
+ assert.match(svg,/stroke="#4e9a43"/);assert.match(svg,/stroke="#c62828"/);
+ api.applyBriefing();assert.equal(icon().attrs.href,'weerbriefing-tab.svg?v=20261222-w');
+ api.applyPlume();api.applyMos();assert.equal(icon().attrs.href,'mosmix-tab.svg?v=20261222-m');
+ api.applyPlume();api.reset();assert.equal(icon(),original);
+ const menu=fs.readFileSync(require('node:path').join(__dirname,'../menu.js'),'utf8');
+ assert(menu.includes("state.product?.id==='pluim-ens6'||state.productRoute==='pluim-ens6'"));
+});
