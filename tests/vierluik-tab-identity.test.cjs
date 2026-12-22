@@ -6,7 +6,7 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../vierluik/ta
 function setup(){
  let icon;
  const link=()=>({attrs:{},setAttribute(name,value){this.attrs[name]=value;},getAttribute(name){return this.attrs[name];},replaceWith(other){icon=other;},remove(){icon=null;}});
- const original=link();original.setAttribute('href','weerlab_logo.svg');icon=original;
+ const original=link();original.setAttribute('href','favicon.svg?v=20261222-wl');icon=original;
  const document={title:'Weerlab',querySelector:()=>icon,createElement:link,head:{append(el){icon=el;}}};
  const window={};vm.runInNewContext(source,{window,document,encodeURIComponent});
  return {api:window.WeerlabTabIdentity,document,icon:()=>icon,original};
@@ -65,4 +65,17 @@ test('ECMWF-pluim krijgt eigen icoon met ensemblelijnen',()=>{
  api.applyPlume();api.reset();assert.equal(icon(),original);
  const menu=fs.readFileSync(require('node:path').join(__dirname,'../menu.js'),'utf8');
  assert(menu.includes("state.product?.id==='pluim-ens6'||state.productRoute==='pluim-ens6'"));
+});
+
+test('Algemeen WL-favicon is de standaard en blijft behouden na speciale tabbladen',()=>{
+ const {api,icon,original}=setup();
+ assert.equal(icon().attrs.href,'favicon.svg?v=20261222-wl');
+ for(const apply of [()=>api.apply('t2m'),()=>api.applyMos(),()=>api.applyBriefing(),()=>api.applyPlume()]){
+  apply();assert.notEqual(icon().attrs.href,original.attrs.href);
+  api.reset();assert.equal(icon(),original);assert.equal(icon().attrs.href,'favicon.svg?v=20261222-wl');
+ }
+ const path=require('node:path');
+ for(const f of ['index.html','index_be.html'])assert.match(fs.readFileSync(path.join(__dirname,'..',f),'utf8'),/rel="icon" href="favicon\.svg\?v=20261222-wl"/);
+ const svg=fs.readFileSync(path.join(__dirname,'../favicon.svg'),'utf8');
+ assert.match(svg,/stroke="#ffffff"/);assert.match(svg,/fill="#102b46"/);
 });
