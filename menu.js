@@ -141,6 +141,7 @@
     if(state.product?.id==='speciale-mos-mix' && location.hash.slice(1)!==state.productRoute)return;
     const page=currentPageLink();
     if(window.WeerlabTabIdentity?.isMosRoute(state.product?.id||state.productRoute))window.WeerlabTabIdentity.applyMos();
+    else if(state.product?.id==='weerbriefing'||state.productRoute==='weerbriefing')window.WeerlabTabIdentity?.applyBriefing();
     if(personal)$('#page-personal-back').hidden=!state.productRoute;
     if(['beta','speciale-mos-mix'].includes(state.product?.id)&&location.hash!==new URL(page.url).hash){
       history.replaceState(null,'',new URL(page.url).hash);$('#product-frame').dataset.route=location.hash.slice(1);state=readRoute();

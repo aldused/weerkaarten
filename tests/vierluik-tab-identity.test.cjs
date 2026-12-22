@@ -41,3 +41,14 @@ test('MOS/MIX-producten delen de groene M, andere tabbladen niet',()=>{
  const svg=fs.readFileSync(require('node:path').join(__dirname,'../mosmix-tab.svg'),'utf8');
  assert.match(svg,/stroke="#087e43"/);
 });
+test('Weerbriefing krijgt een zwarte W zonder titel of andere iconen te veranderen',()=>{
+ const {api,document,icon,original}=setup();
+ document.title='Weerbriefing · Weerlab';api.applyBriefing();
+ assert.equal(document.title,'Weerbriefing · Weerlab');
+ assert.equal(icon().attrs.href,'weerbriefing-tab.svg?v=20261222-w');
+ const svg=fs.readFileSync(require('node:path').join(__dirname,'../weerbriefing-tab.svg'),'utf8');
+ assert.match(svg,/stroke="#000000"/);
+ api.applyMos();assert.equal(icon().attrs.href,'mosmix-tab.svg?v=20261222-m');
+ api.apply('t2m');assert.match(decodeURIComponent(icon().attrs.href),/#c62828/);
+ api.reset();assert.equal(icon(),original);
+});

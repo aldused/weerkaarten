@@ -54,5 +54,6 @@
   }
   const isMosRoute = route => /^(?:speciale-mos-mix|mosmix(?:-[a-z0-9-]+)?)(?:\?|$)/i.test(String(route||''));
   function applyMos(){setIcon('mosmix-tab.svg?v=20261222-m');}
-  window.WeerlabTabIdentity=Object.freeze({identity,apply,reset,isMosRoute,applyMos});
+  function applyBriefing(){setIcon('weerbriefing-tab.svg?v=20261222-w');}
+  window.WeerlabTabIdentity=Object.freeze({identity,apply,reset,isMosRoute,applyMos,applyBriefing});
 })();
