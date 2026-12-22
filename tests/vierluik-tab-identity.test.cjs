@@ -29,3 +29,15 @@ test('Onafhankelijke tabbladen, terug naar origineel',()=>{
  assert.match(b.document.title,/^Neerslag/);
  a.api.reset();assert.equal(a.icon(),a.original);
 });
+test('MOS/MIX-producten delen de groene M, andere tabbladen niet',()=>{
+ const {api,document,icon,original}=setup();
+ for(const route of ['speciale-mos-mix','speciale-mos-mix?tab=wind','mosmix-werkstation','mosmix-overzicht','mosmix-minikaarten','mosmix-parameter','mosmix-trend','mosmix-verificatie','mosmix-eu','mosmix-neerslagkans','mosmix'])assert(api.isMosRoute(route),route);
+ for(const route of ['weerkaart','menu/overzicht','pluimstudio','actueel','mosmixfake'])assert(!api.isMosRoute(route),route);
+ document.title='MOS/MIX · Weerlab';api.applyMos();assert.equal(document.title,'MOS/MIX · Weerlab');
+ assert.equal(icon().attrs.href,'mosmix-tab.svg?v=20261222-m');
+ api.apply('t2m');assert.match(document.title,/^Temperatuur/);assert.match(decodeURIComponent(icon().attrs.href),/#c62828/);
+ api.applyMos();assert.equal(icon().attrs.href,'mosmix-tab.svg?v=20261222-m');
+ api.reset();assert.equal(icon(),original);
+ const svg=fs.readFileSync(require('node:path').join(__dirname,'../mosmix-tab.svg'),'utf8');
+ assert.match(svg,/stroke="#087e43"/);
+});

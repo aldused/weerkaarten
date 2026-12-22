@@ -31,16 +31,19 @@
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="'+color+'"/><g stroke="white" fill="none" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">'+path+'</g></svg>';
     return {title:label+suffix+' · Vierluik · Weerlab',icon:'data:image/svg+xml,'+encodeURIComponent(svg)};
   };
-  function apply(layer,hours){
-    const value=identity(layer,hours);
-    if(!value)return false;
+  function setIcon(icon){
     if(!generatedIcon){
       originalIcon=document.querySelector('link[rel="icon"]');
       generatedIcon=document.createElement('link');
       generatedIcon.rel='icon';generatedIcon.type='image/svg+xml';
       if(originalIcon)originalIcon.replaceWith(generatedIcon);else document.head.append(generatedIcon);
     }
-    if(generatedIcon.getAttribute('href')!==value.icon)generatedIcon.setAttribute('href',value.icon);
+    if(generatedIcon.getAttribute('href')!==icon)generatedIcon.setAttribute('href',icon);
+  }
+  function apply(layer,hours){
+    const value=identity(layer,hours);
+    if(!value)return false;
+    setIcon(value.icon);
     if(document.title!==value.title)document.title=value.title;
     return true;
   }
@@ -49,5 +52,7 @@
     if(originalIcon)generatedIcon.replaceWith(originalIcon);else generatedIcon.remove();
     generatedIcon=null;originalIcon=null;
   }
-  window.WeerlabTabIdentity=Object.freeze({identity,apply,reset});
+  const isMosRoute = route => /^(?:speciale-mos-mix|mosmix(?:-[a-z0-9-]+)?)(?:\?|$)/i.test(String(route||''));
+  function applyMos(){setIcon('mosmix-tab.svg?v=20261222-m');}
+  window.WeerlabTabIdentity=Object.freeze({identity,apply,reset,isMosRoute,applyMos});
 })();
