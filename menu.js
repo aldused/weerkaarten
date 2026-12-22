@@ -574,6 +574,7 @@
     document.querySelectorAll('a[href^="#"]').forEach(a=>{if(a.id==='product-permalink'||a.hash==='#main'||a.hash.startsWith('#menu/'))return;a.setAttribute('href','#menu/'+a.hash.slice(1));});
   }
   function render(){
+    if(state.product?.id!=='weerkaart')window.WeerlabTabIdentity?.reset();
     rememberTabRoute();
     closePageTools();restoringPageView=false;
     renderNav();
@@ -824,6 +825,7 @@
       previousFrame.contentWindow?.postMessage({type:'weerlab-ens6-select',query:route.split('?')[1] || ''},location.origin);
     }
     if(previousFrame.dataset.route!==route){
+      window.WeerlabTabIdentity?.reset();
       // A new browsing context has no previous about:blank/product entry.
       // Only the shell adds browser-history entries; Back must restore a page,
       // never unload an iframe while leaving its product heading visible.
@@ -888,7 +890,7 @@
       previousFrame.replaceWith(frame);
     }
     search.value='';$('#clear-search').hidden=true;$('.search-key').hidden=false;
-    document.title=title+' · Weerlab';
+    if(state.product?.id!=='weerkaart'||previousFrame!==$('#product-frame')||!document.querySelector('link[rel="icon"][href^="data:image/svg+xml,"]'))document.title=title+' · Weerlab';
   }
   // Standalone Belgische producten delen de zoek- en Escape-sneltoetsen met het menu.
   function wireDirectProduct(frame){
@@ -907,6 +909,9 @@
     if(!state.productRoute || $('#product-workspace').hidden)return;
     queueMicrotask(refreshPageActions);
     const data=event.data;
+    if(data?.type==='weerlab-vierluik-tab' && state.product?.id==='weerkaart'){
+      window.WeerlabTabIdentity?.apply(data.layer,data.rainHours);return;
+    }
     if(data?.type==='weerlab-europa-tab' && state.product?.id==='weerkaart-europa' && ['kaart','overzicht'].includes(data.tab)){
       const hash='#weerkaart-europa'+(data.tab==='overzicht'?'?tab=overzicht':'');
       if(location.hash!==hash)history.replaceState(null,'',hash);

@@ -496,6 +496,9 @@ function syncLayerSelect(){
  caption.textContent=select.selectedOptions[0]?.textContent||layers[state.layer];
  caption.parentElement.classList.toggle('quick-selected',quick);
  caption.parentElement.title=caption.textContent;
+ const rainHours=$('rain-window').value;
+ if(parent===window)window.WeerlabTabIdentity?.apply(state.layer,rainHours);
+ else parent.postMessage({type:'weerlab-vierluik-tab',layer:state.layer,rainHours},location.origin);
 }
 function setRainWindow(hours){
  $('rain-window').value=hours;syncLayerSelect();stop();cancelWarm();requestSelection();
