@@ -53,7 +53,7 @@ const FeestdagenSamen = (() => {
     const timestamps=j.tijden.map(Date.parse);
     if(timestamps.some((t,i)=>!Number.isFinite(t)||t<run||(i&&t!==timestamps[i-1]+HOUR)))throw Error('Onvolledige uurtijden');
     const index=new Map(timestamps.map((t,i)=>[t,i]));
-    function dayValue(date,station,metric='TG') {
+    function cellFor(station) {
       const {lat,lon,naam}=station||{};
       if(!Number.isFinite(lat)||!Number.isFinite(lon))return null;
       // Use the identical station coordinates and nearest cell as Speciale MOS/MIX.
@@ -63,6 +63,16 @@ const FeestdagenSamen = (() => {
       if(!Number.isInteger(cell)||cell<0||cell>=n)return null;
       const clat=g.lat0+g.iy[cell]*g.dlat,clon=g.lon0+g.ix[cell]*g.dlon;
       if(Math.hypot(clat-point.lat,(clon-point.lon)*.62)>.12)return null;
+      return cell;
+    }
+    function pointValue(time,station) {
+      const cell=cellFor(station), i=index.get(time);
+      if(cell===null||i===undefined||time<run)return null;
+      const value=helpers.temperatuur(v.getInt16(2*(i*n+cell),true));
+      return Number.isFinite(value)?value:null;
+    }
+    function dayValue(date,station,metric='TG') {
+      const cell=cellFor(station);if(cell===null)return null;
       const start=Date.parse(date+'T00:00:00Z');
       if(!Number.isFinite(start)||run>start)return null;
       const values=[];
@@ -76,7 +86,7 @@ const FeestdagenSamen = (() => {
       }
       return tenth(METRICS[metric]?.field==='TX'?Math.max(...values):metric==='TN'?Math.min(...values):average(values));
     }
-    return {run,made,dayValue,dayMean:(date,station)=>dayValue(date,station,'TG')};
+    return {run,made,pointValue,dayValue,dayMean:(date,station)=>dayValue(date,station,'TG')};
   }
   function parseDwd(j,daily,now=Date.now()){
     const run=Date.parse(j.run);
@@ -87,12 +97,19 @@ const FeestdagenSamen = (() => {
       // Never use a different place merely because it has data.
       return coords&&Math.hypot(coords[1]-station.lat,(coords[0]-station.lon)*.62)<.12&&Date.parse(j.runs?.[name])===run?name:null;
     };
-    return {run,dayValue(date,station,metric){
+    return {run,pointValue(time,station){
+      const name=stationName(station),series=j.data[name];
+      const i=series?.tijden_utc?.findIndex(t=>Date.parse(t)===time);
+      const value=i>=0?series.TTT?.[i]:null;
+      return time>=run&&Number.isFinite(value)&&value>=-90&&value<=65?value:null;
+    },dayValue(date,station,metric){
       const name=stationName(station), series=j.data[name], start=Date.parse(date+'T00:00:00Z');
       if(!series||!Array.isArray(series.tijden_utc)||!Number.isFinite(start)||run>start)return null;
       const times=series.tijden_utc.map(Date.parse), index=new Map(times.map((t,i)=>[t,i]));
-      const field=metric==='RH'?'RR1c':metric==='FX'?'FX1':metric==='SQ'?'SunD1':'FF';
-      const inds=Array.from({length:24},(_,i)=>index.get(start+(i+1)*HOUR));
+      const temp=['TX','TN','TG','TXMEAN'].includes(metric);
+      const field=temp?'TTT':metric==='RH'?'RR1c':metric==='FX'?'FX1':metric==='SQ'?'SunD1':'FF';
+      const boundary=temp&&metric!=='TG';
+      const inds=Array.from({length:boundary?25:24},(_,i)=>index.get(start+(i+(boundary?0:1))*HOUR));
       if(inds.some(i=>i===undefined))return null;
       const values=inds.map(i=>series[field]?.[i]);
       if(metric==='SQ'){
@@ -104,6 +121,10 @@ const FeestdagenSamen = (() => {
         const local=(series.tijden||[]).flatMap((t,i)=>t.startsWith(date+'T')?[i]:[]);
         if(Date.parse(daily?.run)===run&&Date.parse(daily?.runs?.[name])===run&&local.length===24&&local.every(i=>series.SunD1?.[i]==null&&Number.isFinite(series.Neff?.[i]))&&Number.isFinite(v)&&v>=0&&v<=24)return v;
         return null;
+      }
+      if(temp){
+        if(values.some(v=>!Number.isFinite(v)||v< -90||v>65))return null;
+        return tenth(metric==='TN'?Math.min(...values):metric==='TG'?average(values):Math.max(...values));
       }
       if(values.some(v=>!Number.isFinite(v)||v<0))return null;
       return tenth(metric==='RH'?values.reduce((a,b)=>a+b,0):metric==='FX'?Math.max(...values):average(values));
@@ -196,6 +217,6 @@ const FeestdagenSamen = (() => {
     for(const id of ['paired-order','paired-limit'])document.getElementById(id).addEventListener('change',()=>{if(args)render(...args);});
     setInterval(()=>{if(args&&!document.getElementById('view-paired').hidden&&!document.hidden)render(...args);},5*60e3);
   }
-  return {PAIRS,METRICS,history,parseGrid,parseDwd,current,ranked,render,bind};
+  return {PAIRS,METRICS,history,parseGrid,parseDwd,current,ranked,render,bind,getGrid,measuredValue};
 })();
 if(typeof module!=='undefined')module.exports=FeestdagenSamen;
