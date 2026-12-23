@@ -21,7 +21,8 @@
 <script src="speciale-mosmix-stations.js?v=20261213-mos1"></script>
 <script src="kerstavond-mos.js?v=20261221-ticks"></script>
 <script src="klimaat.js?v=20260914-1"></script>
-<link rel="stylesheet" href="feestdagen.css?v=20261220-mos">
+<link rel="stylesheet" href="feestdagen.css?v=20261223-pairs">
+<script src="feestdagen-samen.js?v=20261223-1"></script>
 <link rel="stylesheet" href="records-ui.css?v=20260914-1">
 <script defer src="records-ui.js?v=20261101-navigation"></script>
 </head>
@@ -44,7 +45,7 @@
     <div class="ctrl-group" id="jaar-enkel-wrap" style="display:none"><label class="ctrl-label" for="jaar-enkel">Jaar</label><input type="number" min="1901" class="ctrl-select year-input" id="jaar-enkel"></div>
   </div>
   <section class="selection-banner" aria-labelledby="selection-title"><div class="selection-main"><div class="eyebrow" id="station-banner"></div><h2 id="selection-title"></h2><p id="selection-rule"></p><span class="date-badge" id="selection-date"></span></div><div class="latest-observation"><div class="eyebrow" id="latest-label">Laatste gemeten editie</div><div id="latest-values"></div><p id="selection-coverage"></p></div></section>
-  <div class="view-tabs" role="group" aria-label="Weergave"><button type="button" data-view="overview" aria-pressed="true">Records &amp; trend</button><button type="button" data-view="years" aria-pressed="false">Alle jaren</button><button type="button" data-view="year" aria-pressed="false">Jaaroverzicht</button><button type="button" data-view="kerstavond" aria-pressed="false">Kerstavond · 23:00 uur</button><button type="button" data-view="midnight" aria-pressed="false">Nieuwjaar · 00:00 uur</button></div>
+  <div class="view-tabs" role="group" aria-label="Weergave"><button type="button" data-view="overview" aria-pressed="true">Records &amp; trend</button><button type="button" data-view="paired" aria-pressed="false">Beide feestdagen samen</button><button type="button" data-view="years" aria-pressed="false">Alle jaren</button><button type="button" data-view="year" aria-pressed="false">Jaaroverzicht</button><button type="button" data-view="kerstavond" aria-pressed="false">Kerstavond · 23:00 uur</button><button type="button" data-view="midnight" aria-pressed="false">Nieuwjaar · 00:00 uur</button></div>
   <section id="view-overview" class="view-panel">
     <div class="stat-grid" id="stat-grid"></div>
     <details id="extra-stats" class="extra-stats"><summary>Meer records &amp; gemiddelden</summary><div class="stat-grid" id="extra-stat-grid"></div></details>
@@ -52,6 +53,13 @@
     <div class="param-tabs" id="param-tabs" role="group" aria-label="Weerelement"></div>
     <div class="analysis-grid"><section class="ranking-section"><div class="ranking-header"><div><h3 class="ranking-title" id="ranking-title">Toplijst</h3><p class="ranking-subtitle" id="ranking-subtitle"></p></div><button class="ranking-toggle" id="toggle-top" onclick="toggleTop()">Toon top 25</button></div><div id="ranking-wrap"><table class="ranking-table"><caption class="sr-only">Toplijst voor de geselecteerde feestdag en het geselecteerde weerelement</caption><tbody id="ranking-body"></tbody></table></div></section>
     <section class="chart-section"><div class="chart-header"><h3 class="chart-title" id="chart-title">Trend over de jaren</h3></div><div id="chart-param-btns" hidden></div><p id="chart-empty" class="empty-state" hidden>Geen metingen voor deze selectie.</p><div class="chart-wrap"><canvas id="trend-chart" role="img" aria-label="Trendgrafiek; alle waarden staan bij Alle jaren"></canvas></div><p class="chart-note"><span class="legend-bar"></span> Jaarwaarde <span class="legend-line"></span> Gemiddelde in een venster van 9 kalenderjaren</p></section></div>
+  </section>
+  <section id="view-paired" class="view-panel" hidden aria-labelledby="paired-title">
+    <div class="section-head"><div><div class="eyebrow">KNMI · Speciale MOS/MIX</div><h2 id="paired-title">Gemiddelde over beide feestdagen</h2></div><span id="paired-context"></span></div>
+    <p class="table-note paired-intro">Kerstmis, Pasen en Pinksteren: de twee gemiddelde etmaaltemperaturen samen. Vergelijk met alle gemeten jaren of kies een andere periode. Een eventuele verwachting voor het lopende jaar staat apart gemarkeerd.</p>
+    <div class="paired-controls"><label>Rangschikking <select id="paired-order" class="ctrl-select"><option value="warm">Warmste eerst</option><option value="cold">Koudste eerst</option></select></label><label>Aantal jaren <select id="paired-limit" class="ctrl-select"><option value="10">Top 10</option><option value="25">Top 25</option><option value="0">Alle jaren</option></select></label></div>
+    <div id="paired-cards" class="paired-grid" aria-live="polite"></div>
+    <p class="table-note paired-source" id="paired-source"></p><p class="table-note">KNMI TG: gemiddelde van twee volledige etmalen (00–24 UTC). Speciale MOS/MIX: per etmaal 24 uurwaarden (01–24 UTC), afgerond op 0,1 °C. Verwachtingen tellen niet mee voor historische gemiddelden of officiële records. De aangegeven positie is voorlopig en hoort bij de gekozen periode. <a href="https://www.knmi.nl/kennis-en-datacentrum/achtergrond/daggegevens-van-het-weer" target="_blank" rel="noopener">KNMI meetmethode ↗</a></p>
   </section>
   <section id="view-years" class="view-panel" hidden><div class="section-head"><h2 id="years-title">Alle jaren</h2><button type="button" class="param-tab" id="sinterklaas-csv" hidden>Download CSV</button><span>Nieuwste metingen bovenaan</span></div><p class="table-note" id="years-note"></p><div class="table-scroll"><table class="ranking-table data-table" id="all-years-table"><thead><tr><th scope="col">Jaar</th><th scope="col">Datum</th><th scope="col">Max <small>°C</small></th><th scope="col">Min <small>°C</small></th><th scope="col">Gem. <small>°C</small></th><th scope="col">Regen <small>mm</small></th><th scope="col">Zon <small>uur</small></th><th scope="col">Windstoot <small>km/u</small></th></tr></thead><tbody id="all-years-body"></tbody></table></div></section>
   <section id="view-year" class="view-panel" hidden><div id="jaar-panel"><div class="section-head"><h2 id="jaar-panel-titel">Jaaroverzicht</h2></div><p class="table-note">Alle bijzondere dagen in het gekozen jaar. Voor toekomstige dagen zijn nog geen waarnemingen beschikbaar.</p><div class="table-scroll"><table class="ranking-table data-table"><thead><tr><th scope="col">Feestdag</th><th scope="col">Datum</th><th scope="col">Max <small>°C</small></th><th scope="col">Min <small>°C</small></th><th scope="col">Gem. <small>°C</small></th><th scope="col">Regen <small>mm</small></th><th scope="col">Zon <small>uur</small></th><th scope="col">Windstoot <small>km/u</small></th></tr></thead><tbody id="jaar-panel-body"></tbody></table></div></div></section>
@@ -97,10 +105,10 @@ function alleSelectieRijen() {
 function toonDataFout() { document.getElementById('initial-loading').hidden=true;document.getElementById('no-data-banner').hidden=false; }
 function isUurView() { return huidigView==='midnight' || huidigView==='kerstavond'; }
 function toonView() {
-  document.querySelector('.selection-banner').hidden=isUurView();
-  document.querySelector('.holiday-picker').hidden=isUurView();
+  document.querySelector('.selection-banner').hidden=isUurView()||huidigView==='paired';
+  document.querySelector('.holiday-picker').hidden=isUurView()||huidigView==='paired';
   document.querySelectorAll('[data-view]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.view===huidigView)));
-  for(const v of ['overview','years','year','midnight']) document.getElementById('view-'+v).hidden=v!==(isUurView()?'midnight':huidigView);
+  for(const v of ['overview','paired','years','year','midnight']) document.getElementById('view-'+v).hidden=v!==(isUurView()?'midnight':huidigView);
 }
 function kiesView(view) {
   huidigView=view;
@@ -263,6 +271,7 @@ function init() {
   document.getElementById('main-content').style.display = 'block';
   document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => kiesView(btn.dataset.view)));
   document.getElementById('calendar-year').textContent = huidigJaar;
+  if(typeof FeestdagenSamen!=='undefined') FeestdagenSamen.bind();
   ververs();
 
   // Periode select
@@ -271,7 +280,7 @@ function init() {
     document.getElementById('jaar-van-wrap').style.display   = v==='custom'?'':'none';
     document.getElementById('jaar-tot-wrap').style.display   = v==='custom'?'':'none';
     document.getElementById('jaar-enkel-wrap').style.display = v==='jaar'?'':'none';
-    if(v==='jaar' && !isUurView()) huidigView='year';
+    if(v==='jaar' && !isUurView() && huidigView!=='paired') huidigView='year';
     else if(huidigView==='year') huidigView='overview';
     toonView();
     ververs();
@@ -450,6 +459,10 @@ function bouwChartParamBtns() {
 function ververs() {
   toonView();
   if(isUurView()) return jwRender();
+  if(huidigView==='paired') {
+    if(typeof FeestdagenSamen!=='undefined') return FeestdagenSamen.render(DATA,huidigStation,getJaarRange());
+    document.getElementById('paired-source').textContent='De gecombineerde feestdagen konden niet worden geladen. Vernieuw de pagina.'; return;
+  }
   verversSelectie();
   verversJaarPanel();
   verversStats();
