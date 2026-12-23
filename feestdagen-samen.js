@@ -15,6 +15,7 @@ const FeestdagenSamen = (() => {
   const dayEnd=date=>Date.parse(date+'T00:00:00Z')+24*HOUR;
   const METRICS={
     TG:{label:'Gemiddelde temperatuur',short:'Gem.',field:'TG',unit:'°C',op:'mean',dec:2,source:'tx'},
+    TXMEAN:{label:'Gemiddelde maximumtemperatuur (TX)',short:'Gem. max.',field:'TX',unit:'°C',op:'mean',dec:2,source:'tx'},
     TX:{label:'Hoogste temperatuur',short:'Max.',field:'TX',unit:'°C',op:'max',dec:1,source:'tx'},
     TN:{label:'Laagste minimumtemperatuur',short:'Min.',field:'TN',unit:'°C',op:'min',dec:1,source:'tx',cold:true},
     SQ:{label:'Zonnigste · totale zonuren',short:'Zon',field:'SQ',unit:'uur',op:'sum',dec:1,source:'dwd'},
@@ -73,7 +74,7 @@ const FeestdagenSamen = (() => {
         if(!Number.isFinite(val))return null;
         values.push(val);
       }
-      return tenth(metric==='TX'?Math.max(...values):metric==='TN'?Math.min(...values):average(values));
+      return tenth(METRICS[metric]?.field==='TX'?Math.max(...values):metric==='TN'?Math.min(...values):average(values));
     }
     return {run,made,dayValue,dayMean:(date,station)=>dayValue(date,station,'TG')};
   }
@@ -169,7 +170,7 @@ const FeestdagenSamen = (() => {
       return `<article class="paired-card"><h3><span aria-hidden="true">${pair.icon}</span> ${pair.name} · ${esc(data.stations[selected].naam)}</h3><div class="paired-current-box ${cur?.forecast?'is-forecast':''}"><div class="paired-year"><span>${year} · ${esc(date.map(d=>dateFmt.format(new Date(d+'T00:00:00Z'))).join(' & '))}</span><span class="paired-badge">${badge}</span></div><strong>${title}</strong>${cur?`<p>1e dag ${fmt(cur.days[0],cur.forecast,m)} · 2e dag ${fmt(cur.days[1],cur.forecast,m)}</p>`:''}${position?`<p class="paired-place">${position}</p>`:''}</div><div class="paired-baseline"><span>Historisch gem. <strong>${mean===null?'—':fmt(mean,false,m)}</strong></span><span>${rows.length} gemeten jaren</span></div><table class="paired-table"><thead><tr><th scope="col">Nr.</th><th scope="col">Jaar</th><th scope="col">${m.short} ${m.unit}</th></tr></thead><tbody>${tbl||'<tr><td colspan="3">Geen complete metingen</td></tr>'}</tbody></table></article>`;
     });
     cards.innerHTML=entries.join('');
-    const explanation=m.source==='tx'?(metric==='TG'?'24 uurtemperaturen per etmaal.':'Hoogste/laagste uurtemperatuur inclusief beide etmaalgrenzen; indicatieve verwachting van het werkelijke extremum.'):
+    const explanation=m.source==='tx'?(metric==='TG'?'24 uurtemperaturen per etmaal.':metric==='TXMEAN'?'Gemiddelde van de twee dagelijkse maxima, op basis van uurtemperaturen inclusief etmaalgrenzen.':'Hoogste/laagste uurtemperatuur inclusief beide etmaalgrenzen; indicatieve verwachting van het werkelijke extremum.'):
       metric==='SQ'?'Zonneschijnduur uit DWD MOSMIX; bij ontbrekende SunD1 dezelfde geschatte dagelijkse zonuren uit bewolking als Speciale MOS/MIX.':
       metric==='RH'?'DWD MOSMIX · som van 48 voorafgaande uursommen.':
       metric==='FX'?'DWD MOSMIX · hoogste windstoot uit de 48 voorafgaande uren.':

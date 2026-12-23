@@ -30,7 +30,7 @@ const pair=P.PAIRS[0], rowA=toy.data[260][pair.days[0]][0],rowB=toy.data[260][pa
 Object.assign(rowA,{TX:125,TN:50,SQ:-1,RH:10,FG:30,FX:100});
 Object.assign(rowB,{TX:140,TN:-15,SQ:12,RH:23,FG:50,FX:120});
 const v=key=>P.history(toy,'260',pair,key).find(r=>r.year===2025).value;
-assert.equal(v('TX'),14);assert.equal(v('TN'),-1.5);assert.equal(v('SQ'),1.2);assert.equal(v('RH'),3.3);assert.equal(v('FG'),14.4);assert.equal(v('FGMAX'),18);assert.equal(v('FX'),43.2);
+assert.equal(v('TX'),14);assert.equal(v('TXMEAN'),13.25);assert.equal(P.history(toy,'260',pair,'TXMEAN').length,1);assert.equal(v('TN'),-1.5);assert.equal(v('SQ'),1.2);assert.equal(v('RH'),3.3);assert.equal(v('FG'),14.4);assert.equal(v('FGMAX'),18);assert.equal(v('FX'),43.2);
 assert.equal(P.history(toy,'260',pair,'SQ').length,1);
 const series={tijden_utc:meta.tijden,RR1c:Array.from({length:48},(_,i)=>i<24?.1:.2),FF:Array.from({length:48},(_,i)=>i<24?10:20),FX1:Array.from({length:48},(_,i)=>i<24?32:42),SunD1:Array.from({length:48},(_,i)=>i<24?0:60)};
 const dwdSource={run:meta.analyse_utc,runs:{'De Bilt':meta.analyse_utc},stations:{'De Bilt':[5.1,52.1]},data:{'De Bilt':series}};
@@ -41,4 +41,16 @@ series.RR1c[2]=null;assert.equal(dw.dayValue(date,ds,'RH'),null);
 series.SunD1[0]=null;assert.equal(dw.dayValue(date,ds,'SQ'),null);
 assert.equal(P.ranked(P.history(data,'260',pair,'TX'))[0].value,14.4);
 assert.equal(P.ranked(P.history(data,'344',pair,'RH'))[0].value,40.6);
-console.log('OK: alle acht ranglijsten, juiste som/min/max/daggemiddelde, DWD-uurwaarden en ontbrekende gegevens.');
+console.log('OK: alle negen ranglijsten, juiste som/min/max/daggemiddelde, DWD-uurwaarden en ontbrekende gegevens.');
+
+const maxmeta={...meta,tijden:[new Date(start).toISOString(),...meta.tijden]};
+const maxbuf=Buffer.alloc(49*4*2);
+for(let t=0;t<49;t++)for(let cell=0;cell<4;cell++)maxbuf.writeInt16LE(10*(t===12?14:t===36?10:4),2*(t*4+cell));
+maxmeta.velden={t2:maxbuf.toString('base64')};
+const maxgrid=P.parseGrid(maxmeta,now,helpers);
+assert.equal(maxgrid.dayValue(date,station,'TXMEAN'),14);
+assert.equal(maxgrid.dayValue('2026-12-26',station,'TXMEAN'),10);
+assert.equal(P.current(toy,'260',pair,2026,maxgrid,now,'TXMEAN').value,12);
+assert.equal(P.current(toy,'260',pair,2026,maxgrid,now,'TX').value,14);
+assert.equal(P.current(toy,'260',pair,2026,grid,now,'TXMEAN'),null);
+console.log('OK: TXMEAN gemiddelde dagelijkse maxima, niet etmaalgemiddelde of hoogste maximum; ontbrekende dag uitgesloten.');
