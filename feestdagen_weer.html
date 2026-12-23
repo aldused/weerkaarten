@@ -291,6 +291,36 @@ function init() {
   document.getElementById('jaar-enkel').addEventListener('change', ververs);
 }
 
+// Opt-in permalink state; only safe weather preferences, no free text or private data.
+window.WeerlabPageState={
+  get(){
+    if(!DATA||!huidigStation)return null;
+    const val=id=>document.getElementById(id)?.value;
+    return {view:huidigView,station:huidigStation,stationName:DATA.stations[huidigStation]?.naam||'Alle stations',holiday:huidigFeestdag,
+      param:huidigParam,chart:chartParam,period:val('periode-select'),from:val('jaar-van'),to:val('jaar-tot'),single:val('jaar-enkel'),
+      metric:val('paired-metric'),order:val('paired-order'),limit:val('paired-limit')};
+  },
+  restore(s){
+    if(!DATA||!huidigStation||!document.getElementById('main-content')?.style.display.includes('block'))return false;
+    if(!s||typeof s!=='object')return true;
+    const set=(id,value)=>{const e=document.getElementById(id);if(e?.tagName==='SELECT'&&typeof value==='string'&&Array.from(e.options).some(o=>o.value===value&&!o.disabled))e.value=value;};
+    if(s.station==='__alle__'||Object.hasOwn(DATA.stations,s.station)){huidigStation=s.station;set('station-select',s.station);}
+    if(Object.hasOwn(FEESTDAG_META,s.holiday)){huidigFeestdag=s.holiday;activeerTile(s.holiday);}
+    if(zichtbareParameters().some(p=>p.id===s.param))huidigParam=s.param;
+    if(zichtbareParameters().some(p=>p.id===s.chart))chartParam=s.chart;
+    bouwParamTabs();bouwChartParamBtns();
+    set('periode-select',s.period);
+    for(const [id,value] of [['jaar-van',s.from],['jaar-tot',s.to],['jaar-enkel',s.single]])if(/^\d{4}$/.test(value)&&Number(value)>=1901&&Number(value)<=new Date().getFullYear())document.getElementById(id).value=value;
+    const period=document.getElementById('periode-select').value;
+    document.getElementById('jaar-van-wrap').style.display=period==='custom'?'':'none';
+    document.getElementById('jaar-tot-wrap').style.display=period==='custom'?'':'none';
+    document.getElementById('jaar-enkel-wrap').style.display=period==='jaar'?'':'none';
+    set('paired-metric',s.metric);set('paired-order',s.order);set('paired-limit',s.limit);
+    if(['overview','paired','years','year','kerstavond','midnight'].includes(s.view))huidigView=s.view;
+    ververs();return true;
+  }
+};
+
 function getJaarRange() {
   const now = new Date().getFullYear();
   const clamp = (value,fallback) => Number.isFinite(parseInt(value)) ? Math.max(1901,Math.min(now,parseInt(value))) : fallback;

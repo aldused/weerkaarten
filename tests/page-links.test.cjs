@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),P=require('../page-links.js');
+const state={p:'feestdagen_weer',state:{view:'paired',station:'344',metric:'RH',order:'warm',limit:'25'}};
+const hash=P.inject('#feestdagen',state);
+assert.deepEqual(P.decode(new URLSearchParams(hash.split('?')[1]).get('wlstate')),state);
+assert.equal(P.without(hash),'#feestdagen');
+assert.equal(P.without(P.inject('#kansenpluim?plaats=Rotterdam',state)),'#kansenpluim?plaats=Rotterdam');
+assert.equal(P.decode('{"p":"account","selects":{"password":"secret"}}'),null);
+assert.equal(P.decode('{"p":"__proto__"}'),null);
+assert.equal(P.decode('malformed'),null);
+assert.equal(P.decode(' '.repeat(5001)),null);
+const updated=P.inject(hash,{...state,state:{...state.state,metric:'TG'}});
+assert.equal(new URLSearchParams(updated.split('?')[1]).getAll('wlstate').length,1);
+console.log('OK: roundtrip, veilige productroutes, ongeldige invoer, bestaande query en gewijzigde filters.');

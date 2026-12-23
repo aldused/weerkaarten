@@ -84,6 +84,7 @@
   let savedPages=personal||!site.storagePrefix?[]:readSavedPages(),restoringPageView=false;
   const pageActions=document.createElement('nav');pageActions.id='page-actions';pageActions.className='page-actions';pageActions.setAttribute('aria-label','Deze pagina');
   pageActions.append($('#product-permalink'));
+  pageActions.querySelector('#product-permalink').target='_blank';pageActions.querySelector('#product-permalink').rel='noopener';
   if(personal)pageActions.insertAdjacentHTML('afterbegin','<a id="page-personal-back" class="mw-back" href="#menu/favorieten" hidden>← Mijn Weerlab</a>');
   pageActions.insertAdjacentHTML('beforeend',`<button type="button" id="page-copy">Kopieer URL</button><button type="button" id="page-save" aria-pressed="false">☆ Bewaar deze pagina</button><details class="bookmark-help"><summary>Bladwijzer</summary><p>Bewaar deze pagina in je browser met <kbd>${/Mac|iPhone|iPad/.test(navigator.platform)?'⌘D':'Ctrl+D'}</kbd>. Op je telefoon: open het browsermenu en kies ‘Bladwijzer toevoegen’ of ‘Favorieten’.</p></details><input id="page-url" type="url" readonly hidden aria-label="Directe URL van deze pagina">`);
   // Terug, titel en beeldvullend staan in dezelfde regel: dat scheelt een hele kopregel boven de kaart.
@@ -131,6 +132,10 @@
       }catch{}
       url.hash = temperatureRoute(tab);
       if(mosMenu)title=mosMenu.titelVoor(tab);
+    }
+    if(state.productRoute&&!['beta','speciale-mos-mix'].includes(state.product?.id)&&window.WeerlabPageLinks){
+      const frame=$('#product-frame'), snapshot=WeerlabPageLinks.capture(frame);
+      if(snapshot){url.hash=WeerlabPageLinks.inject(url.hash,snapshot);title=WeerlabPageLinks.title(snapshot)||title;}
     }
     const basic=!!state.product&&url.hash===new URL(state.product.href,location.href).hash;
     return {url:url.href,title,basic,id:state.product?.id};
@@ -190,6 +195,19 @@
     doc.defaultView.addEventListener('hashchange',update);
     doc.addEventListener('load',event=>{if(event.target.tagName==='IFRAME'){wirePageActions(event.target);update();}},true);
     doc.querySelectorAll('iframe').forEach(wirePageActions);
+  }
+  function restoreSavedState(frame,route){
+    if(!window.WeerlabPageLinks)return;
+    const snapshot=WeerlabPageLinks.decode(new URLSearchParams(route.split('?')[1]||'').get('wlstate'));
+    if(!snapshot)return;
+    restoringPageView=true;let attempts=0;
+    const tick=()=>{
+      if(!frame.isConnected||frame.dataset.route!==route){restoringPageView=false;return;}
+      let restored=false;try{restored=WeerlabPageLinks.restore(frame,snapshot);}catch{}
+      if(restored||++attempts>=80){restoringPageView=false;refreshPageActions();return;}
+      setTimeout(tick,150);
+    };
+    tick();
   }
   function restoreBetaView(frame){
     if(state.product?.id!=='beta')return;
@@ -715,6 +733,7 @@
   }).observe($('#mobile-nav'));
   document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
   document.addEventListener('click',event=>{
+    if(event.target.closest('#product-permalink')){const page=currentPageLink();$('#product-permalink').href=page.url;return;}
     if(event.target.closest('#page-copy')){copyPageLink();return;}
     if(event.target.closest('#page-save')){saveCurrentPage();return;}
     const removePage=event.target.closest('[data-remove-page]');if(removePage&&personal){const page=savedPages.find(p=>p.url===removePage.dataset.removePage);if(page)personal.removePage(page.id);return;}if(removePage){savedPages=savedPages.filter(p=>p.url!==removePage.dataset.removePage);save(storagePrefix+'-saved-pages',savedPages);render();say('Pagina verwijderd uit Favorieten.',true);return;}
@@ -835,7 +854,7 @@
       restoringPageView=false;
       const frame=previousFrame.cloneNode(false);
       frame.hidden=false;frame.dataset.route=route;frame.title=title;
-      frame.src=state.product?.src || 'product-host.html?v=20261221-ticks'+(location.hostname==='127.0.0.1' && new URLSearchParams(location.search).get('localData')==='1'?'&localData=1':'')+'#'+route;
+      frame.src=state.product?.src || 'product-host.html?v=20261221-ticks'+(location.hostname==='127.0.0.1' && new URLSearchParams(location.search).get('localData')==='1'?'&localData=1':'')+ '#'+(window.WeerlabPageLinks?WeerlabPageLinks.without(route):route);
       if(state.product?.id==='weerkaart-europa'){
         const url=new URL(frame.src,location.href),tab=new URLSearchParams(route.split('?')[1]||'').get('tab');
         if(tab==='overzicht')url.hash='overzicht';frame.src=url.href;
@@ -889,7 +908,7 @@
         return false;
       };
       const timer=setTimeout(checkFrame,15000);
-      frame.addEventListener('load',()=>{clearTimeout(timer);if(!checkFrame())return;if(state.product?.src)wireDirectProduct(frame);wirePageActions(frame);restoreBetaView(frame);refreshPageActions();});
+      frame.addEventListener('load',()=>{clearTimeout(timer);if(!checkFrame())return;if(state.product?.src)wireDirectProduct(frame);wirePageActions(frame);restoreBetaView(frame);restoreSavedState(frame,route);refreshPageActions();});
       previousFrame.replaceWith(frame);
     }
     search.value='';$('#clear-search').hidden=true;$('.search-key').hidden=false;
@@ -948,6 +967,7 @@
     if(data?.type==='weerlab-product-focus-exit'){setProductExpanded(false);return;}
     if(data?.type!=='weerlab-product-route'||typeof data.hash!=='string'||!/^#[a-z0-9_-]+$/i.test(data.hash))return;
     if(data.hash==='#home'){navigate(overviewHash);return;}
+    if(window.WeerlabPageLinks&&WeerlabPageLinks.without(location.hash)===data.hash&&location.hash.includes('wlstate='))return;
     if(data.hash!==location.hash){
       history.pushState(null,'',data.hash);
       frame.dataset.route=data.hash.slice(1);
