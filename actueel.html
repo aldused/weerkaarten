@@ -1,0 +1,1378 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head><script src="/weerlab-native-only.js?v=20261027-audit2"></script>
+<meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Actuele Waarnemingen – Ed Aldus WM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="waarnemingen.css?v=20261202-meetverloop">
+<script>
+  (function(){
+    function apply(t){ document.documentElement.setAttribute("data-theme", t === "dark" ? "dark" : "light"); }
+    var saved = "light"; try { saved = localStorage.getItem("weerlab_theme") || "light"; } catch {}
+    apply(saved);
+    window.addEventListener("storage", function(e){ if (e.key === "weerlab_theme") apply(e.newValue); });
+  })();
+</script>
+<script src="kaartgrootte.js?v=20260912-1" defer></script>
+<script defer src="actueel-meetverloop.js?v=20261202-1"></script>
+</head>
+<body class="observations-page" data-view="map">
+<main class="actueel-shell">
+<div class="header">
+  <div>
+    <div class="header-titel">Actuele waarnemingen Nederland</div>
+    <div class="header-sub">KNMI 10-minutenmetingen <span aria-hidden="true">·</span> <span class="auto-badge">automatisch · elke 2 min</span></div>
+  </div>
+  <div class="header-stand">
+    <span class="live-dot" aria-hidden="true"></span>
+    <div>
+      <div class="klok" id="klok-stand">–</div>
+      <div class="klok-label">Stand waarnemingen</div>
+    </div>
+  </div>
+</div>
+<div class="toolbar" id="toolbar">
+  <div class="parameter-menu">
+    <label for="parameter-keuze">Toon op kaart</label>
+    <select id="parameter-keuze" aria-label="Kies een waarnemingsparameter">
+      <option value="ta">Temperatuur</option>
+      <option value="jag">Gevoelstemperatuur (JAG/TI)</option>
+      <option value="hk">Hittekracht</option>
+      <option value="td">Dauwpunt</option>
+      <option value="ff">Wind</option>
+      <option value="fx">Windstoot</option>
+      <option value="n">Bewolking</option>
+      <option value="rh">Vochtigheid</option>
+      <option value="vv">Zicht</option>
+      <option value="tg">Grastemperatuur</option>
+      <option value="p0">Luchtdruk</option>
+    </select>
+  </div>
+  <div class="view-switch" role="group" aria-label="Weergave">
+    <button type="button" id="view-map" class="view-button active" aria-pressed="true" onclick="setObservationView('map')">Kaart</button>
+    <button type="button" id="view-table" class="view-button" aria-pressed="false" onclick="setObservationView('table')">Alle metingen</button>
+  </div>
+  <a class="quiet-button" href="#meetverloop">Meetverloop</a>
+  <span class="toolbar-spacer"></span>
+  <button type="button" class="quiet-button" id="map-expand" aria-pressed="false" onclick="toggleMapSize()">Meer kaartruimte</button>
+  <details class="export-menu">
+    <summary>Exporteren</summary>
+    <div class="export-popover">
+      <button class="btn-opslaan" type="button" onclick="downloadKaart(); this.closest('details').removeAttribute('open')">Kaart als PNG</button>
+      <button class="btn-opslaan" type="button" onclick="downloadCSV(); this.closest('details').removeAttribute('open')">Stations als CSV</button>
+    </div>
+  </details>
+</div>
+
+
+
+<p id="data-status" class="data-status" role="status">Waarnemingen laden…</p>
+<div class="main">
+  <div class="kaart-kolom">
+    <div class="kaart-header-band">
+      <div><div class="links" id="map-title">Temperatuur</div><div class="sub" id="kaart-meting-sub">Waarnemingen KNMI</div></div>
+      <div style="text-align:right;"><div class="rechts" id="kaart-dag">–</div><div class="rechts-sub" id="kaart-param-label">Temperatuur (°C)</div></div>
+    </div>
+    <div class="history-controls map-history" id="map-history" hidden>
+      <button type="button" class="mv-stap" id="mv-speel" aria-pressed="false" title="Afspelen" aria-label="Afspelen">▶</button>
+      <button type="button" class="mv-stap" id="mv-terug" title="10 minuten terug" aria-label="10 minuten terug">‹</button>
+      <input type="range" id="mv-tijd" min="0" aria-label="Kaarttijd">
+      <button type="button" class="mv-stap" id="mv-verder" title="10 minuten verder" aria-label="10 minuten verder">›</button>
+      <output id="mv-kaarttijd" for="mv-tijd">Nu</output>
+    </div>
+    <div class="kaart-container">
+      <svg class="basemap" id="basemap-svg" viewBox="0 0 800 1100" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg"></svg>
+      <canvas id="heatmap"></canvas>
+      <svg class="overlay" id="nl-kaart" viewBox="0 0 800 1100" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+    <div class="legenda" id="legenda" aria-label="Kleurschaal"></div>
+    <p class="map-note" id="map-note">Kleuren tonen het ruimtelijke verloop · getallen zijn stationsmetingen.</p>
+  </div>
+
+  <aside class="observation-sidebar">
+<section class="actueel-cockpit" id="actueel-cockpit">
+  <div class="cockpit-panel">
+    <div class="cockpit-head">
+      <div>
+        <div class="cockpit-eyebrow">Nederland in het kort</div>
+        <div class="cockpit-title" id="ac-headline">Waarnemingen worden geladen…</div>
+        <div class="cockpit-sub" id="ac-sub">KNMI 10-minutenstations · extremen en trend</div>
+      </div>
+      <div class="cockpit-pulse" id="ac-pulse">stand –</div>
+    </div>
+    <div class="metric-grid">
+      <div class="metric-card"><div class="metric-label">Warmste</div><div class="metric-value" id="ac-warm">–</div><div class="metric-note" id="ac-warm-note">–</div></div>
+      <div class="metric-card"><div class="metric-label">Koudste</div><div class="metric-value" id="ac-cold">–</div><div class="metric-note" id="ac-cold-note">–</div></div>
+      <div class="metric-card"><div class="metric-label">Hardste stoot</div><div class="metric-value" id="ac-gust">–</div><div class="metric-note" id="ac-gust-note">–</div></div>
+      <div class="metric-card"><div class="metric-label">Slechtste zicht</div><div class="metric-value" id="ac-vis">–</div><div class="metric-note" id="ac-vis-note">–</div></div>
+    </div>
+
+  </div>
+  <details class="cockpit-panel signals-details">
+    <summary>Wat valt op? & trends</summary>
+    <div class="signal-list" id="ac-signals"></div>
+    <div class="trend-strip">
+      <div class="trend-chip"><b>Temptrend 1u</b><span id="ac-trend-temp">–</span></div>
+      <div class="trend-chip"><b>Windtrend 1u</b><span id="ac-trend-wind">–</span></div>
+      <div class="trend-chip"><b>Drukverschil</b><span id="ac-pressure-range">–</span></div>
+    </div>
+  </details>
+</section>
+  <section class="lijst-kolom" aria-label="Stations en meetwaarden">
+    <div class="lijst-header">
+      <span>Alle stations (<span id="n-stations">0</span>)</span>
+      <select aria-label="Sorteer stations" id="sorteer" onchange="tekenAlles()">
+        <option value="param-desc">Sorteer: hoog → laag</option>
+        <option value="param-asc">Sorteer: laag → hoog</option>
+        <option value="naam">Sorteer: A → Z</option>
+      </select>
+    </div>
+    <label class="station-search" for="station-search"><span>Zoek station</span><input id="station-search" type="search" placeholder="Bijv. Rotterdam of De Bilt" oninput="tekenLijst()"></label>
+    <div id="stations-lijst" role="region" aria-label="Meetwaarden per station" tabindex="0"></div>
+  </section>
+  </aside>
+</div>
+
+<section id="meetverloop" class="mv" aria-labelledby="mv-heading">
+  <header class="mv-top">
+    <h1 id="mv-heading">Meetverloop</h1>
+    <p id="mv-status" role="status">KNMI-meetreeksen laden…</p>
+  </header>
+
+  <div class="mv-balk">
+    <span class="mv-noot">Stations vergelijken · klik op een naam voor het meteogram</span>
+    <select id="mv-voegtoe" aria-label="Station toevoegen"></select>
+  </div>
+  <div class="mv-kaartjes" id="mv-kaartjes"></div>
+
+  <div class="mv-periode">
+    <div class="mv-seg" id="mv-periode" role="group" aria-label="Periode"></div>
+    <div class="mv-seg" id="mv-zone" role="group" aria-label="Tijdzone">
+      <button type="button" data-v="Europe/Amsterdam">NL-tijd</button><button type="button" data-v="UTC">UTC</button>
+    </div>
+    <span class="mv-noot" id="mv-periode-noot"></span>
+  </div>
+
+  <section class="mv-paneel" aria-labelledby="mv-h-heat">
+    <div class="mv-balk">
+      <h2 id="mv-h-heat">Heatmap · stations × tijd</h2>
+      <div class="mv-seg" id="mv-heat-veld" role="group" aria-label="Meetwaarde heatmap">
+        <button type="button" data-v="ta">Temperatuur</button><button type="button" data-v="gevoel">Gevoel</button><button type="button" data-v="td">Dauwpunt</button>
+      </div>
+      <div class="mv-seg" id="mv-heat-orde" role="group" aria-label="Volgorde">
+        <button type="button" data-v="warm">Warmste boven</button><button type="button" data-v="noord">Noord → zuid</button>
+      </div>
+      <div class="mv-seg" id="mv-heat-set" role="group" aria-label="Stations">
+        <button type="button" data-v="sel">Gekozen stations</button><button type="button" data-v="alle">Alle stations</button>
+      </div>
+    </div>
+    <div class="mv-heatwrap" id="mv-heat" tabindex="0"></div>
+    <div class="mv-legenda" id="mv-heat-legenda"></div>
+  </section>
+
+  <section class="mv-paneel" aria-labelledby="mv-h-meteo">
+    <div class="mv-balk">
+      <h2 id="mv-h-meteo">Meteogram</h2>
+      <div class="mv-seg" id="mv-meteo-tabs" role="group" aria-label="Station meteogram"></div>
+      <select id="mv-meteo-ander" aria-label="Ander station"></select>
+      <span class="mv-noot" id="mv-meteo-noot"></span>
+    </div>
+    <div id="mv-meteogram"></div>
+    <p class="mv-noot mv-voet">Rechts van de lijnen: laatste waarde · stippellijn = middernacht · ≡ mist, ═ nevel, ◆ ijzel · beweeg over de grafiek voor alle waarden van dat tijdstip</p>
+  </section>
+
+  <section aria-labelledby="mv-h-verg">
+    <div class="mv-balk">
+      <h2 id="mv-h-verg">Vergelijking</h2>
+      <div class="mv-chips" id="mv-chips"></div>
+    </div>
+    <div class="mv-vgrid" id="mv-vergelijk"></div>
+  </section>
+
+  <section class="mv-paneel" aria-labelledby="mv-h-wind">
+    <div class="mv-balk">
+      <h2 id="mv-h-wind">Windspoor</h2>
+      <span class="mv-noot" id="mv-wind-noot"></span>
+    </div>
+    <div class="mv-windrij" id="mv-wind"></div>
+    <div class="mv-legenda" id="mv-wind-legenda"></div>
+  </section>
+
+  <details class="mv-bron">
+    <summary>Toelichting bij het meetverloop</summary>
+    <ul>
+      <li>Bron: KNMI Data Platform, 10-minutenwaarnemingen van de automatische weerstations (CC BY 4.0). Ruwe, niet-gevalideerde metingen.</li>
+      <li>Gevoelstemperatuur: windchill (JAG/TI) bij ≤ 10 °C en wind ≥ 4,8 km/h, anders gelijk aan de luchttemperatuur.</li>
+      <li>Neerslag per 10 minuten is afgeleid uit de gemeten intensiteit (mm/u ÷ 6); sommen alleen bij ≥ 80% van de metingen.</li>
+      <li>Luchtdruk: herleid naar zeeniveau (QNH); bij stations zonder QNH de druk op stationsniveau.</li>
+      <li>Het archief loopt tot 7 dagen terug; langere perioden vullen zich naarmate het archief groeit.</li>
+    </ul>
+  </details>
+</section>
+<div class="pagina-footer">© Ed Aldus WM · Data: KNMI</div>
+</main>
+
+<script src="waarnemingen-kaartkleuren.js?v=20261124-topkaart"></script>
+<script>
+const LON_MIN=3.3, LON_MAX=7.4, LAT_MIN=50.45, LAT_MAX=53.8;
+const SVG_W=800, SVG_H=1100;
+function lonToX(lon){return (lon-LON_MIN)/(LON_MAX-LON_MIN)*SVG_W;}
+function latToY(lat){return (1-(lat-LAT_MIN)/(LAT_MAX-LAT_MIN))*SVG_H;}
+function ns(tag){return document.createElementNS("http://www.w3.org/2000/svg",tag);}
+
+const BFT=[0.3,1.6,3.4,5.5,8.0,10.8,13.9,17.2,20.8,24.5,28.5,32.7];
+function msToBft(ms){if(!ms&&ms!==0)return 0;let b=0;for(let i=0;i<BFT.length;i++){if(ms>=BFT[i])b=i+1;else break;}return b;}
+function windpijl(dd){if(dd==null)return "";const p=["↓","↙","←","↖","↑","↗","→","↘"];return p[Math.round(dd/45)%8];}
+
+function gevoelstemperatuur(temperatuur, windMs) {
+  if (!Number.isFinite(temperatuur) || temperatuur < -46 || temperatuur > 10 ||
+      !Number.isFinite(windMs) || windMs < 0 || windMs > 49) return null;
+  // Bij minder dan 1,3 m/s benadert de luchttemperatuur de gevoelstemperatuur.
+  if (windMs < 1.3) return temperatuur;
+  const windfactor = Math.pow(windMs * 3.6, 0.16);
+  return 13.12 + 0.6215 * temperatuur - 11.37 * windfactor + 0.3965 * temperatuur * windfactor;
+}
+
+const PARAMS = {
+  ta:  {label:"Temperatuur (°C)",         eenheid:"°",     decimalen:1, temperatuur:true},
+  jag: {label:"Gevoelstemperatuur (JAG/TI, °C)", eenheid:"°", decimalen:1, temperatuur:true},
+  hk:  {label:"Hittekracht (0–10)",       eenheid:"",      decimalen:0,
+        kleuren:[["#52d88d",0],["#8bd65f",2],["#f4d33b",4],["#ff9f2f",6],["#ff3b30",8],["#7f1d1d",10]],schaal:[0,10]},
+  td:  {label:"Dauwpunt (°C)",            eenheid:"°",     decimalen:1,
+        kleuren:[["#1a3a6b","≤-5°"],["#2980b9","0°"],["#a8d8ea","5°"],["#ffffcc","10°"],["#fed976","15°"],["#fd8d3c","20°+"]],schaal:[-5,20]},
+  ff:  {label:"Windsnelheid (Bft)",        eenheid:"bft",   decimalen:0, ...WAARNEMINGEN_KAARTSCHALEN.wind},
+  fx:  {label:"Max windstoot (km/h)",      eenheid:" km/h", decimalen:0, ...WAARNEMINGEN_KAARTSCHALEN.windstoot},
+  n:   {label:"Bewolking (okta's)",        eenheid:"",      decimalen:0,
+        kleuren:[["#FFD700","0"],["#ffe066","2"],["#c8c8c8","4"],["#888888","6"],["#444444","8"]],schaal:[0,8]},
+  rh:  {label:"Relatieve vochtigheid (%)", eenheid:"%",     decimalen:0,
+        kleuren:[["#fff7bc","30%"],["#fec44f","50%"],["#d95f0e","70%"],["#993404","85%"],["#4d1600","100%"]],schaal:[20,100]},
+  vv:  {label:"Zicht",                    eenheid:"",      decimalen:0,
+        kleuren:[["#800026","<200m"],["#e31a1c","500m"],["#fd8d3c","1km"],["#fecc5c","5km"],["#ffffb2","10km+"]],schaal:[0,10000]},
+  tg:  {label:"Grastemperatuur (°C)",      eenheid:"°",     decimalen:1, temperatuur:true},
+  p0:  {label:"Luchtdruk (hPa)",           eenheid:" hPa",  decimalen:1,
+        kleuren:[["#4a0080","≤990"],["#2171b5","1000"],["#6baed6","1010"],["#c6dbef","1020"],["#f7fbff","1030+"]],schaal:[990,1030]}
+};
+
+const GEDEELDE_KAARTPARAMS = new Set(["ta", "jag", "tg", "ff", "fx"]);
+let stationData = {}, huidigParam = "ta";
+let historischeKaart = null;
+let meetTijdLokaal = null;
+
+// Pak de laatste historie-timestamp over alle stations heen (UTC → Europe/Amsterdam HH:MM)
+function laatsteMeetTijd(stations){
+  let maxMs = 0;
+  for(const st of Object.values(stations || {})){
+    if(!st || !Array.isArray(st.historie) || !st.historie.length) continue;
+    const last = st.historie[st.historie.length - 1];
+    if(!last || !last.t) continue;
+    const ms = Date.parse(last.t);
+    if(isFinite(ms) && ms > maxMs) maxMs = ms;
+  }
+  if(!maxMs) return null;
+  return new Date(maxMs).toLocaleTimeString("nl-NL",
+    {hour: "2-digit", minute: "2-digit", timeZone: "Europe/Amsterdam"});
+}
+
+function stationsMetWaarde(field){
+  return Object.values(stationData || {}).filter(st => st && st.naam && st[field] != null);
+}
+function extreme(field, richting){
+  const arr = stationsMetWaarde(field);
+  if(!arr.length) return null;
+  return arr.reduce((best, st) => richting === "min"
+    ? (st[field] < best[field] ? st : best)
+    : (st[field] > best[field] ? st : best), arr[0]);
+}
+function fmtCompactVisibility(v){
+  if(v == null) return "–";
+  if(v >= 10000) return ">10 km";
+  if(v >= 1000) return (v/1000).toFixed(1) + " km";
+  return Math.round(v) + " m";
+}
+function trendForStation(st, field){
+  if(!st?.historie?.length || st[field] == null) return null;
+  const nowMs = Date.parse(st.historie[st.historie.length - 1]?.t || "");
+  if(!isFinite(nowMs)) return null;
+  const target = nowMs - 60 * 60 * 1000;
+  let best = null, bestDiff = Infinity;
+  for(const h of st.historie){
+    if(h[field] == null || !h.t) continue;
+    const ms = Date.parse(h.t);
+    const diff = Math.abs(ms - target);
+    if(diff < bestDiff){ best = h; bestDiff = diff; }
+  }
+  if(!best || bestDiff > 22 * 60 * 1000) return null;
+  return st[field] - best[field];
+}
+function landelijkeTrend(field){
+  const vals = Object.values(stationData || {}).map(st => trendForStation(st, field)).filter(v => Number.isFinite(v));
+  if(!vals.length) return null;
+  return vals.reduce((a,b)=>a+b,0) / vals.length;
+}
+function setText(id, txt){
+  const el = document.getElementById(id);
+  if(el) el.textContent = txt;
+}
+function signalHtml(type, title, sub, value){
+  return `<div class="signal-row">
+    <div class="signal-icon ${type}">${type === "temp" ? "T" : type === "wind" ? "W" : type === "fog" ? "Z" : type === "grass" ? "G" : "V"}</div>
+    <div class="signal-main"><div class="signal-title">${title}</div><div class="signal-sub">${sub}</div></div>
+    <div class="signal-value">${value}</div>
+  </div>`;
+}
+function updateActueelCockpit(){
+  const warm = extreme("ta", "max");
+  const cold = extreme("ta", "min");
+  const gust = extreme("fx", "max");
+  const vis = extreme("vv", "min");
+  const grass = Object.values(stationData || {})
+    .filter(st => st && (st.tg ?? st.tgn) != null)
+    .reduce((best, st) => {
+      const v = st.tg ?? st.tgn;
+      if(!best) return st;
+      return v < (best.tg ?? best.tgn) ? st : best;
+    }, null);
+  const dew = extreme("td", "max");
+  const humid = extreme("rh", "max");
+  const pressureVals = stationsMetWaarde("p0").map(st => st.p0);
+  const pRange = pressureVals.length ? Math.max(...pressureVals) - Math.min(...pressureVals) : null;
+
+  setText("ac-pulse", meetTijdLokaal ? `stand ${meetTijdLokaal}` : "stand –");
+  setText("ac-warm", warm ? warm.ta.toFixed(1) + "°" : "–");
+  setText("ac-warm-note", warm ? warm.naam : "–");
+  setText("ac-cold", cold ? cold.ta.toFixed(1) + "°" : "–");
+  setText("ac-cold-note", cold ? cold.naam : "–");
+  setText("ac-gust", gust ? Math.round(gust.fx * 3.6) + " km/u" : "–");
+  setText("ac-gust-note", gust ? `${gust.naam}${gust.dd != null ? " · " + windpijl(gust.dd) : ""}` : "–");
+  setText("ac-vis", vis ? fmtCompactVisibility(vis.vv) : "–");
+  setText("ac-vis-note", vis ? vis.naam : "–");
+
+  const tTrend = landelijkeTrend("ta");
+  const wTrend = landelijkeTrend("ff");
+  setText("ac-trend-temp", tTrend == null ? "–" : `${tTrend >= 0 ? "↗ +" : "↘ "}${tTrend.toFixed(1)}° gemiddeld`);
+  setText("ac-trend-wind", wTrend == null ? "–" : `${wTrend >= 0 ? "↗ +" : "↘ "}${(wTrend*3.6).toFixed(0)} km/u gemiddeld`);
+  setText("ac-pressure-range", pRange == null ? "–" : `${pRange.toFixed(1)} hPa over NL`);
+
+  const signals = [];
+  if(gust && gust.fx * 3.6 >= 60) signals.push(signalHtml("wind", "Stevige windstoot", gust.naam, Math.round(gust.fx * 3.6) + " km/u"));
+  if(vis && vis.vv < 5000) signals.push(signalHtml("fog", vis.vv < 1000 ? "Slecht zicht" : "Matig zicht", vis.naam, fmtCompactVisibility(vis.vv)));
+  if(grass && (grass.tg ?? grass.tgn) <= 1.5) signals.push(signalHtml("grass", "Koude grasmat", grass.naam, (grass.tg ?? grass.tgn).toFixed(1) + "°"));
+  if(dew && dew.td >= 15) signals.push(signalHtml("humid", "Vochtigste lucht", dew.naam, dew.td.toFixed(1) + "° Td"));
+  if(warm && cold && warm.ta - cold.ta >= 8) signals.push(signalHtml("temp", "Groot temperatuurverschil", `${cold.naam} ↔ ${warm.naam}`, (warm.ta - cold.ta).toFixed(1) + "°"));
+  if(!signals.length && warm && gust && vis) {
+    signals.push(signalHtml("temp", "Rustig weerbeeld", `${warm.naam} warmst, ${cold?.naam || "–"} koudst`, "geen uitschieters"));
+    signals.push(signalHtml("wind", "Windbeeld", gust.naam, Math.round(gust.fx * 3.6) + " km/u max"));
+    signals.push(signalHtml("fog", "Zichtbeeld", vis.naam, fmtCompactVisibility(vis.vv)));
+  }
+  document.getElementById("ac-signals").innerHTML = signals.slice(0, 4).join("");
+
+  let headline = "Rustig weerbeeld";
+  if(gust && gust.fx * 3.6 >= 75) headline = "Wind is nu de grootste uitschieter";
+  else if(vis && vis.vv < 1000) headline = "Slecht zicht valt nu het meest op";
+  else if(grass && (grass.tg ?? grass.tgn) <= 0) headline = "Vorst aan de grond in de metingen";
+  else if(warm && cold && warm.ta - cold.ta >= 8) headline = "Grote temperatuurverschillen over Nederland";
+  setText("ac-headline", headline);
+  const alleStations = Object.values(stationData || {}).filter(st => st && st.lon != null);
+  const metWaarde = alleStations.filter(st => getVal(st, huidigParam) != null).length;
+  const dekking = metWaarde === alleStations.length ? `${metWaarde}` : `${metWaarde} van ${alleStations.length}`;
+  setText("ac-sub", `${dekking} KNMI-stations · ${PARAMS[huidigParam]?.label || "actuele parameter"} actief op de kaart`);
+}
+
+// ── Heatmap: Modified Shepard + Gaussian blur ───────────────────────────────
+const HEATMAP_RES = 3;
+const BASEMAP_W = 1600;
+const BASEMAP_H = 2200;
+const SHEPARD_POWER = 2.5;
+const SHEPARD_KNN = 8;
+const BLUR_SIGMA = 2;
+const HEATMAP_ALPHA = 0.55;
+const HEATMAP_PARAMS = new Set(["ta","jag","td","tg","ff","fx","rh"]);
+const CONTOUR_PARAMS = {
+  ta: { step: 1,  major: 5,  unit: "°",    factor: 1 },
+  jag:{ step: 1,  major: 5,  unit: "°",    factor: 1 },
+  td: { step: 1,  major: 5,  unit: "°",    factor: 1 },
+  tg: { step: 1,  major: 5,  unit: "°",    factor: 1 },
+  fx: { step: 10, major: 20, unit: " km/h", factor: 3.6 },
+};
+let landMask = null;
+let provincies = null;
+let laatsteVeld = null;
+
+function bouwBasemap(svg){
+  while(svg.firstChild) svg.removeChild(svg.firstChild);
+  if(!provincies) return;
+  const ringD = (ring) => {
+    let d = "";
+    ring.forEach(([lon,lat], i) => {
+      const x = lonToX(lon), y = latToY(lat);
+      d += (i===0?"M":"L") + x.toFixed(1) + " " + y.toFixed(1);
+    });
+    return d + "Z";
+  };
+  let d = "";
+  for(const feat of provincies.features){
+    const g = feat.geometry;
+    const polys = g.type==="Polygon" ? [g.coordinates] : g.coordinates;
+    for(const poly of polys){
+      for(const ring of poly) d += ringD(ring);
+    }
+  }
+  const landPath = ns("path");
+  landPath.setAttribute("d", d);
+  landPath.setAttribute("class","basemap-land");
+  landPath.setAttribute("fill-rule","evenodd");
+  svg.appendChild(landPath);
+  const provPath = ns("path");
+  provPath.setAttribute("d", d);
+  provPath.setAttribute("class","basemap-prov");
+  svg.appendChild(provPath);
+}
+
+function tekenBuitengrens(svg){
+  if(!provincies) return;
+  const ringD = (ring) => {
+    let d = "";
+    ring.forEach(([lon,lat], i) => {
+      const x = lonToX(lon), y = latToY(lat);
+      d += (i===0?"M":"L") + x.toFixed(1) + " " + y.toFixed(1);
+    });
+    return d + "Z";
+  };
+  let d = "";
+  for(const feat of provincies.features){
+    const g = feat.geometry;
+    const polys = g.type==="Polygon" ? [g.coordinates] : g.coordinates;
+    for(const poly of polys) d += ringD(poly[0]);
+  }
+  const p = ns("path");
+  p.setAttribute("d", d);
+  p.setAttribute("class","nl-buitengrens");
+  svg.appendChild(p);
+}
+
+function maakLandMask(){
+  if(!provincies) return;
+  const c = document.createElement("canvas");
+  c.width = BASEMAP_W; c.height = BASEMAP_H;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#000";
+  ctx.beginPath();
+  for(const feat of provincies.features){
+    const g = feat.geometry;
+    const polys = g.type==="Polygon" ? [g.coordinates] : g.coordinates;
+    for(const poly of polys){
+      for(const ring of poly){
+        ring.forEach(([lon,lat], i) => {
+          const x = lonToX(lon)/SVG_W * BASEMAP_W;
+          const y = latToY(lat)/SVG_H * BASEMAP_H;
+          if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+        });
+        ctx.closePath();
+      }
+    }
+  }
+  ctx.fill("evenodd");
+  const px = ctx.getImageData(0,0,BASEMAP_W,BASEMAP_H).data;
+  const R = HEATMAP_RES;
+  const w = Math.ceil(BASEMAP_W/R), h = Math.ceil(BASEMAP_H/R);
+  const data = new Uint8Array(w*h);
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    let isLand=false;
+    for(let dy=0; dy<R && !isLand; dy++) for(let dx=0; dx<R && !isLand; dx++){
+      const sx = Math.min(x*R+dx, BASEMAP_W-1), sy = Math.min(y*R+dy, BASEMAP_H-1);
+      if(px[(sy*BASEMAP_W+sx)*4+3] > 0) isLand=true;
+    }
+    data[y*w+x] = isLand ? 1 : 0;
+  }
+  landMask = {w, h, data};
+}
+
+function _shepardVeld(punten){
+  const w=landMask.w, h=landMask.h;
+  if(punten.length < 3) return null;
+  const N = punten.length;
+  const K = Math.min(SHEPARD_KNN, N);
+  const veld = new Float32Array(w*h);
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    const idx = y*w+x;
+    if(!landMask.data[idx]) continue;
+    const dArr = new Float64Array(N);
+    for(let i=0;i<N;i++){
+      const dx=x-punten[i].x, dy=y-punten[i].y;
+      dArr[i] = Math.sqrt(dx*dx+dy*dy);
+    }
+    const idxs = new Int32Array(N); for(let i=0;i<N;i++) idxs[i]=i;
+    for(let k=0;k<K;k++){
+      let mi=k;
+      for(let j=k+1;j<N;j++) if(dArr[idxs[j]]<dArr[idxs[mi]]) mi=j;
+      const t=idxs[k]; idxs[k]=idxs[mi]; idxs[mi]=t;
+    }
+    const R = dArr[idxs[K-1]] + 1e-6;
+    let sumW=0, sumWV=0;
+    for(let k=0;k<K;k++){
+      const i=idxs[k], d=dArr[i];
+      if(d<0.7){ sumWV=punten[i].val; sumW=1; break; }
+      const num = (R-d)/(R*d);
+      const wi = Math.pow(num, SHEPARD_POWER);
+      sumW+=wi; sumWV+=wi*punten[i].val;
+    }
+    veld[idx] = sumWV/sumW;
+  }
+  return veld;
+}
+
+function _blurVeld(veld){
+  const sigma = BLUR_SIGMA;
+  if(sigma<=0) return veld;
+  const w=landMask.w, h=landMask.h, mask=landMask.data;
+  const radius = Math.max(1, Math.ceil(sigma*3));
+  const kernel = new Float32Array(radius*2+1);
+  let ks=0;
+  for(let i=-radius;i<=radius;i++){
+    const v = Math.exp(-(i*i)/(2*sigma*sigma));
+    kernel[i+radius]=v; ks+=v;
+  }
+  for(let i=0;i<kernel.length;i++) kernel[i]/=ks;
+  const tmp = new Float32Array(w*h);
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    if(!mask[y*w+x]){ tmp[y*w+x]=0; continue; }
+    let s=0, ws=0;
+    for(let k=-radius;k<=radius;k++){
+      const xx=x+k; if(xx<0||xx>=w) continue;
+      if(!mask[y*w+xx]) continue;
+      const wt=kernel[k+radius];
+      s+=veld[y*w+xx]*wt; ws+=wt;
+    }
+    tmp[y*w+x] = ws>0 ? s/ws : veld[y*w+x];
+  }
+  const out = new Float32Array(w*h);
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    if(!mask[y*w+x]){ out[y*w+x]=0; continue; }
+    let s=0, ws=0;
+    for(let k=-radius;k<=radius;k++){
+      const yy=y+k; if(yy<0||yy>=h) continue;
+      if(!mask[yy*w+x]) continue;
+      const wt=kernel[k+radius];
+      s+=tmp[yy*w+x]*wt; ws+=wt;
+    }
+    out[y*w+x] = ws>0 ? s/ws : tmp[y*w+x];
+  }
+  return out;
+}
+
+function _stationVal(st, param){
+  if(param === "tg") return st.tg != null ? st.tg : st.tgn;
+  return st[param];
+}
+
+function tekenHeatmap(){
+  const hc = document.getElementById("heatmap");
+  const p = PARAMS[huidigParam];
+  laatsteVeld = null;
+  if(!p || !HEATMAP_PARAMS.has(huidigParam)){ hc.width=1; hc.height=1; return; }
+  if(!landMask) maakLandMask();
+  if(!landMask){ hc.width=1; hc.height=1; return; }
+
+  const w = landMask.w, h = landMask.h;
+  const punten = [];
+  Object.values(historischeKaart ?? stationData).forEach(st => {
+    if(!st || st.lon==null || st.lat==null) return;
+    const val = _stationVal(st, huidigParam);
+    if(val == null) return;
+    punten.push({x: lonToX(st.lon)/SVG_W*w, y: latToY(st.lat)/SVG_H*h, val});
+  });
+  let veld = _shepardVeld(punten);
+  if(!veld){ hc.width=1; hc.height=1; return; }
+  veld = _blurVeld(veld);
+  // Cache voor contour-rendering (waarden in param-eigen eenheid,
+  // dus voor ff in m/s en voor fx in m/s — pas contourdrempels aan waar nodig)
+  laatsteVeld = {w, h, veld};
+
+  hc.width = BASEMAP_W; hc.height = BASEMAP_H;
+  const ctx = hc.getContext("2d");
+  ctx.clearRect(0, 0, hc.width, hc.height);
+
+  const tmpC = document.createElement("canvas");
+  tmpC.width = w; tmpC.height = h;
+  const tctx = tmpC.getContext("2d");
+  const imgData = tctx.createImageData(w, h);
+  const buf = imgData.data;
+  for(let i=0;i<w*h;i++){
+    if(!landMask.data[i]){ buf[i*4+3]=0; continue; }
+    const v = veld[i];
+    if(!Number.isFinite(v)) continue;
+    const [r,g,b] = p.temperatuur
+      ? temperatuurKlasse(v).rgb
+      : interpKleur(v, p.schaal, p.kleuren)[0].match(/\d+/g).map(Number);
+    buf[i*4]=r; buf[i*4+1]=g; buf[i*4+2]=b;
+    buf[i*4+3] = p.temperatuur ? 255 : Math.round(HEATMAP_ALPHA*255);
+  }
+  tctx.putImageData(imgData, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(tmpC, 0, 0, hc.width, hc.height);
+}
+
+// ── Contouren (marching squares op het geïnterpoleerde veld) ───────────────
+function _chainSegments(segs){
+  const key = p => p[0].toFixed(2)+","+p[1].toFixed(2);
+  const map = new Map();
+  const used = new Uint8Array(segs.length);
+  segs.forEach((s, i) => {
+    for(let e=0; e<2; e++){
+      const k = key(s[e]);
+      if(!map.has(k)) map.set(k, []);
+      map.get(k).push({seg:i, end:e});
+    }
+  });
+  const lines = [];
+  for(let i=0; i<segs.length; i++){
+    if(used[i]) continue;
+    used[i] = 1;
+    const line = [segs[i][0].slice(), segs[i][1].slice()];
+    let curKey = key(segs[i][1]);
+    while(true){
+      const cands = map.get(curKey) || [];
+      let next = null;
+      for(const c of cands){ if(!used[c.seg]){ next = c; break; } }
+      if(!next) break;
+      used[next.seg] = 1;
+      const np = segs[next.seg][1-next.end];
+      line.push(np.slice());
+      curKey = key(np);
+    }
+    curKey = key(segs[i][0]);
+    while(true){
+      const cands = map.get(curKey) || [];
+      let next = null;
+      for(const c of cands){ if(!used[c.seg]){ next = c; break; } }
+      if(!next) break;
+      used[next.seg] = 1;
+      const np = segs[next.seg][1-next.end];
+      line.unshift(np.slice());
+      curKey = key(np);
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+function _polylineLength(pl){
+  let L = 0;
+  for(let i=1;i<pl.length;i++){
+    L += Math.hypot(pl[i][0]-pl[i-1][0], pl[i][1]-pl[i-1][1]);
+  }
+  return L;
+}
+
+function tekenContouren(svg){
+  if(!laatsteVeld || !landMask) return;
+  const conf = CONTOUR_PARAMS[huidigParam];
+  if(!conf) return;
+  const {w, h, veld} = laatsteVeld;
+  const mask = landMask.data;
+  const factor = conf.factor || 1;
+
+  let vmin = Infinity, vmax = -Infinity;
+  for(let i=0;i<w*h;i++){
+    if(!mask[i]) continue;
+    const v = veld[i]*factor;
+    if(v < vmin) vmin = v;
+    if(v > vmax) vmax = v;
+  }
+  if(!isFinite(vmin)) return;
+
+  const step = conf.step;
+  const lMin = Math.ceil((vmin + 1e-6)/step)*step;
+  const lMax = Math.floor((vmax - 1e-6)/step)*step;
+  if(lMin > lMax) return;
+
+  const R = HEATMAP_RES;
+  const sx = SVG_W/BASEMAP_W, sy = SVG_H/BASEMAP_H;
+  const cw = R*sx, ch = R*sy;
+  const cellX = x => (x*R + R/2)*sx;
+  const cellY = y => (y*R + R/2)*sy;
+
+  const gLines = ns("g");
+  gLines.setAttribute("class","contours");
+  gLines.setAttribute("pointer-events","none");
+
+  const labels = [];
+
+  for(let li = Math.round(lMin/step); li <= Math.round(lMax/step); li++){
+    const level = li*step;
+    const fieldLevel = level / factor;
+    const isMajor = (li % Math.round(conf.major/step)) === 0;
+    const segs = [];
+    for(let y=0; y<h-1; y++){
+      const row0 = y*w, row1 = (y+1)*w;
+      for(let x=0; x<w-1; x++){
+        const i00 = row0+x, i10 = row0+x+1, i01 = row1+x, i11 = row1+x+1;
+        if(!mask[i00] || !mask[i10] || !mask[i01] || !mask[i11]) continue;
+        const v00 = veld[i00], v10 = veld[i10], v01 = veld[i01], v11 = veld[i11];
+        let code = 0;
+        if(v00 >= fieldLevel) code |= 1;
+        if(v10 >= fieldLevel) code |= 2;
+        if(v11 >= fieldLevel) code |= 4;
+        if(v01 >= fieldLevel) code |= 8;
+        if(code === 0 || code === 15) continue;
+        const px = cellX(x), py = cellY(y);
+        const lerp = (a,b) => {
+          const d = b - a;
+          if(Math.abs(d) < 1e-9) return 0.5;
+          return (fieldLevel - a)/d;
+        };
+        const eTop   = () => [px + lerp(v00,v10)*cw, py];
+        const eRight = () => [px + cw, py + lerp(v10,v11)*ch];
+        const eBot   = () => [px + lerp(v01,v11)*cw, py + ch];
+        const eLeft  = () => [px, py + lerp(v00,v01)*ch];
+        switch(code){
+          case 1: case 14: segs.push([eLeft(),  eTop()  ]); break;
+          case 2: case 13: segs.push([eTop(),   eRight()]); break;
+          case 3: case 12: segs.push([eLeft(),  eRight()]); break;
+          case 4: case 11: segs.push([eRight(), eBot()  ]); break;
+          case 6: case 9:  segs.push([eTop(),   eBot()  ]); break;
+          case 7: case 8:  segs.push([eLeft(),  eBot()  ]); break;
+          case 5: {
+            const avg = (v00+v10+v01+v11)/4;
+            if(avg >= level){ segs.push([eLeft(), eTop()]); segs.push([eRight(), eBot()]); }
+            else            { segs.push([eLeft(), eBot()]); segs.push([eTop(),  eRight()]); }
+            break;
+          }
+          case 10: {
+            const avg = (v00+v10+v01+v11)/4;
+            if(avg >= level){ segs.push([eTop(), eRight()]); segs.push([eLeft(), eBot()]); }
+            else            { segs.push([eLeft(), eTop()]);  segs.push([eRight(), eBot()]); }
+            break;
+          }
+        }
+      }
+    }
+    if(segs.length === 0) continue;
+    const polylines = _chainSegments(segs);
+
+    let d = "";
+    for(const line of polylines){
+      if(line.length < 2) continue;
+      d += `M${line[0][0].toFixed(2)} ${line[0][1].toFixed(2)}`;
+      for(let i=1;i<line.length;i++) d += `L${line[i][0].toFixed(2)} ${line[i][1].toFixed(2)}`;
+    }
+    const path = ns("path");
+    path.setAttribute("d", d);
+    path.setAttribute("fill","none");
+    const vriesgrens = PARAMS[huidigParam].temperatuur && level === 0;
+    path.setAttribute("stroke", vriesgrens ? "#101e32" :
+      isMajor ? "rgba(15,23,42,0.75)" : PARAMS[huidigParam].temperatuur ? "rgba(15,23,42,0.48)" : "rgba(15,23,42,0.32)");
+    path.setAttribute("stroke-width", vriesgrens ? "1.85" : isMajor ? "1.2" : "0.55");
+    path.setAttribute("stroke-linecap","round");
+    path.setAttribute("stroke-linejoin","round");
+    gLines.appendChild(path);
+
+    if(isMajor){
+      const cand = polylines
+        .map(pl => ({pl, len: _polylineLength(pl)}))
+        .filter(o => o.len > 90)
+        .sort((a,b) => b.len - a.len);
+      const placed = [];
+      for(const o of cand){
+        if(placed.length >= 3) break;
+        const pl = o.pl;
+        const midIdx = Math.floor(pl.length/2);
+        const mid = pl[midIdx];
+        const near = placed.some(q => Math.hypot(q[0]-mid[0], q[1]-mid[1]) < 110);
+        if(near) continue;
+        placed.push(mid);
+        const i0 = Math.max(0, midIdx - 3);
+        const i1 = Math.min(pl.length-1, midIdx + 3);
+        const ang = Math.atan2(pl[i1][1]-pl[i0][1], pl[i1][0]-pl[i0][0]);
+        labels.push({x: mid[0], y: mid[1], text: String(level) + conf.unit, ang});
+      }
+    }
+  }
+
+  svg.appendChild(gLines);
+
+  if(labels.length){
+    const gLabels = ns("g");
+    gLabels.setAttribute("class","contour-labels");
+    gLabels.setAttribute("pointer-events","none");
+    for(const lb of labels){
+      let deg = lb.ang * 180/Math.PI;
+      if(deg > 90) deg -= 180;
+      if(deg < -90) deg += 180;
+      const t = ns("text");
+      t.setAttribute("x", lb.x.toFixed(1));
+      t.setAttribute("y", lb.y.toFixed(1));
+      t.setAttribute("text-anchor","middle");
+      t.setAttribute("dominant-baseline","middle");
+      t.setAttribute("font-family","Arial,sans-serif");
+      t.setAttribute("font-weight","700");
+      t.setAttribute("font-size","13");
+      t.setAttribute("fill","#0f172a");
+      t.setAttribute("paint-order","stroke");
+      t.setAttribute("stroke","white");
+      t.setAttribute("stroke-width","3.5");
+      t.setAttribute("stroke-linejoin","round");
+      t.setAttribute("transform", `rotate(${deg.toFixed(1)} ${lb.x.toFixed(1)} ${lb.y.toFixed(1)})`);
+      t.textContent = lb.text;
+      gLabels.appendChild(t);
+    }
+    svg.appendChild(gLabels);
+  }
+}
+
+// Houd dicht bij elkaar liggende kust- en havenstations afzonderlijk leesbaar.
+// De meetpunt-dot blijft op de echte positie staan; alleen waarde/pijl schuiven.
+const STATION_LABEL_OFFSETS = {
+  "IJmuiden": [-26,-5],
+  "Wijk aan Zee": [26,11],
+  "Texelhors": [27,-7],
+  "Den Helder": [-27,10],
+  "Rotterdam Geulhaven": [-34,-8],
+  "Rotterdam Airport": [34,13]
+};
+
+// Heatmap-stationsstijl: kleine dot + groot getal met witte halo
+function tekenHeatmapStation(svg, st){
+  const cx = lonToX(st.lon), cy = latToY(st.lat);
+  const [dx,dy] = STATION_LABEL_OFFSETS[st.naam] || [0,0];
+  const lx = cx + dx, ly = cy + dy;
+  const val = _stationVal(st, huidigParam);
+  const g = ns("g");
+  const title = ns("title");
+  title.textContent = `${st.naam}: ${formatVal(st, huidigParam)}`;
+  g.appendChild(title);
+  koppelMeetstation(g, st);
+  const dot = ns("circle");
+  dot.setAttribute("cx", cx.toFixed(1)); dot.setAttribute("cy", cy.toFixed(1));
+  dot.setAttribute("r","2"); dot.setAttribute("fill","#1a1a1a");
+  g.appendChild(dot);
+
+  if(dx || dy){
+    const leader = ns("line");
+    leader.setAttribute("x1", cx.toFixed(1)); leader.setAttribute("y1", cy.toFixed(1));
+    leader.setAttribute("x2", lx.toFixed(1)); leader.setAttribute("y2", (ly-2).toFixed(1));
+    leader.setAttribute("stroke","#475569"); leader.setAttribute("stroke-width","1");
+    leader.setAttribute("opacity","0.72");
+    g.appendChild(leader);
+  }
+
+  let tekst;
+  if(huidigParam==="ff") tekst = msToBft(val) + "";
+  else if(huidigParam==="fx") tekst = Math.round(val*3.6) + "";
+  else if(huidigParam==="rh") tekst = Math.round(val) + "%";
+  else tekst = val.toFixed(1);
+
+  const t = ns("text");
+  t.setAttribute("x", lx.toFixed(1)); t.setAttribute("y", (ly-7).toFixed(1));
+  t.setAttribute("text-anchor","middle");
+  t.setAttribute("font-family","Arial,sans-serif");
+  t.setAttribute("font-weight","700");
+  t.setAttribute("font-size","20");
+  t.setAttribute("fill","#1a1a1a");
+  t.setAttribute("paint-order","stroke");
+  t.setAttribute("stroke","white");
+  t.setAttribute("stroke-width","4");
+  t.setAttribute("stroke-linejoin","round");
+  t.textContent = tekst;
+  g.appendChild(t);
+
+  if(huidigParam==="ff" || huidigParam==="fx"){
+    const pijl = windpijl(st.dd);
+    if(pijl){
+      const pt = ns("text");
+      pt.setAttribute("x", (lx+12).toFixed(1)); pt.setAttribute("y", (ly+5).toFixed(1));
+      pt.setAttribute("text-anchor","middle");
+      pt.setAttribute("font-family","Arial,sans-serif");
+      pt.setAttribute("font-weight","900");
+      pt.setAttribute("font-size","18");
+      pt.setAttribute("fill","#1a1a1a");
+      pt.setAttribute("paint-order","stroke");
+      pt.setAttribute("stroke","white");
+      pt.setAttribute("stroke-width","3.5");
+      pt.setAttribute("stroke-linejoin","round");
+      pt.textContent = pijl;
+      g.appendChild(pt);
+    }
+  }
+  svg.appendChild(g);
+}
+
+function getVal(st, param) {
+  let val = st[param];
+  if (val == null) return null;
+  if (param === "ff") return msToBft(val);
+  if (param === "fx") return Math.round(val * 3.6);
+  if (param === "tg") return st.tg != null ? st.tg : st.tgn;
+  return val;
+}
+
+function formatVal(st, param) {
+  const raw = st[param];
+  if (raw == null) return "–";
+  const p = PARAMS[param];
+  if (param === "ff") return windpijl(st.dd) + " " + raw.toFixed(1) + " m/s (" + msToBft(raw) + " Bft)";
+  if (param === "fx") return Math.round(raw * 3.6) + " km/h";
+  if (param === "vv") return raw >= 10000 ? ">10 km" : raw >= 1000 ? (raw/1000).toFixed(1) + " km" : Math.round(raw) + " m";
+  if (param === "n") return raw + "/8";
+  if (param === "p0") return raw != null ? raw.toFixed(1) + " hPa" : "–";
+  return raw.toFixed(p.decimalen) + (p.eenheid || "");
+}
+
+function formatKaart(st, param) {
+  const raw = st[param];
+  if (raw == null) return null;
+  if (param === "ff") return windpijl(st.dd) + " " + raw.toFixed(1);
+  if (param === "fx") return Math.round(raw * 3.6) + "";
+  if (param === "vv") return raw >= 10000 ? "10+" : raw >= 1000 ? (raw/1000).toFixed(1) + "k" : Math.round(raw) + "m";
+  if (param === "n") return Math.round(raw) + "/8";
+  if (param === "p0") return raw.toFixed(0);
+  if (param === "rh") return Math.round(raw) + "%";
+  return raw.toFixed(PARAMS[param].decimalen) + (PARAMS[param].eenheid === "°" ? "°" : "");
+}
+
+function koppelMeetstation(g, st) {
+  g.classList.add("history-map-station");
+  g.setAttribute("role", "button");
+  g.setAttribute("tabindex", "0");
+  g.setAttribute("aria-label", `Meetverloop ${st.naam}, ${formatKaart(st, huidigParam)}`);
+  const select = () => document.dispatchEvent(new CustomEvent("weerlab-meetstation", {detail: st.naam}));
+  g.addEventListener("click", select);
+  g.addEventListener("keydown", event => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      select();
+    }
+  });
+}
+
+function tekenKaart() {
+  const svg = document.getElementById("nl-kaart");
+  svg.innerHTML = "";
+  const p = PARAMS[huidigParam];
+
+  tekenBuitengrens(svg);
+  tekenHeatmap();
+  tekenContouren(svg);
+
+  const isHeatmap = HEATMAP_PARAMS.has(huidigParam);
+
+  Object.values(historischeKaart ?? stationData).forEach(st => {
+    if (!st || st.lon == null || st.lat == null) return;
+    const val = getVal(st, huidigParam);
+    if (val == null) return;
+
+    if(isHeatmap){
+      tekenHeatmapStation(svg, st);
+      return;
+    }
+
+    const tekst = formatKaart(st, huidigParam);
+    if (tekst == null) return;
+
+    const cx = lonToX(st.lon), cy = latToY(st.lat);
+    const [bg, fg] = interpKleur(val, p.schaal, p.kleuren);
+
+    const g = ns("g");
+    koppelMeetstation(g, st);
+    const circle = ns("circle");
+    circle.setAttribute("cx", cx); circle.setAttribute("cy", cy);
+    circle.setAttribute("r", 22); circle.setAttribute("fill", bg); circle.setAttribute("fill-opacity", "0.72");
+    circle.setAttribute("stroke", "white"); circle.setAttribute("stroke-width", "1.5");
+    g.appendChild(circle);
+
+    const text = ns("text");
+    text.setAttribute("x", cx); text.setAttribute("y", cy + 4);
+    text.setAttribute("text-anchor", "middle");
+    text.setAttribute("font-size", tekst.length > 5 ? "9" : "12");
+    text.setAttribute("font-weight", "bold");
+    text.setAttribute("font-family", "Arial,sans-serif");
+    text.setAttribute("fill", fg);
+    text.textContent = tekst;
+    g.appendChild(text);
+
+    svg.appendChild(g);
+  });
+
+  if (GEDEELDE_KAARTPARAMS.has(huidigParam)) tekenKaartLegenda(svg, p, 10, 10);
+
+  // Copyright
+  const cr = ns("text");
+  cr.setAttribute("x", SVG_W - 10); cr.setAttribute("y", SVG_H - 12);
+  cr.setAttribute("text-anchor", "end"); cr.setAttribute("font-size", "16");
+  cr.setAttribute("font-family", "Arial,sans-serif"); cr.setAttribute("font-style", "italic");
+  cr.setAttribute("fill", "#888"); cr.textContent = "© Ed Aldus / KNMI";
+  svg.appendChild(cr);
+}
+
+function tekenLijst() {
+  const lijst = document.getElementById("stations-lijst");
+  const sorteer = document.getElementById("sorteer").value;
+  const query = document.getElementById("station-search").value.trim().toLocaleLowerCase("nl");
+  const allItems = Object.values(stationData).filter(st => st && st.lon != null);
+  const items = allItems.filter(st => st.naam.toLocaleLowerCase("nl").includes(query));
+
+  if (sorteer === "naam") {
+    items.sort((a, b) => a.naam.localeCompare(b.naam));
+  } else {
+    items.sort((a, b) => {
+      const va = getVal(a, huidigParam), vb = getVal(b, huidigParam);
+      if (va == null && vb == null) return 0;
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      return sorteer === "param-asc" ? va - vb : vb - va;
+    });
+  }
+
+  // Bepaal hoogste en laagste voor highlight
+  const vals = items.map(st => getVal(st, huidigParam)).filter(v => v != null);
+  const maxVal = Math.max(...vals), minVal = Math.min(...vals);
+
+  // Kolommen
+  let KOLOMMEN = [
+    { key: "naam", lbl: "Station",   eenheid: "" },
+    { key: "ta",   lbl: "T",         eenheid: "°C" },
+    { key: "jag",  lbl: "Gevoel",    eenheid: "°C" },
+    { key: "hk",   lbl: "Hitte",     eenheid: "0–10" },
+    { key: "td",   lbl: "Td",        eenheid: "°C" },
+    { key: "ff",   lbl: "Wind",      eenheid: "Bft" },
+    { key: "fx",   lbl: "Stoot",     eenheid: "km/h" },
+    { key: "n",    lbl: "Bew",       eenheid: "/8" },
+    { key: "rh",   lbl: "RV",        eenheid: "%" },
+    { key: "vv",   lbl: "Zicht",     eenheid: "" },
+    { key: "tg",   lbl: "GrasT",     eenheid: "°C" },
+    { key: "p0",   lbl: "Druk",      eenheid: "hPa" },
+  ];
+  if (document.body.dataset.view !== "table") {
+    KOLOMMEN = KOLOMMEN.filter(k => k.key === "naam" || k.key === huidigParam);
+    KOLOMMEN[1] = {...KOLOMMEN[1], lbl: document.getElementById("parameter-keuze").selectedOptions[0].textContent};
+  }
+  function fmt(st, key) {
+    const v = key === "tg" ? (st.tg ?? st.tgn) : st[key];
+    if (v == null) return "–";
+    if (PARAMS[key].eenheid === "°") return v.toFixed(1);
+    if (key === "hk") return Math.round(v);
+    if (key === "ff") return msToBft(v);
+    if (key === "fx") return Math.round(v * 3.6);
+    if (key === "n")  return v;
+    if (key === "rh") return Math.round(v);
+    if (key === "vv") return v >= 10000 ? ">10k" : v >= 1000 ? (v/1000).toFixed(1) + "k" : Math.round(v);
+    if (key === "p0") return v.toFixed(1);
+    return v;
+  }
+
+  let html = '<table class="tabel-stations"><thead><tr>';
+  KOLOMMEN.forEach(k => {
+    const cls = k.key === huidigParam ? " actief" : "";
+    const sub = k.eenheid ? `<small style="display:block;font-size:9px;font-weight:500;opacity:0.7;text-transform:none;letter-spacing:0;">${k.eenheid}</small>` : "";
+    html += `<th class="th-${k.key}${cls}" data-key="${k.key}" tabindex="0" role="columnheader" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();kolomKlik('${k.key}')}" onclick="kolomKlik('${k.key}')">${k.lbl}${sub}</th>`;
+  });
+  html += '</tr></thead><tbody>';
+
+  items.forEach(st => {
+    const val = getVal(st, huidigParam);
+    const isTop = val != null && val === maxVal;
+    const isBottom = val != null && val === minVal;
+    const rowCls = isTop ? "top" : isBottom ? "bottom" : "";
+    html += `<tr class="${rowCls}">`;
+    KOLOMMEN.forEach(k => {
+      if (k.key === "naam") { html += `<td>${st.naam}</td>`; return; }
+      const txt = fmt(st, k.key);
+      const cls = (k.key === huidigParam ? "actief" : "") + (txt === "–" ? " leeg" : "");
+      html += `<td class="${cls.trim()}">${txt}</td>`;
+    });
+    html += `</tr>`;
+  });
+  if (!items.length) html += `<tr><td colspan="${KOLOMMEN.length}">Geen stations gevonden.</td></tr>`;
+  html += "</tbody></table>";
+
+  lijst.innerHTML = html;
+  document.getElementById("n-stations").textContent = query ? `${items.length} / ${allItems.length}` : allItems.length;
+}
+
+function tekenLegenda() {
+  const p = PARAMS[huidigParam];
+  const legenda = document.getElementById("legenda");
+  const kaartNotities = {
+    ff: "Kleuren tonen de windsnelheid in m/s · getallen zijn stationsmetingen in Bft.",
+    jag: "JAG/TI gebruikt temperatuur en gemiddelde wind. Boven 10 °C is er geen waarde. Bij minder dan 1,3 m/s geldt de luchttemperatuur als benadering.",
+  };
+  document.getElementById("map-note").textContent = historischeKaart
+    ? "Stand op het gekozen tijdstip · ontbrekende waarden blijven leeg."
+    : kaartNotities[huidigParam] ||
+      "Kleuren tonen het ruimtelijke verloop · getallen zijn stationsmetingen.";
+  if (GEDEELDE_KAARTPARAMS.has(huidigParam)) {
+    legenda.innerHTML = kaartLegendaItems(p);
+    return;
+  }
+  const suffix = {td:"°",n:"/8",rh:"%",vv:" m",p0:" hPa",hk:""}[huidigParam] || "";
+  legenda.innerHTML = p.kleuren.map(([k,l],i,arr)=>{
+    const label=typeof l==='number'?(i===0?`≤${l}${suffix}`:i===arr.length-1?`${l}${suffix}+`:`${l}${suffix}`):l;
+    return `<div class="legenda-item"><div class="legenda-blok" style="background:${k}"></div>${label}</div>`;
+  }).join("");
+}
+
+function setObservationView(view) {
+  document.body.dataset.view = view;
+  for (const key of ['map','table']) {
+    const button = document.getElementById('view-' + key);
+    button.classList.toggle('active', key === view);
+    button.setAttribute('aria-pressed', String(key === view));
+  }
+  tekenLijst();
+}
+function toggleMapSize() {
+  const expanded = document.body.classList.toggle('map-expanded');
+  const button = document.getElementById('map-expand');
+  button.textContent = expanded ? 'Kaart & overzicht' : 'Meer kaartruimte';
+  button.setAttribute('aria-pressed', String(expanded));
+}
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && document.body.classList.contains('map-expanded')) {
+    toggleMapSize(); event.preventDefault();
+  }
+});
+function tekenAlles() {
+  document.getElementById('map-title').textContent = document.getElementById('parameter-keuze').selectedOptions[0].textContent;
+  document.getElementById("kaart-dag").textContent =
+    new Date().toLocaleDateString("nl-NL", {weekday: "long", day: "numeric", month: "short"});
+  document.getElementById("kaart-param-label").textContent = PARAMS[huidigParam]?.label || "";
+  updateActueelCockpit();
+  tekenKaart();
+  tekenLijst();
+  tekenLegenda();
+}
+
+const LIVE_REFRESH_MS = 2 * 60 * 1000;
+const ACTUEEL_DATA_URL = ["localhost", "127.0.0.1", "::1"].includes(location.hostname)
+  ? "actueel.json"
+  : "https://data.weerlab.nl/actueel.json";
+let laadActueelBezig = false;
+
+function laadActueel() {
+  if (laadActueelBezig) return;
+  laadActueelBezig = true;
+  const fActueel = fetch(ACTUEEL_DATA_URL + "?t=" + Date.now(), { cache: "no-store" })
+    .then(r => {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
+  const fGeo = provincies ? Promise.resolve(provincies) :
+    fetch("nl_provincies.geojson").then(r => r.json());
+  Promise.all([fActueel, fGeo])
+    .then(([json, geo]) => {
+      if (!json.stations || !Object.keys(json.stations).length) throw new Error("Geen stations beschikbaar");
+      stationData = json.stations;
+      for (const station of Object.values(stationData)) {
+        if (station) station.jag = gevoelstemperatuur(station.ta, station.ff);
+      }
+      document.getElementById("data-status").hidden = true;
+      const bw = json.bijgewerkt || "";
+      meetTijdLokaal = laatsteMeetTijd(stationData);
+      if(meetTijdLokaal){
+        document.getElementById("klok-stand").textContent = meetTijdLokaal + " uur";
+      } else {
+        const tijdMatch = bw.match(/(\d{2}:\d{2})$/);
+        document.getElementById("klok-stand").textContent = tijdMatch ? tijdMatch[1] + " uur" : bw;
+      }
+      const sub = document.getElementById("kaart-meting-sub");
+      if(sub){
+        sub.textContent = meetTijdLokaal
+          ? `Waarnemingen KNMI · meting ${meetTijdLokaal} uur`
+          : "Waarnemingen KNMI";
+      }
+      if(!provincies){
+        provincies = geo;
+        bouwBasemap(document.getElementById("basemap-svg"));
+        maakLandMask();
+      }
+      tekenAlles();
+      document.dispatchEvent(new CustomEvent("weerlab-waarnemingen", {detail: stationData}));
+    })
+    .catch(e => {
+      console.error("Laden mislukt:", e);
+      const status = document.getElementById('data-status');
+      status.hidden = false;
+      status.textContent = Object.keys(stationData).length ? 'Vernieuwen mislukt. De laatste ontvangen metingen blijven zichtbaar.' : 'Waarnemingen konden niet worden geladen. Er wordt automatisch opnieuw geprobeerd.';
+    })
+    .finally(() => { laadActueelBezig = false; });
+}
+
+// Compact parametermenu
+document.getElementById("parameter-keuze").addEventListener("change", event => {
+  huidigParam = event.target.value;
+  document.getElementById("sorteer").value = "param-desc";
+  tekenAlles();
+});
+
+// Klik op kolomkop in stations-tabel: switch param + toggle hoog/laag
+function kolomKlik(key) {
+  if (key === "naam") {
+    document.getElementById("sorteer").value = "naam";
+    tekenAlles();
+    return;
+  }
+  const sortSel = document.getElementById("sorteer");
+  if (key === huidigParam) {
+    // Toggle richting
+    sortSel.value = sortSel.value === "param-desc" ? "param-asc" : "param-desc";
+  } else {
+    huidigParam = key;
+    document.getElementById("parameter-keuze").value = key;
+    sortSel.value = "param-desc";
+  }
+  tekenAlles();
+}
+
+// ── Download kaart als PNG (basemap-SVG + heatmap-canvas + overlay-SVG) ──
+function downloadKaart() {
+  const baseSvg = document.getElementById("basemap-svg");
+  const overlay = document.getElementById("nl-kaart");
+  const W = BASEMAP_W, H = BASEMAP_H;
+  const hdrH = 130;
+  const ftrH = 60;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H + hdrH + ftrH;
+  const ctx = canvas.getContext("2d");
+
+  // Header — slate met cyaan accent
+  ctx.fillStyle = "#1e293b"; ctx.fillRect(0, 0, W, hdrH);
+  ctx.fillStyle = "#2ec4e8"; ctx.fillRect(0, hdrH-6, W, 6);
+  const pad = 36;
+  ctx.fillStyle = "#ffffff"; ctx.font = "800 42px 'DM Sans', Arial, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.fillText("Ed Aldus WM — Actuele Waarnemingen", pad, 58);
+  ctx.fillStyle = "#94a3b8"; ctx.font = "500 22px 'DM Mono', 'Courier New', monospace";
+  ctx.fillText(PARAMS[huidigParam]?.label || "", pad, 94);
+  ctx.fillStyle = "#ffffff"; ctx.font = "800 42px 'DM Sans', Arial, sans-serif"; ctx.textAlign = "right";
+  ctx.fillText(document.getElementById("klok-stand").textContent, W - pad, 58);
+  ctx.fillStyle = "#cbd5e1"; ctx.font = "500 22px 'DM Sans', Arial, sans-serif";
+  ctx.fillText(document.getElementById("kaart-dag").textContent, W - pad, 94);
+  ctx.textAlign = "left";
+
+  const svgToImg = (svg, extraStyle) => new Promise(res => {
+    const clone = svg.cloneNode(true);
+    if(extraStyle){
+      const st = document.createElementNS("http://www.w3.org/2000/svg","style");
+      st.textContent = extraStyle;
+      clone.insertBefore(st, clone.firstChild);
+    }
+    clone.setAttribute("xmlns","http://www.w3.org/2000/svg");
+    clone.setAttribute("width", W);
+    clone.setAttribute("height", H);
+    const blob = new Blob([new XMLSerializer().serializeToString(clone)], {type:"image/svg+xml"});
+    const url = URL.createObjectURL(blob);
+    const im = new Image();
+    im.onload = () => { URL.revokeObjectURL(url); res(im); };
+    im.src = url;
+  });
+
+  const baseStyle = `
+    svg { background: #b8d4e8; }
+    .basemap-land { fill: #f5efd9; }
+    .basemap-prov { fill: none; stroke: rgba(255,255,255,0.7); stroke-width: 0.6; }
+  `;
+  const overlayStyle = `
+    .nl-buitengrens { fill: none; stroke: white; stroke-width: 2; stroke-linejoin: round; }
+  `;
+
+  Promise.all([svgToImg(baseSvg, baseStyle), svgToImg(overlay, overlayStyle)]).then(([baseImg, ovImg]) => {
+    ctx.fillStyle = "#b8d4e8";
+    ctx.fillRect(0, hdrH, W, H);
+    ctx.drawImage(baseImg, 0, hdrH, W, H);
+    const hc = document.getElementById("heatmap");
+    if(hc.width > 1) ctx.drawImage(hc, 0, hdrH, W, H);
+    ctx.drawImage(ovImg, 0, hdrH, W, H);
+
+    // Footer — slate
+    const fy = hdrH + H;
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(0, fy, W, ftrH);
+    const fpad = 36;
+    const midY = fy + ftrH/2 + 7;
+    ctx.fillStyle = "#f1f5f9"; ctx.font = "700 22px 'DM Sans', Arial, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillText("weerlab.nl", fpad, midY);
+    const merkW = ctx.measureText("weerlab.nl").width;
+    ctx.fillStyle = "#94a3b8"; ctx.font = "500 19px 'DM Sans', Arial, sans-serif";
+    ctx.fillText("·  Ed Aldus — weerdata & visualisaties", fpad + merkW + 6, midY);
+    const bronTekst = "KNMI  ·  " + new Date().toLocaleString("nl-NL", {day:"2-digit", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"});
+    ctx.font = "500 18px 'DM Mono', 'Courier New', monospace";
+    ctx.textAlign = "right";
+    const bronW = ctx.measureText(bronTekst).width;
+    const pillH = 30, pillX = W - fpad - bronW - 22, pillY = fy + ftrH/2 - pillH/2;
+    ctx.fillStyle = "rgba(46,196,232,0.14)";
+    const r = pillH/2;
+    ctx.beginPath();
+    ctx.moveTo(pillX + r, pillY);
+    ctx.lineTo(pillX + bronW + 22 - r, pillY);
+    ctx.arcTo(pillX + bronW + 22, pillY, pillX + bronW + 22, pillY + r, r);
+    ctx.lineTo(pillX + bronW + 22, pillY + pillH - r);
+    ctx.arcTo(pillX + bronW + 22, pillY + pillH, pillX + bronW + 22 - r, pillY + pillH, r);
+    ctx.lineTo(pillX + r, pillY + pillH);
+    ctx.arcTo(pillX, pillY + pillH, pillX, pillY + pillH - r, r);
+    ctx.lineTo(pillX, pillY + r);
+    ctx.arcTo(pillX, pillY, pillX + r, pillY, r);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#7dd3fc";
+    ctx.fillText(bronTekst, W - fpad - 11, midY);
+    ctx.textAlign = "left";
+
+    const a = document.createElement("a");
+    a.download = "actueel_" + huidigParam + "_" + new Date().toISOString().slice(0,16).replace(/[T:]/g,"-") + ".png";
+    a.href = canvas.toDataURL("image/png");
+    a.click();
+  });
+}
+
+// ── Download lijst als CSV ──
+function downloadCSV() {
+  const items = Object.values(stationData).filter(st => st && st.lon != null);
+  const stand = document.getElementById("klok-stand").textContent;
+  let csv = "Station;Temp (°C);Gevoelstemperatuur JAG/TI (°C);Hittekracht (0-10);Dauwpunt (°C);Wind (m/s);Bft;Richting (°);Stoot (km/h);Bewolking;Vochtigheid (%);Zicht (m);Gras (°C);Luchtdruk (hPa)\n";
+  items.sort((a, b) => a.naam.localeCompare(b.naam));
+  items.forEach(st => {
+    csv += [
+      st.naam,
+      st.ta != null ? st.ta.toFixed(1) : "",
+      st.jag != null ? st.jag.toFixed(1) : "",
+      st.hk != null ? Math.round(st.hk) : "",
+      st.td != null ? st.td.toFixed(1) : "",
+      st.ff != null ? st.ff.toFixed(1) : "",
+      st.ff != null ? msToBft(st.ff) : "",
+      st.dd != null ? Math.round(st.dd) : "",
+      st.fx != null ? Math.round(st.fx * 3.6) : "",
+      st.n != null ? st.n + "/8" : "",
+      st.rh != null ? Math.round(st.rh) : "",
+      st.vv != null ? Math.round(st.vv) : "",
+      (st.tg ?? st.tgn) != null ? (st.tg ?? st.tgn).toFixed(1) : "",
+      st.p0 != null ? st.p0.toFixed(1) : "",
+    ].join(";") + "\n";
+  });
+  const blob = new Blob(["\ufeff" + csv], {type: "text/csv;charset=utf-8"});
+  const a = document.createElement("a");
+  a.download = "actueel_waarnemingen_" + new Date().toISOString().slice(0,16).replace(/[T:]/g,"-") + ".csv";
+  a.href = URL.createObjectURL(blob);
+  a.click();
+}
+
+// Init
+laadActueel();
+setInterval(laadActueel, LIVE_REFRESH_MS);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) laadActueel();
+});
+window.addEventListener("message", event => {
+  if (event.source === window.parent &&
+      event.origin === window.location.origin &&
+      event.data?.type === "weerlab-refresh") {
+    laadActueel();
+  }
+});
+</script>
+</body>
+</html>

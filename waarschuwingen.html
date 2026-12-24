@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head><script src="/weerlab-native-only.js?v=20261027-audit2"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Waarschuwingen Nederland · weerlab.nl</title>
+<link rel="stylesheet" href="weerlab_design_tokens.css">
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--wl-color-background);
+  color: var(--wl-color-text);
+  font: var(--wl-text-body-md);
+}
+header {
+  background: var(--wl-color-surface);
+  border-bottom: 1px solid var(--wl-color-border);
+  padding: 14px 22px;
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+header h1 { margin: 0; font: var(--wl-text-headline-md); }
+header .sub { color: var(--wl-color-text-muted); font: var(--wl-text-body-sm); }
+header .demo-tag {
+  background: var(--wl-color-warning-yellow);
+  color: #5a4500;
+  padding: 2px 8px;
+  border-radius: var(--wl-radius-sm);
+  font: var(--wl-text-label-md);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+header .controls { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+header button {
+  font: var(--wl-text-label-md);
+  padding: 7px 12px;
+  border: 1px solid var(--wl-color-border-strong);
+  border-radius: var(--wl-radius-md);
+  background: var(--wl-color-surface);
+  color: var(--wl-color-text);
+  cursor: pointer;
+}
+header button:hover { background: var(--wl-color-surface-muted); }
+header button.active {
+  background: var(--wl-color-accent);
+  color: #fff;
+  border-color: var(--wl-color-accent-strong);
+}
+
+main {
+  max-width: var(--wl-content-max);
+  margin: 0 auto;
+  padding: 18px 22px;
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+
+.panel {
+  background: var(--wl-color-surface);
+  border: 1px solid var(--wl-color-border);
+  border-radius: var(--wl-radius-lg);
+  padding: 14px 16px;
+  box-shadow: var(--wl-shadow-1);
+}
+.panel h2 { margin: 0 0 10px 0; font: var(--wl-text-headline-md); }
+
+.map-wrap { position: relative; }
+svg.nl {
+  width: 100%;
+  height: auto;
+  max-height: 720px;
+  display: block;
+}
+svg.nl path.prov {
+  stroke: #4a4a4a;
+  stroke-width: 0.5;
+  cursor: pointer;
+  transition: filter .15s, stroke-width .15s;
+}
+svg.nl path.prov:hover { filter: brightness(1.08); stroke-width: 1.2; }
+svg.nl path.prov.prov-highlight {
+  stroke-width: 1;
+}
+svg.nl path.prov.prov-selected:not(.prov-highlight) {
+  stroke: #334155;
+  stroke-width: 1.8;
+  stroke-dasharray: 4 2;
+}
+
+.zh-colors {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.zh-colors .label {
+  font: var(--wl-text-body-sm);
+  color: var(--wl-color-text-muted);
+  margin-right: 2px;
+}
+.zh-swatch {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px var(--wl-color-border-strong);
+  cursor: pointer;
+  transition: transform .12s, box-shadow .12s;
+}
+.zh-swatch:hover { transform: scale(1.08); }
+.zh-swatch.selected {
+  box-shadow: 0 0 0 2px var(--wl-color-text), 0 0 0 4px #fff;
+}
+.zh-swatch.disabled { opacity: 0.4; cursor: not-allowed; }
+.zh-swatch.disabled:hover { transform: none; }
+svg.nl text.plabel {
+  font: 600 9px/1 var(--wl-font-sans);
+  fill: #1a1a1a;
+  pointer-events: none;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: rgba(255,255,255,0.85);
+  stroke-width: 2.5;
+}
+svg.nl .water-bg { fill: #d8e6f2; }
+
+/* legenda onder de kaart */
+.legend-block {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--wl-color-border);
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) 1fr;
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 720px) { .legend-block { grid-template-columns: 1fr; } }
+.legend-block h3 {
+  margin: 0 0 8px 0;
+  font: var(--wl-text-label-md);
+  color: var(--wl-color-text);
+}
+.legend-block .scale {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 6px 10px;
+  align-items: center;
+  font: var(--wl-text-body-sm);
+}
+.legend-block .sw {
+  width: 16px; height: 16px;
+  border: 1px solid rgba(0,0,0,0.2);
+  border-radius: 3px;
+}
+.legend-block .reasons {
+  display: grid;
+  gap: 8px;
+}
+.legend-block .reason {
+  display: grid;
+  grid-template-columns: 10px 1fr;
+  gap: 8px;
+  align-items: start;
+  font: var(--wl-text-body-sm);
+  line-height: 1.4;
+}
+.legend-block .reason .dot {
+  width: 10px; height: 10px;
+  margin-top: 5px;
+  border-radius: 50%;
+}
+.legend-block .reason b { display: block; font-weight: 600; }
+.legend-block .reason span.area { color: var(--wl-color-text-muted); font-size: 12px; }
+
+/* zijpaneel */
+aside .panel + .panel { margin-top: 14px; }
+.zh-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.zh-toggle .label { font: var(--wl-text-label-md); }
+.zh-toggle .label small { display: block; color: var(--wl-color-text-muted); font: var(--wl-text-body-sm); margin-top: 2px; }
+.switch { position: relative; width: 44px; height: 24px; flex-shrink: 0; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch .slider {
+  position: absolute; inset: 0;
+  background: var(--wl-color-border-strong);
+  border-radius: 24px;
+  transition: .2s;
+  cursor: pointer;
+}
+.switch .slider::before {
+  content: ""; position: absolute;
+  width: 18px; height: 18px;
+  left: 3px; top: 3px;
+  background: #fff;
+  border-radius: 50%;
+  transition: .2s;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+}
+.switch input:checked + .slider { background: var(--wl-color-accent); }
+.switch input:checked + .slider::before { transform: translateX(20px); }
+
+.warning-list { display: grid; gap: 8px; }
+.warning-card {
+  display: grid;
+  grid-template-columns: 6px 1fr;
+  gap: 10px;
+  padding: 8px 10px 8px 8px;
+  background: var(--wl-color-surface-muted);
+  border-radius: var(--wl-radius-md);
+  border: 1px solid var(--wl-color-border);
+}
+.warning-card .bar { border-radius: 3px; }
+.warning-card .body b { display: block; font: var(--wl-text-label-md); }
+.warning-card .body .meta { color: var(--wl-color-text-muted); font: var(--wl-text-body-sm); margin-top: 2px; }
+.warning-card .body .areas { font-size: 11.5px; margin-top: 4px; line-height: 1.4; }
+
+footer.attribution {
+  max-width: var(--wl-content-max);
+  margin: 0 auto;
+  padding: 12px 22px 24px;
+  color: var(--wl-color-text-muted);
+  font: var(--wl-text-body-sm);
+  text-align: center;
+}
+footer.attribution b { color: var(--wl-color-text); }
+
+.last-update { color: var(--wl-color-text-muted); font: var(--wl-text-body-sm); }
+
+.warning-filters{display:flex;gap:12px;padding:12px 0;flex-wrap:wrap;justify-content:flex-start}.warning-filters label{display:flex;align-items:center;gap:6px;font-size:14px}.warning-filters select{max-width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;background:white;color:#19334a}.warning-note{margin:8px 0;line-height:1.5;font-size:14px}.map-controls{display:flex;gap:8px;align-items:center;padding:8px 0;justify-content:flex-start;flex-wrap:wrap}#mapPeriod{font-size:13px}.warning-area{stroke:#41546a;stroke-width:.65;vector-effect:non-scaling-stroke;cursor:pointer}.warning-area:focus{stroke:#111;stroke-width:3}.warning-filters label{flex-wrap:wrap}#mapHost svg{touch-action:pan-y}#mapHost .prov{fill:#edf2f6;stroke:#738396;stroke-width:.4;cursor:crosshair}.knmi-detail{white-space:pre-line;line-height:1.5}.warning-empty{padding:12px 0;color:#475569}.location-pin{fill:#102b46;stroke:white;stroke-width:1.5;pointer-events:none}.source-error{color:#a21d22;font-weight:600}
+
+.map-controls button,.warning-location button{font:var(--wl-text-label-md);padding:7px 12px;border:1px solid var(--wl-color-border-strong);border-radius:var(--wl-radius-md);background:white;color:var(--wl-color-text);cursor:pointer}.warning-location{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}.warning-location input{padding:8px;border:1px solid #cbd5e1;border-radius:6px;max-width:100%;font:inherit}#locationResults{display:flex;flex-wrap:wrap;gap:8px}#mapHost{overflow:hidden}.warning-note a{color:inherit}.warning-filters label{min-width:0}@media(max-width:600px){header{padding:12px}header .controls{margin-left:0;flex-wrap:wrap}main{padding:12px}.panel{padding:12px}.warning-filters{align-items:flex-start;flex-direction:column}.warning-location input{flex:1;min-width:0}.warning-location label{width:100%}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Waarschuwingen Nederland</h1>
+  <span class="sub last-update" id="lastUpdate"></span>
+  <div class="controls">
+    <button id="btnDownloadAll" title="Hele kaart downloaden als PNG">⬇ Hele kaart (PNG)</button>
+    <button id="btnDownloadProv" title="Geselecteerd waarschuwingsgebied downloaden als PNG" disabled style="opacity:.5">⬇ Gebied (PNG)</button>
+    <a href="index.html#waarschuwingen-archief" target="_top" style="font-weight:650;color:inherit;">Overzicht &amp; archief</a>
+    <button id="btnRefresh" title="Handmatig verversen">↻ Verversen</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="warning-filters controls">
+<label>Kaart <select id="warningType"><option value="warning">Waarschuwingen · 48 uur</option><option value="outlook">Mogelijk gevaarlijk weer · tot 7 dagen</option></select></label>
+<label>Weerfenomeen <select id="phenomenon"><option value="">Geen waarschuwingen</option></select></label>
+<label>Periode <select id="warningTime"><option value="all">Alle geldige perioden</option><option value="0">Nu</option><option value="3">Over 3 uur</option><option value="6">Over 6 uur</option><option value="12">Over 12 uur</option><option value="24">Over 24 uur</option><option value="48">Over 48 uur</option><option value="72">Over 3 dagen</option><option value="120">Over 5 dagen</option><option value="168">Over 7 dagen</option></select></label>
+</div>
+<p id="sourceMode" class="warning-note" role="status">Waarschuwingsbron laden…</p>
+<div class="controls map-controls"><button id="zoomIn" aria-label="Inzoomen">＋</button><button id="zoomOut" aria-label="Uitzoomen">−</button><button id="zoomReset">Hele kaart</button><span id="mapPeriod"></span></div>
+<form id="warningLocation" class="warning-location"><label for="locationQuery">Uw locatie</label><input id="locationQuery" type="search" placeholder="Plaats of lat, lon" maxlength="100"><button type="submit">Zoek</button></form><div id="locationResults" aria-live="polite"></div>
+<div class="map-wrap">
+      <div id="mapHost"></div>
+    </div>
+    <div class="legend-block">
+      <div>
+        <h3>Waarschuwingsniveau</h3>
+        <div class="scale">
+          <div class="sw" style="background:#edf2f6"></div><div>Geen geselecteerd waarschuwingsgebied</div>
+          <div class="sw" style="background:#ffd633"></div><div>Code <b>geel</b> — wees alert</div>
+          <div class="sw" style="background:#ff8c1a"></div><div>Code <b>oranje</b> — wees voorbereid</div>
+          <div class="sw" style="background:#cc0000"></div><div>Code <b>rood</b> — onderneem actie</div>
+        </div>
+      </div>
+      <div>
+        <h3>Reden afgegeven waarschuwingen</h3>
+        <div class="reasons" id="reasonsList"></div>
+      </div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="panel" id="provPanel">
+      <h2 id="provPanelTitle">Waarschuwing voor uw locatie</h2>
+      <div id="provPanelContent">
+        <p style="color:var(--wl-color-text-muted);font:var(--wl-text-body-sm);margin:0">Klik op de kaart voor de waarschuwingen op dat punt. Zoom in voor meer detail.</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2 id="warningListTitle">Afgegeven waarschuwingen</h2>
+      <div class="warning-list" id="warningList"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Bron</h2>
+      <div style="font: var(--wl-text-body-sm); color: var(--wl-color-text-muted); line-height:1.5">
+        Waarschuwingsdata: <b style="color:var(--wl-color-text)">KNMI</b> · officiële waarschuwingsgebieden, elke 15 min gecontroleerd.<br>
+        Visualisatie & kaart: <b style="color:var(--wl-color-text)">Ed Aldus</b> · weerlab.nl
+      </div>
+    </div>
+  </aside>
+</main>
+
+<footer class="attribution">
+  Data: <b>KNMI</b> · Visualisatie: <b>Ed Aldus / weerlab.nl</b> · Update-interval: 15 min
+</footer>
+
+<script type="module" src="knmi-warning-map.mjs?v=20261014-polygons"></script>
+</body>
+</html>

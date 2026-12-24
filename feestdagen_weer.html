@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="nl" data-theme="light">
+<head><script src="/weerlab-native-only.js?v=20261027-audit2"></script>
+<meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feestdagen Weer – Ed Aldus WM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<!-- Google Analytics -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-D23M7CD0P8"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-D23M7CD0P8');</script>
+
+<script>
+  // Light reading surface for the climate archive.
+</script>
+<link rel="stylesheet" href="klimaat.css?v=20260908-2">
+<script src="temperature-map-core.js?v=20261122-1"></script>
+<script src="speciale-mosmix-stations.js?v=20261213-mos1"></script>
+<script src="kerstavond-mos.js?v=20261221-ticks"></script>
+<script src="klimaat.js?v=20260914-1"></script>
+<link rel="stylesheet" href="feestdagen.css?v=20261223-newyear">
+<script src="feestdagen-samen.js?v=20261223-newyear"></script>
+<script src="feestdagen-dagmos.js?v=20261223-newyear"></script>
+<script src="driekoningen_data.js?v=20261223"></script>
+<link rel="stylesheet" href="records-ui.css?v=20260914-1">
+<script defer src="records-ui.js?v=20261101-navigation"></script>
+</head>
+<body class="climate-page climate-feestdagen_weer">
+<section class="climate-heading" aria-labelledby="climate-title">
+  <a class="climate-back" href="index.html#records">← Records &amp; klimaat</a>
+  <div class="climate-heading-row"><div><div class="eyebrow">Het weer door de jaren heen</div><h1 id="climate-title">Feestdagen &amp; bijzondere dagen</h1><p>Van een witte kerst tot een warme Prinsjesdag. Vergelijk de metingen, ontdek de records.</p></div><span class="climate-label">KNMI · sinds 1901</span></div>
+  <details class="climate-source"><summary>Bron &amp; uitleg</summary><p>KNMI-daggegevens, met een beschikbare meetperiode per station en weerelement. Max, min en gem. zijn de maximum-, minimum- en gemiddelde etmaaltemperatuur. Regen is de etmaalsom; zon is de zonneschijnduur. Een streepje betekent dat een meting ontbreekt. Spoorneerslag wordt afgerond naar 0,0 mm. Bij ‘Alle stations’ tonen toplijst en trend de hoogste of laagste waarde per jaar voor het gekozen weerelement; het jaaroverzicht toont de metingen van één station. Prinsjesdag wordt voor elk jaar berekend als de derde dinsdag van september. De oude kalender voor Koningsdag/Koninginnedag blijft behouden. De meetreeksen zijn geen klimaatnormalen en zijn niet overal even lang. <a href="https://www.knmi.nl/nederland-nu/klimatologie/daggegevens" target="_blank" rel="noopener">KNMI-daggegevens ↗</a></p></details>
+</section>
+<div id="archive-summary" class="archive-summary" aria-label="Omvang van het archief"><span><strong id="hero-holidays">–</strong> bijzondere dagen</span><span><strong id="hero-years">–</strong> jaren</span><span><strong id="hero-stations">–</strong> stations</span><span><strong id="hero-records">–</strong> dagmetingen</span></div>
+<div id="initial-loading" class="loading" role="status">Het KNMI-feestdagenarchief laden…</div>
+<div id="no-data-banner" role="alert" hidden><h2>Het archief is even niet beschikbaar</h2><p>Probeer de gegevens opnieuw te laden.</p><button type="button" onclick="location.reload()">Opnieuw laden</button></div>
+<main class="main" id="main-content" style="display:none">
+  <section class="holiday-picker" aria-labelledby="picker-title"><div class="section-head"><h2 id="picker-title">Kies een bijzondere dag</h2><span>Datums in <span id="calendar-year"></span> + komende jaarwisseling</span></div><div class="feestdag-tiles" id="feestdag-tiles"></div><p class="table-note">Zoek je het weer op het moment van de jaarwisseling? Kies de knop ‘Nieuwjaar · 00:00 uur’. Bekijk de temperatuur op precies middernacht, in Nederlandse lokale tijd. Kies Nieuwjaarsdag voor het volledige etmaal.</p></section>
+  <div class="controls">
+    <div class="ctrl-group"><label class="ctrl-label" for="station-select">Meetstation</label><select class="ctrl-select" id="station-select"></select></div>
+    <div class="ctrl-group"><label class="ctrl-label" for="periode-select">Periode</label><select class="ctrl-select" id="periode-select"><option value="all">Alle jaren · 1901–heden</option><option value="1950">Vanaf 1950</option><option value="1971">Vanaf 1971</option><option value="2000">Vanaf 2000</option><option value="custom">Eigen periode</option><option value="jaar">Eén jaar bekijken</option></select></div>
+    <div class="ctrl-group" id="jaar-van-wrap" style="display:none"><label class="ctrl-label" for="jaar-van">Van jaar</label><input type="number" min="1901" value="1901" class="ctrl-select year-input" id="jaar-van"></div>
+    <div class="ctrl-group" id="jaar-tot-wrap" style="display:none"><label class="ctrl-label" for="jaar-tot">Tot jaar</label><input type="number" min="1901" class="ctrl-select year-input" id="jaar-tot"></div>
+    <div class="ctrl-group" id="jaar-enkel-wrap" style="display:none"><label class="ctrl-label" for="jaar-enkel">Jaar</label><input type="number" min="1901" class="ctrl-select year-input" id="jaar-enkel"></div>
+  </div>
+  <section class="selection-banner" aria-labelledby="selection-title"><div class="selection-main"><div class="eyebrow" id="station-banner"></div><h2 id="selection-title"></h2><p id="selection-rule"></p><span class="date-badge" id="selection-date"></span></div><div class="latest-observation"><div class="eyebrow" id="latest-label">Laatste gemeten editie</div><div id="latest-values"></div><p id="selection-coverage"></p></div></section>
+  <section id="dag-mos" class="dag-mos" hidden aria-live="polite"></section>
+  <div class="view-tabs" role="group" aria-label="Weergave"><button type="button" data-view="overview" aria-pressed="true">Records &amp; trend</button><button type="button" data-view="paired" aria-pressed="false">Beide feestdagen samen</button><button type="button" data-view="years" aria-pressed="false">Alle jaren</button><button type="button" data-view="year" aria-pressed="false">Jaaroverzicht</button><button type="button" data-view="kerstavond" aria-pressed="false">Kerstavond · 23:00 uur</button><button type="button" data-view="midnight" aria-pressed="false">Nieuwjaar · 00:00 uur</button></div>
+  <section id="view-overview" class="view-panel">
+    <div class="stat-grid" id="stat-grid"></div>
+    <details id="extra-stats" class="extra-stats"><summary>Meer records &amp; gemiddelden</summary><div class="stat-grid" id="extra-stat-grid"></div></details>
+    <div class="section-head"><h2>Vergelijk door de jaren</h2><span id="ranking-context"></span></div>
+    <div class="param-tabs" id="param-tabs" role="group" aria-label="Weerelement"></div>
+    <div class="analysis-grid"><section class="ranking-section"><div class="ranking-header"><div><h3 class="ranking-title" id="ranking-title">Toplijst</h3><p class="ranking-subtitle" id="ranking-subtitle"></p></div><button class="ranking-toggle" id="toggle-top" onclick="toggleTop()">Toon top 25</button></div><div id="ranking-wrap"><table class="ranking-table"><caption class="sr-only">Toplijst voor de geselecteerde feestdag en het geselecteerde weerelement</caption><tbody id="ranking-body"></tbody></table></div></section>
+    <section class="chart-section"><div class="chart-header"><h3 class="chart-title" id="chart-title">Trend over de jaren</h3></div><div id="chart-param-btns" hidden></div><p id="chart-empty" class="empty-state" hidden>Geen metingen voor deze selectie.</p><div class="chart-wrap"><canvas id="trend-chart" role="img" aria-label="Trendgrafiek; alle waarden staan bij Alle jaren"></canvas></div><p class="chart-note"><span class="legend-bar"></span> Jaarwaarde <span class="legend-line"></span> Gemiddelde in een venster van 9 kalenderjaren</p></section></div>
+  </section>
+  <section id="view-paired" class="view-panel" hidden aria-labelledby="paired-title">
+    <div class="section-head"><div><div class="eyebrow">KNMI · Speciale MOS/MIX</div><h2 id="paired-title">Weer over beide feestdagen</h2></div><span id="paired-context"></span></div>
+    <p class="table-note paired-intro">Kerstmis, Pasen en Pinksteren: kies een weerelement en vergelijk beide dagen samen met eerdere jaren. Een eventuele verwachting voor het lopende jaar staat apart gemarkeerd.</p>
+    <div class="paired-controls"><label>Weerelement <select id="paired-metric" class="ctrl-select"><option value="TG">Gemiddelde temperatuur</option><option value="TXMEAN">Gemiddelde maximumtemperatuur (TX)</option><option value="TX">Hoogste temperatuur</option><option value="TN">Laagste minimumtemperatuur</option><option value="SQ">Zonnigste · totale zonuren</option><option value="RH">Natste · totale neerslag</option><option value="FG">Gemiddelde wind over beide dagen</option><option value="FGMAX">Meeste wind op één dag (daggemiddelde)</option><option value="FX">Zwaarste windstoot</option></select></label><label>Rangschikking <select id="paired-order" class="ctrl-select"><option value="warm">Hoogste eerst</option><option value="cold">Laagste eerst</option></select></label><label>Aantal jaren <select id="paired-limit" class="ctrl-select"><option value="10">Top 10</option><option value="25">Top 25</option><option value="0">Alle jaren</option></select></label></div>
+    <div id="paired-cards" class="paired-grid" aria-live="polite"></div>
+    <p class="table-note paired-source" id="paired-source"></p><p class="table-note">KNMI: beide etmalen volledig (00–24 UTC). Zon en neerslag zijn de som; maximum, minimum en windstoot het uiterste over beide dagen. Gemiddelde maximumtemperatuur (TX) is het gemiddelde van de twee dagelijkse maxima. Gemiddelde wind is het gemiddelde van beide etmaalgemiddelden; meeste wind is het hoogste daggemiddelde. Modelwaarden zijn indicatief. Verwachtingen tellen niet mee voor historische gemiddelden of officiële records. De aangegeven positie is voorlopig en hoort bij de gekozen periode. <a href="https://www.knmi.nl/kennis-en-datacentrum/achtergrond/daggegevens-van-het-weer" target="_blank" rel="noopener">KNMI meetmethode ↗</a></p>
+  </section>
+  <section id="view-years" class="view-panel" hidden><div class="section-head"><h2 id="years-title">Alle jaren</h2><button type="button" class="param-tab" id="sinterklaas-csv" hidden>Download CSV</button><span>Nieuwste metingen bovenaan</span></div><p class="table-note" id="years-note"></p><div class="table-scroll"><table class="ranking-table data-table" id="all-years-table"><thead><tr><th scope="col">Jaar</th><th scope="col">Datum</th><th scope="col">Max <small>°C</small></th><th scope="col">Min <small>°C</small></th><th scope="col">Gem. <small>°C</small></th><th scope="col">Regen <small>mm</small></th><th scope="col">Zon <small>uur</small></th><th scope="col">Windstoot <small>km/u</small></th></tr></thead><tbody id="all-years-body"></tbody></table></div></section>
+  <section id="view-year" class="view-panel" hidden><div id="jaar-panel"><div class="section-head"><h2 id="jaar-panel-titel">Jaaroverzicht</h2></div><p class="table-note">Alle bijzondere dagen in het gekozen jaar. Voor toekomstige dagen zijn nog geen waarnemingen beschikbaar.</p><div class="table-scroll"><table class="ranking-table data-table"><thead><tr><th scope="col">Feestdag</th><th scope="col">Datum</th><th scope="col">Max <small>°C</small></th><th scope="col">Min <small>°C</small></th><th scope="col">Gem. <small>°C</small></th><th scope="col">Regen <small>mm</small></th><th scope="col">Zon <small>uur</small></th><th scope="col">Windstoot <small>km/u</small></th></tr></thead><tbody id="jaar-panel-body"></tbody></table></div></div></section>
+  <section id="view-midnight" class="view-panel" hidden><div class="section-head"><h2 id="jw-title"></h2><span>KNMI-uurgegevens</span></div><p class="table-note" id="jw-note"></p><p class="table-note" id="jw-data-status"></p><div class="stat-grid" id="jw-stat-grid"></div>
+  <p id="kerst-mos-status" role="status" hidden></p>
+  <section id="midnight-mos" class="dag-mos" hidden aria-live="polite"></section>
+  <section class="chart-section"><div class="chart-header"><h3 class="chart-title" id="jw-chart-title">Temperatuur om 00:00</h3></div><div class="chart-wrap"><canvas id="jw-chart" role="img" aria-label="Temperatuur tijdens de jaarwisseling"></canvas></div></section>
+  <section id="kerst-mos" class="chart-section" hidden>
+    <h3 class="chart-title" id="kerst-mos-titel"></h3>
+    <p class="table-note" id="kerst-mos-bron"></p>
+    <div class="chart-wrap"><canvas id="kerst-mos-uren" role="img" aria-label="Speciale MOS-temperatuurverwachting van 18 uur tot middernacht"></canvas></div>
+  </section>
+  <div class="ranking-header"><div><h3 class="ranking-title" id="jw-rank-title">Zachtste jaarwisselingen</h3><p class="ranking-subtitle"></p></div><button class="ranking-toggle" id="jw-toggle" onclick="jwToggle()">Toon koudste</button></div><div id="jw-rank-wrap"><table class="ranking-table"><tbody id="jw-rank-body"></tbody></table></div></section>
+</main>
+<footer class="footer">© <span id="footer-year"></span> Ed Aldus WM · Bron: KNMI</footer>
+
+<script>
+// ── Data & state ─────────────────────────────────────
+let DATA = null;
+let huidigStation = null;
+let huidigFeestdag = null;
+let huidigDoeljaar = null;
+let huidigParam = 'TX';
+let toonTop25 = false;
+let chartInstantie = null;
+let chartParam = 'TX';
+let huidigView = 'overview';
+
+function vandaag() { return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam'}).format(new Date()); }
+function kalenderDatum(naam,jaar) {
+  if(naam==='Nieuwjaarsdag') return String(jaar)+'-01-01';
+  if(naam==='Driekoningen') return String(jaar)+'-01-06';
+  if(naam==='Oudejaarsdag') return String(jaar)+'-12-31';
+  if(naam==='Sint-Maarten') return `${jaar}-11-11`;
+  if(naam==='Intocht Sinterklaas') return `${jaar}-11-14`;
+  if(naam==='Prinsjesdag') {
+    const start=new Date(Date.UTC(jaar,8,1));
+    return `${jaar}-09-${String(15+(2-start.getUTCDay()+7)%7).padStart(2,'0')}`;
+  }
+  return DATA?.kalender?.[naam]?.[jaar] || Object.values(DATA?.data||{}).flatMap(st=>st[naam]||[]).find(r=>r.jaar===jaar)?.datum || '';
+}
+function korteDatum(iso) { return iso ? new Date(iso+'T12:00:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short'}) : '–'; }
+function alleSelectieRijen() {
+  const [van,tot]=getJaarRange();
+  const stations=huidigStation==='__alle__'?Object.entries(DATA.data||{}):[[huidigStation,DATA.data[huidigStation]||{}]];
+  return stations.flatMap(([nr,st])=>(st[huidigFeestdag]||[]).filter(r=>r.jaar>=van&&r.jaar<=tot).map(r=>({...r,_station:huidigStation==='__alle__'?DATA.stations[nr]?.naam:null})));
+}
+function toonDataFout() { document.getElementById('initial-loading').hidden=true;document.getElementById('no-data-banner').hidden=false; }
+function isUurView() { return huidigView==='midnight' || huidigView==='kerstavond'; }
+function toonView() {
+  document.querySelector('.selection-banner').hidden=isUurView()||huidigView==='paired';
+  document.querySelector('.holiday-picker').hidden=isUurView()||huidigView==='paired';
+  document.querySelectorAll('[data-view]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.view===huidigView)));
+  for(const v of ['overview','paired','years','year','midnight']) document.getElementById('view-'+v).hidden=v!==(isUurView()?'midnight':huidigView);
+}
+function kiesView(view) {
+  huidigView=view;
+  if(view==='year') {
+    document.getElementById('periode-select').value='jaar';
+    document.getElementById('jaar-enkel-wrap').style.display='';
+    document.getElementById('jaar-van-wrap').style.display='none';
+    document.getElementById('jaar-tot-wrap').style.display='none';
+  }
+  ververs();
+}
+function verversSelectie() {
+  const [van,tot]=getJaarRange(), jaar=huidigDoeljaar||new Date().getFullYear();
+  const datum=kalenderDatum(huidigFeestdag,jaar), toekomst=datum>=vandaag();
+  const rijen=alleSelectieRijen().sort((a,b)=>a.datum.localeCompare(b.datum));
+  const latest=rijen.at(-1);
+  document.getElementById('selection-title').textContent=huidigFeestdag+(huidigDoeljaar?' '+huidigDoeljaar:'');
+  document.getElementById('selection-rule').textContent=huidigFeestdag==='Prinsjesdag'?'Altijd de derde dinsdag van september.':huidigFeestdag==='Intocht Sinterklaas'?'Intocht 2026: 14 november. Historische vergelijking op de vaste datum 14 november; de intochtdatum verschilt per jaar.':'Het weer op deze bijzondere dag, van jaar tot jaar.';
+  document.getElementById('selection-date').textContent=(datum ? new Date(datum+'T12:00:00').toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long',year:'numeric'}) : String(jaar))+(toekomst?' · nog geen waarnemingen':'');
+  const years=new Set(rijen.map(r=>r.jaar));
+  document.getElementById('selection-coverage').textContent=years.size?`${Math.min(...years)}–${Math.max(...years)} · ${years.size} gemeten jaren in deze selectie`:`Geen metingen binnen ${van}–${tot}`;
+  document.getElementById('ranking-context').textContent=`${van}–${tot}`;
+  const label=document.getElementById('latest-label'), values=document.getElementById('latest-values');
+  if(huidigStation==='__alle__') {
+    label.textContent='Landelijke records';
+    values.innerHTML='<p class="latest-empty">Vergelijk de uitersten over alle stations. Kies één station om de laatste gemeten editie te bekijken.</p>';
+  } else if(latest) {
+    label.textContent='Laatste gemeten editie · '+formatDatum(latest.datum);
+    values.innerHTML='<div class="latest-metrics">'+[[fmtTemp(latest.TX),'°','Maximum'],[fmtTemp(latest.TN),'°','Minimum'],[fmtRH(latest.RH),' mm','Regen'],[fmtSQ(latest.SQ),' u','Zon']].map(([v,u,l])=>`<span><strong>${v.replace('.',',')}<small>${v==='–'?'':u}</small></strong>${l}</span>`).join('')+'</div>';
+  } else {
+    label.textContent='Metingen';
+    values.innerHTML='<p class="latest-empty">Voor deze dag zijn geen metingen binnen je selectie. Kies een ruimere periode of een ander station.</p>';
+  }
+}
+
+function msToBft(ms) {
+  const g=[0.3,1.6,3.4,5.5,8.0,10.8,13.9,17.2,20.8,24.5,28.5,32.7];
+  let b=0; for(let i=0;i<g.length;i++){if(ms>=g[i])b=i+1;else break;} return b;
+}
+
+const SINTERKLAAS_PARAMS = [
+  { id:'T18', label:'18:00 uur', eenheid:'°C', factor:0.1, kleur:'#b87a38', desc:'Temperatuur op 5 december om 18.00 uur' },
+  { id:'T21', label:'21:00 uur', eenheid:'°C', factor:0.1, kleur:'#7869ac', desc:'Temperatuur op 5 december om 21.00 uur' },
+  { id:'TN6', label:'Min 6 dec.', eenheid:'°C', factor:0.1, kleur:'#5599ee', desc:'Laagste minimumtemperatuur op 6 december', omgekeerd:true },
+];
+const SINTERKLAAS_RANGLIJST = SINTERKLAAS_PARAMS.flatMap(p => p.omgekeerd ? [p] : [
+  { ...p, label:`Hoogste om ${p.label}`, desc:p.desc.replace('Temperatuur', 'Hoogste temperatuur') },
+  { ...p, id:`${p.id}_LOW`, veld:p.id, omgekeerd:true,
+    label:`Laagste om ${p.label}`, desc:p.desc.replace('Temperatuur', 'Laagste temperatuur') },
+]);
+const PARAMS = [
+  { id:'TX',  label:'🌡 Hoogste max',   eenheid:'°C', factor:0.1, kleur:'#e05555', desc:'Hoogste maximum temperatuur' },
+  { id:'TX_LOW', label:'🧊 Laagste max', eenheid:'°C', factor:0.1, kleur:'#77bbdd', desc:'Laagste maximum temperatuur', veld:'TX', omgekeerd:true },
+  { id:'TN',  label:'🥶 Laagste min',   eenheid:'°C', factor:0.1, kleur:'#5599ee', desc:'Laagste minimum temperatuur', omgekeerd:true },
+  { id:'TG',  label:'📊 Gemiddeld',  eenheid:'°C', factor:0.1, kleur:'#d4a843', desc:'Gem. temperatuur' },
+  { id:'RH',  label:'🌧 Neerslag',   eenheid:'mm', factor:0.1, kleur:'#4488cc', desc:'Neerslag' },
+  { id:'SQ',  label:'☀ Zonuren',    eenheid:'u',  factor:0.1, kleur:'#f0c060', desc:'Zonneschijnduur' },
+  { id:'FG',  label:'🌬 Gem. wind',   eenheid:'Bft',factor:0.1, kleur:'#88aabb', desc:'Gemiddelde windsnelheid', bft:true },
+  { id:'FX',  label:'💨 Windstoot',  eenheid:'km/u',factor:0.1, kleur:'#aa8899', desc:'Zwaarste windstoot', kmh:true },
+];
+
+PARAMS.splice(3, 0, ...SINTERKLAAS_RANGLIJST);
+const FEESTDAG_META = {
+  'Nieuwjaarsdag':   { emoji:'🎆', kleur:'#7ec8e8' },
+  'Driekoningen':    { emoji:'👑', kleur:'#7e65a9' },
+  'Goede Vrijdag':   { emoji:'✝️', kleur:'#9d7fbf' },
+  '1e Paasdag':      { emoji:'🐣', kleur:'#6dc45a' },
+  '2e Paasdag':      { emoji:'🐰', kleur:'#7dcf5a' },
+  'Koningsdag':      { emoji:'👑', kleur:'#e87020' },
+  'Bevrijdingsdag':  { emoji:'🕊', kleur:'#e8a030' },
+  'Moederdag':       { emoji:'💐', kleur:'#e8568f' },
+  'Hemelvaartsdag':  { emoji:'⛅', kleur:'#60b8e0' },
+  '1e Pinksterdag':  { emoji:'🌸', kleur:'#e060a0' },
+  '2e Pinksterdag':  { emoji:'🌺', kleur:'#d87ab0' },
+  'Vaderdag':        { emoji:'👔', kleur:'#3b82c4' },
+  'Prinsjesdag':     { emoji:'🏛️', kleur:'#b47b29' },
+  'Sint-Maarten':    { emoji:'🏮', kleur:'#d89328' },
+  'Intocht Sinterklaas': { emoji:'🚢', kleur:'#cc2222' },
+  'Sinterklaas':     { emoji:'🎅', kleur:'#cc2222' },
+  '1e Kerstdag':     { emoji:'🎄', kleur:'#52c468' },
+  '2e Kerstdag':     { emoji:'🎁', kleur:'#4ab860' },
+  'Oudejaarsdag':    { emoji:'🎆', kleur:'#cc6600' },
+};
+
+document.getElementById('footer-year').textContent = new Date().getFullYear();
+
+// ── Load data ─────────────────────────────────────────
+// Laad via <script src> zodat het werkt zonder webserver (file://)
+function laadData() {
+  if(typeof FEESTDAGEN_DATA !== 'undefined') {
+    DATA = FEESTDAGEN_DATA;
+    init();
+  } else {
+    toonDataFout();
+  }
+}
+// Hosted pages use the daily data publication; local previews use the local files.
+(function() {
+  const local = location.protocol==='file:' || ['localhost','127.0.0.1'].includes(location.hostname);
+  const sources=local?['feestdagen_data.js']:['https://data.weerlab.nl/feestdagen_data.js','feestdagen_data.js'];
+  function next() {
+    const src=sources.shift();
+    if(!src){toonDataFout();return;}
+    const script=document.createElement('script');
+    script.src=src+'?v=20260913-'+Math.floor(Date.now()/300000);
+    script.onload=laadData;
+    script.onerror=next;
+    document.head.appendChild(script);
+  }
+  next();
+})();
+
+function init() {
+  // The daily data host may still carry the previous calendar on deployment day.
+  // Merge only the independently verified 6 January supplement; the live archive wins.
+  if(typeof DRIEKONINGEN_DATA!=='undefined'){
+    DATA.kalender.Driekoningen={...DRIEKONINGEN_DATA.kalender,...DATA.kalender.Driekoningen};
+    for(const [nr,rows] of Object.entries(DRIEKONINGEN_DATA.data)){
+      if(!DATA.data[nr])continue;
+      const merged=new Map(rows.map(r=>[r.datum,r]));
+      for(const row of DATA.data[nr].Driekoningen||[])merged.set(row.datum,row);
+      DATA.data[nr].Driekoningen=[...merged.values()].sort((a,b)=>a.datum.localeCompare(b.datum));
+    }
+  }
+  // KNMI -1 bij neerslag/zon is een spoor (< 0,05), geen ontbrekende meting.
+  for(const station of Object.values(DATA.data||{}))for(const rows of Object.values(station))for(const row of rows)for(const field of ['RH','SQ'])if(row[field]===-1)row[field]=0;
+  // Dynamisch huidige jaar instellen
+  const huidigJaar = new Date().getFullYear();
+  ['jaar-van','jaar-tot','jaar-enkel'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el) el.max = huidigJaar;
+  });
+  document.getElementById('jaar-tot').value = huidigJaar;
+  document.getElementById('jaar-enkel').value = huidigJaar;
+
+  bouwStationSelect();
+  bouwFeestdagTiles();
+  document.getElementById('sinterklaas-csv').addEventListener('click', downloadSinterklaasCsv);
+
+  // Selecteer standaard: De Bilt (260) of eerste station
+  const voorkeur = ['260','235','280','310','380'];
+  for(const s of voorkeur) {
+    if(DATA.stations[s]) { huidigStation = s; break; }
+  }
+  if(!huidigStation) huidigStation = Object.keys(DATA.stations)[0];
+  document.getElementById('station-select').value = huidigStation;
+
+  // Eerste feestdag
+  huidigFeestdag = Object.keys(FEESTDAG_META).filter(naam => kalenderDatum(naam,huidigJaar) >= vandaag()).sort((a,b)=>kalenderDatum(a,huidigJaar).localeCompare(kalenderDatum(b,huidigJaar)))[0] || 'Nieuwjaarsdag';
+  activeerTile(huidigFeestdag);
+  bouwParamTabs();
+  bouwChartParamBtns();
+
+  // Tel totaal
+  let totaal = 0;
+  for(const stn of Object.values(DATA.data||{}))
+    for(const fd of Object.values(stn)) totaal += fd.length;
+  document.getElementById('hero-records').textContent = totaal.toLocaleString('nl-NL');
+  const rows = Object.values(DATA.data||{}).flatMap(st=>Object.values(st).flat());
+  const years = new Set(rows.map(row=>row.jaar));
+  const holidays = new Set(Object.values(DATA.data||{}).flatMap(st=>Object.keys(st)));
+  document.getElementById('hero-years').textContent = years.size;
+  document.getElementById('hero-holidays').textContent = holidays.size;
+  document.getElementById('hero-stations').textContent = Object.keys(DATA.stations||{}).length;
+  const latest = rows.reduce((last,row)=>row.datum>last?row.datum:last,'');
+  const sourceDates=Object.values(DATA.bron_per_station||{}).filter(s=>s.bron==='KNMI ZIP').map(s=>s.laatste_dag).sort();
+  const sourceLatest=sourceDates.at(-1);
+  const checked=DATA.gegenereerd?.slice(0,10);
+  window.weerlabClimateStatus({fixed:`Archief bijgewerkt ${checked?formatDatum(checked):'op onbekende datum'}${sourceLatest?' · KNMI-dagbron t/m '+formatDatum(sourceLatest.replace(/(....)(..)(..)/,'$1-$2-$3')):''}`,note:DATA.behouden_stations?.length ? 'Enkele stations gebruiken het eerder opgehaalde archief' : null});
+
+  document.getElementById('initial-loading').hidden = true;
+  document.getElementById('main-content').style.display = 'block';
+  document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => kiesView(btn.dataset.view)));
+  document.getElementById('calendar-year').textContent = huidigJaar;
+  if(typeof FeestdagenSamen!=='undefined') FeestdagenSamen.bind();
+  ververs();
+
+  // Periode select
+  document.getElementById('periode-select').addEventListener('change', () => {
+    const v = document.getElementById('periode-select').value;
+    document.getElementById('jaar-van-wrap').style.display   = v==='custom'?'':'none';
+    document.getElementById('jaar-tot-wrap').style.display   = v==='custom'?'':'none';
+    document.getElementById('jaar-enkel-wrap').style.display = v==='jaar'?'':'none';
+    if(v==='jaar' && !isUurView() && huidigView!=='paired') huidigView='year';
+    else if(huidigView==='year') huidigView='overview';
+    toonView();
+    ververs();
+  });
+  ['jaar-van','jaar-tot'].forEach(id => {
+    document.getElementById(id).addEventListener('change', ververs);
+  });
+  document.getElementById('jaar-enkel').addEventListener('change', ververs);
+}
+
+// Opt-in permalink state; only safe weather preferences, no free text or private data.
+window.WeerlabPageState={
+  get(){
+    if(!DATA||!huidigStation)return null;
+    const val=id=>document.getElementById(id)?.value;
+    return {view:huidigView,station:huidigStation,stationName:DATA.stations[huidigStation]?.naam||'Alle stations',holiday:huidigFeestdag,holidayYear:huidigDoeljaar?String(huidigDoeljaar):'',
+      param:huidigParam,chart:chartParam,period:val('periode-select'),from:val('jaar-van'),to:val('jaar-tot'),single:val('jaar-enkel'),
+      metric:val('paired-metric'),order:val('paired-order'),limit:val('paired-limit')};
+  },
+  restore(s){
+    if(!DATA||!huidigStation||!document.getElementById('main-content')?.style.display.includes('block'))return false;
+    if(!s||typeof s!=='object')return true;
+    const set=(id,value)=>{const e=document.getElementById(id);if(e?.tagName==='SELECT'&&typeof value==='string'&&Array.from(e.options).some(o=>o.value===value&&!o.disabled))e.value=value;};
+    if(s.station==='__alle__'||Object.hasOwn(DATA.stations,s.station)){huidigStation=s.station;set('station-select',s.station);}
+    if(Object.hasOwn(FEESTDAG_META,s.holiday)){huidigFeestdag=s.holiday;const y=Number(s.holidayYear), now=new Date().getFullYear(); huidigDoeljaar=['Nieuwjaarsdag','Driekoningen'].includes(s.holiday)&&(y===now||y===now+1)?y:null;activeerTile(s.holiday);}
+    if(zichtbareParameters().some(p=>p.id===s.param))huidigParam=s.param;
+    if(zichtbareParameters().some(p=>p.id===s.chart))chartParam=s.chart;
+    bouwParamTabs();bouwChartParamBtns();
+    set('periode-select',s.period);
+    for(const [id,value] of [['jaar-van',s.from],['jaar-tot',s.to],['jaar-enkel',s.single]])if(/^\d{4}$/.test(value)&&Number(value)>=1901&&Number(value)<=new Date().getFullYear())document.getElementById(id).value=value;
+    const period=document.getElementById('periode-select').value;
+    document.getElementById('jaar-van-wrap').style.display=period==='custom'?'':'none';
+    document.getElementById('jaar-tot-wrap').style.display=period==='custom'?'':'none';
+    document.getElementById('jaar-enkel-wrap').style.display=period==='jaar'?'':'none';
+    set('paired-metric',s.metric);set('paired-order',s.order);set('paired-limit',s.limit);
+    if(['overview','paired','years','year','kerstavond','midnight'].includes(s.view))huidigView=s.view;
+    ververs();return true;
+  }
+};
+
+function getJaarRange() {
+  const now = new Date().getFullYear();
+  const clamp = (value,fallback) => Number.isFinite(parseInt(value)) ? Math.max(1901,Math.min(now,parseInt(value))) : fallback;
+  const v = document.getElementById('periode-select').value;
+  if(v === 'custom') {
+    const van = clamp(document.getElementById('jaar-van').value,1901), tot = clamp(document.getElementById('jaar-tot').value,now);
+    return [Math.min(van,tot),Math.max(van,tot)];
+  }
+  if(v === 'jaar') { const j=clamp(document.getElementById('jaar-enkel').value,now); return [j,j]; }
+  return [v === 'all' ? 1901 : clamp(v,1901),now];
+}
+
+function gefilterdData(param = huidigParam) {
+  const [van, tot] = getJaarRange();
+  if(huidigStation === '__alle__') {
+    // Verzamel beste waarde per jaar over alle stations
+    const jaarMap = {};
+    const p = PARAMS.find(x=>x.id===param) || PARAMS[0];
+    for(const [stnNr, stnData] of Object.entries(DATA.data || {})) {
+      const rijen = (stnData[huidigFeestdag] || []).filter(r => r.jaar >= van && r.jaar <= tot);
+      for(const r of rijen) {
+        const val = r[p.veld||p.id];
+        if(val == null) continue;
+        if(!jaarMap[r.jaar] || (p.omgekeerd ? val < jaarMap[r.jaar][p.veld||p.id] : val > jaarMap[r.jaar][p.veld||p.id])) {
+          jaarMap[r.jaar] = {...r, _station: DATA.stations[stnNr]?.naam || stnNr};
+        }
+      }
+    }
+    return Object.values(jaarMap).sort((a,b)=>a.jaar-b.jaar);
+  }
+  const rijen = (DATA.data?.[huidigStation]?.[huidigFeestdag]) || [];
+  return rijen.filter(r => r.jaar >= van && r.jaar <= tot);
+}
+
+// ── Station select ────────────────────────────────────
+function bouwStationSelect() {
+  const sel = document.getElementById('station-select');
+  sel.innerHTML = '';
+  // Optie "Alle stations" bovenaan
+  const alleOpt = document.createElement('option');
+  alleOpt.value = '__alle__'; alleOpt.textContent = '⭐ Alle stations (absoluut record)';
+  sel.appendChild(alleOpt);
+  const hoofdStations = Object.entries(DATA.stations).filter(([,s]) => s.hoofd);
+  const andereStations = Object.entries(DATA.stations).filter(([,s]) => !s.hoofd);
+
+  if(hoofdStations.length) {
+    const og = document.createElement('optgroup');
+    og.label = '⭐ Hoofdstations';
+    hoofdStations.forEach(([nr,s]) => {
+      const o = document.createElement('option');
+      o.value = nr; o.textContent = s.naam;
+      og.appendChild(o);
+    });
+    sel.appendChild(og);
+  }
+  if(andereStations.length) {
+    const og = document.createElement('optgroup');
+    og.label = '📍 Overige stations';
+    andereStations.sort((a,b)=>a[1].naam.localeCompare(b[1].naam)).forEach(([nr,s]) => {
+      const o = document.createElement('option');
+      o.value = nr; o.textContent = s.naam;
+      og.appendChild(o);
+    });
+    sel.appendChild(og);
+  }
+  sel.addEventListener('change', () => { huidigStation = sel.value; ververs(); });
+}
+
+// ── Feestdag tiles ────────────────────────────────────
+function bouwFeestdagTiles() {
+  const cont = document.getElementById('feestdag-tiles');
+  cont.innerHTML = '';
+  for(const [naam, meta] of Object.entries(FEESTDAG_META).sort(([a],[b])=>kalenderDatum(a,new Date().getFullYear()).localeCompare(kalenderDatum(b,new Date().getFullYear())))) {
+    const div = document.createElement('button');
+    div.type='button';
+    div.setAttribute('aria-pressed','false');
+    div.className = 'tile';
+    if(naam==='1e Kerstdag') {
+      const kerst = document.createElement('button');
+      kerst.type='button';
+      kerst.className='tile';
+      kerst.dataset.view='kerstavond';
+      kerst.innerHTML='<span class="tile-emoji">🌟</span><span class="tile-naam">Kerstavond · 23:00 uur</span><span class="tile-date">24 december</span>';
+      cont.appendChild(kerst);
+    }
+    div.dataset.fd = naam;
+    div.innerHTML = `<span class="tile-emoji">${meta.emoji}</span><span class="tile-naam">${naam}</span><span class="tile-date">${korteDatum(kalenderDatum(naam,new Date().getFullYear()))}</span>`;
+    div.addEventListener('click', () => {
+      const wasSinterklaas = huidigFeestdag === 'Sinterklaas';
+      huidigFeestdag = naam;
+      huidigDoeljaar = null;
+      if(wasSinterklaas !== (naam === 'Sinterklaas')) {
+        if(wasSinterklaas && SINTERKLAAS_RANGLIJST.some(p=>p.id===huidigParam)) huidigParam = 'TX';
+        if(wasSinterklaas && SINTERKLAAS_RANGLIJST.some(p=>p.id===chartParam)) chartParam = 'TX';
+        bouwParamTabs();
+        bouwChartParamBtns();
+      }
+      activeerTile(naam);
+      ververs();
+    });
+    cont.appendChild(div);
+  }
+  const midnight = document.createElement('button');
+  midnight.type='button';
+  midnight.className='tile';
+  midnight.dataset.view='midnight';
+  midnight.setAttribute('aria-pressed','false');
+  const volgendJaar = new Date().getFullYear()+1;
+  midnight.innerHTML='<span class="tile-emoji">🕛</span><span class="tile-naam">Nieuwjaar · 00:00 uur</span><span class="tile-date">1 januari '+volgendJaar+' · precies middernacht</span>';
+  cont.appendChild(midnight);
+  for(const feest of ['Nieuwjaarsdag','Driekoningen']){
+  const nieuw=document.createElement('button');
+  nieuw.type='button';nieuw.className='tile';nieuw.dataset.fd=feest;nieuw.dataset.targetYear=String(volgendJaar);nieuw.setAttribute('aria-pressed','false');
+  nieuw.innerHTML='<span class="tile-emoji">'+FEESTDAG_META[feest].emoji+'</span><span class="tile-naam">'+feest+' '+volgendJaar+'</span><span class="tile-date">'+(feest==='Driekoningen'?'6 januari':'1 januari')+' · hele dag</span>';
+  nieuw.addEventListener('click',()=>{huidigFeestdag=feest;huidigDoeljaar=volgendJaar;huidigView='overview';huidigParam=chartParam='TX';bouwParamTabs();bouwChartParamBtns();activeerTile(huidigFeestdag);ververs();});
+  cont.appendChild(nieuw);
+  }
+}
+function activeerTile(naam) {
+  document.querySelectorAll('.tile').forEach(t => {t.classList.remove('actief');t.setAttribute('aria-pressed','false');});
+  const t = Array.from(document.querySelectorAll(".tile[data-fd]")).find(el=>el.dataset.fd===naam&&(huidigDoeljaar>new Date().getFullYear()?Number(el.dataset.targetYear)===huidigDoeljaar:!el.dataset.targetYear));
+  if(t) {t.classList.add('actief');t.setAttribute('aria-pressed','true');}
+}
+
+function zichtbareParameters() {
+  return huidigFeestdag === 'Sinterklaas' ? PARAMS : PARAMS.filter(p=>!SINTERKLAAS_RANGLIJST.includes(p));
+}
+
+// ── Param tabs ────────────────────────────────────────
+function bouwParamTabs() {
+  const cont = document.getElementById('param-tabs');
+  cont.innerHTML = '';
+  zichtbareParameters().forEach(p => {
+    const btn = document.createElement('button');
+    btn.className = 'param-tab' + (p.id===huidigParam?' actief':'');
+    btn.dataset.param = p.id;
+    btn.setAttribute('aria-pressed',String(p.id===huidigParam));
+    btn.textContent = p.label;
+    btn.addEventListener('click', () => {
+      huidigParam = p.id;
+      chartParam = p.id;
+      document.querySelectorAll('.param-tab').forEach(b=>{b.classList.remove('actief');b.setAttribute('aria-pressed','false');});
+      btn.classList.add('actief');btn.setAttribute('aria-pressed','true');
+      verversAlleJaren();
+      verversRanking();
+      tekenChart();
+      // Sync chart-knoppen
+      document.querySelectorAll('.chart-btn').forEach(b=>b.classList.remove('actief'));
+      const cb = document.querySelector(`.chart-btn[data-param=${p.id}]`);
+      if(cb) cb.classList.add('actief');
+    });
+    cont.appendChild(btn);
+  });
+}
+
+function bouwChartParamBtns() {
+  const cont = document.getElementById('chart-param-btns');
+  cont.innerHTML = '';
+  zichtbareParameters().forEach(p => {
+    const btn = document.createElement('button');
+    btn.className = 'chart-btn' + (p.id===chartParam?' actief':'');
+    btn.dataset.param = p.id;
+    btn.textContent = SINTERKLAAS_RANGLIJST.includes(p) ? p.label : p.label.split(' ')[1] || p.id;
+    btn.addEventListener('click', () => {
+      chartParam = p.id;
+      document.querySelectorAll('.chart-btn').forEach(b=>b.classList.remove('actief'));
+      btn.classList.add('actief');
+      tekenChart();
+    });
+    cont.appendChild(btn);
+  });
+}
+
+// ── Ververs alles ─────────────────────────────────────
+function ververs() {
+  toonView();
+  if(typeof FeestdagenDagMos!=='undefined') FeestdagenDagMos.render(DATA,huidigStation,huidigView,huidigFeestdag,kalenderDatum(huidigFeestdag,huidigDoeljaar||new Date().getFullYear()),getJaarRange());
+  if(isUurView()) return jwRender();
+  if(huidigView==='paired') {
+    if(typeof FeestdagenSamen!=='undefined') return FeestdagenSamen.render(DATA,huidigStation,getJaarRange());
+    document.getElementById('paired-source').textContent='De gecombineerde feestdagen konden niet worden geladen. Vernieuw de pagina.'; return;
+  }
+  verversSelectie();
+  verversJaarPanel();
+  verversStats();
+  verversRanking();
+  verversAlleJaren();
+  if(huidigView==='overview') tekenChart();
+
+}
+
+// ── Jaar-panel: alle feestdagen voor één jaar ─────────
+function verversJaarPanel() {
+  const jaar = getJaarRange()[1];
+  const stnNaam = huidigStation==='__alle__' ? 'Alle stations' : (DATA.stations?.[huidigStation]?.naam || huidigStation);
+  document.getElementById('jaar-panel-titel').textContent =
+    `Alle feestdagen ${jaar} — ${stnNaam}`;
+
+  const tbody = document.getElementById('jaar-panel-body');
+  tbody.innerHTML = '';
+
+  if(huidigStation==='__alle__'){
+    const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=8;td.textContent='Kies een afzonderlijk station om alle feestdagen van dit jaar te vergelijken.';td.style.padding='20px';tr.append(td);tbody.append(tr);return;
+  }
+  const stnData = DATA.data?.[huidigStation] || {};
+  let gevonden = 0;
+
+  for(const [fd, meta] of Object.entries(FEESTDAG_META).sort(([a],[b])=>kalenderDatum(a,jaar).localeCompare(kalenderDatum(b,jaar)))) {
+    const rijen = stnData[fd] || [];
+    const rij = rijen.find(r => r.jaar === jaar);
+    const tr = document.createElement('tr');
+    if(rij) {
+      gevonden++;
+      tr.innerHTML = `
+        <td><div class="rank-row" style="padding:8px 12px;gap:8px">
+          <span style="font-size:18px">${meta.emoji}</span>
+          <span style="font-size:13px;font-weight:600;color:var(--text)">${fd}</span>
+        </div></td>
+        <td style="padding:8px 12px;font-size:12px;color:var(--text3)">${formatDatum(rij.datum)}</td>
+        <td style="text-align:right;padding:8px 12px;color:#e05555;font-weight:700;font-variant-numeric:tabular-nums">${fmtTemp(rij.TX)}</td>
+        <td style="text-align:right;padding:8px 12px;color:#5599ee;font-variant-numeric:tabular-nums">${fmtTemp(rij.TN)}</td>
+        <td style="text-align:right;padding:8px 12px;color:#d4a843;font-variant-numeric:tabular-nums">${fmtTemp(rij.TG)}</td>
+        <td style="text-align:right;padding:8px 12px;color:#4488cc;font-variant-numeric:tabular-nums">${fmtRH(rij.RH)}</td>
+        <td style="text-align:right;padding:8px 12px;color:#f0c060;font-variant-numeric:tabular-nums">${fmtSQ(rij.SQ)}</td>
+        <td style="text-align:right;padding:8px 12px;color:#88aabb;font-variant-numeric:tabular-nums">${fmtWindstoot(rij.FX)}</td>
+      `;
+    } else {
+      tr.innerHTML = `
+        <td><div class="rank-row" style="padding:8px 12px;gap:8px">
+          <span style="font-size:18px">${meta.emoji}</span>
+          <span style="font-size:13px;font-weight:600;color:var(--text3)">${fd}</span>
+        </div></td>
+        <td>${korteDatum(kalenderDatum(fd,jaar))}</td><td class="empty-state" colspan="6">${kalenderDatum(fd,jaar) >= vandaag() ? 'Nog geen waarnemingen' : 'Geen metingen beschikbaar'}</td>
+      `;
+    }
+    tbody.appendChild(tr);
+  }
+}
+
+// ── Stats cards ───────────────────────────────────────
+function verversStats() {
+  const rijen = alleSelectieRijen();
+  const grid = document.getElementById('stat-grid');
+  const extra = document.getElementById('extra-stat-grid');
+  extra.innerHTML='';
+  grid.innerHTML = '';
+  const banner = document.getElementById('station-banner');
+  banner.textContent = huidigStation==='__alle__' ? '⭐ Alle stations · absoluut record' : `📍 ${DATA.stations?.[huidigStation]?.naam||huidigStation}`;
+
+  const statDefs = [
+    { label:'Hoogste maximum', icon:'🌡',  kleur:'#e05555', fn: r=>r.TX!=null?r.TX:null, fmt: v=>(v*0.1).toFixed(1)+'°C', key:'TX', max:true },
+    { label:'Hoogste minimum', icon:'🌙',  kleur:'#e88855', fn: r=>r.TN!=null?r.TN:null, fmt: v=>(v*0.1).toFixed(1)+'°C', key:'TN', max:true },
+    { label:'Laagste minimum', icon:'❄️',  kleur:'#5599ee', fn: r=>r.TN!=null?r.TN:null, fmt: v=>(v*0.1).toFixed(1)+'°C', key:'TN', max:false },
+    { label:'Laagste maximum', icon:'🧊',  kleur:'#77bbdd', fn: r=>r.TX!=null?r.TX:null, fmt: v=>(v*0.1).toFixed(1)+'°C', key:'TX', max:false },
+    { label:'Gem. temp.',  icon:'📈',  kleur:'#d4a843', fn: r=>r.TG!=null?r.TG:null, fmt: v=>(v*0.1).toFixed(1)+'°C', key:'TG', avg:true },
+    { label:'Natste dag',  icon:'💧',  kleur:'#4488cc', fn: r=>r.RH!=null&&r.RH>=0?r.RH:null, fmt: v=>(v*0.1).toFixed(1)+' mm', key:'RH', max:true },
+    { label:'Zonnigste',   icon:'☀',  kleur:'#f0c060', fn: r=>r.SQ!=null&&r.SQ>=0?r.SQ:null, fmt: v=>(v*0.1).toFixed(1)+' u', key:'SQ', max:true },
+    { label:'Gem. neerslag', icon:'🌧',  kleur:'#4488cc', fn: r=>r.RH!=null&&r.RH>=0?r.RH:null, fmt: v=>(v*0.1).toFixed(1)+' mm', key:'RH', avg:true },
+    { label:'Gem. zonuren',  icon:'🌤',  kleur:'#f0c060', fn: r=>r.SQ!=null&&r.SQ>=0?r.SQ:null, fmt: v=>(v*0.1).toFixed(1)+' u', key:'SQ', avg:true },
+    { label:'Hoogste gemiddelde wind', icon:'🌬',  kleur:'#88aabb', fn: r=>r.FG!=null?r.FG:null, fmt: v=>msToBft(v*0.1)+' Bft', key:'FG', max:true },
+    { label:'Zwaarste windstoot', icon:'💨',  kleur:'#aa8899', fn: r=>r.FX!=null?r.FX:null, fmt: v=>Math.round(v*0.1*3.6)+' km/u', key:'FX', max:true },
+  ];
+
+  statDefs.forEach(sd => {
+    if(huidigStation==='__alle__' && sd.avg) return;
+    const waarden = rijen.map(r=>({v:sd.fn(r),jaar:r.jaar,datum:r.datum,station:r._station})).filter(x=>x.v!=null);
+    if(!waarden.length) return;
+    let rec, val;
+    if(sd.avg) {
+      val = waarden.reduce((s,x)=>s+x.v,0)/waarden.length;
+    } else if(sd.max) {
+      rec = waarden.reduce((a,b)=>b.v>a.v?b:a);
+      val = rec.v;
+    } else {
+      rec = waarden.reduce((a,b)=>b.v<a.v?b:a);
+      val = rec.v;
+    }
+    const card = document.createElement('div');
+    card.className = 'stat-card';
+    card.style.setProperty('--c', sd.kleur);
+    card.innerHTML = `
+      <div class="stat-icon">${sd.icon}</div>
+      <div class="stat-val">${sd.fmt(val).replace('.',',')}</div>
+      <div class="stat-label">${sd.label}</div>
+      ${rec?`<div class="stat-year">${formatDatum(rec.datum)}${rec.station?' · '+rec.station:''}</div>`:`<div class="stat-year">${waarden.length} metingen</div>`}
+    `;
+    (['Hoogste maximum','Laagste minimum','Natste dag','Zonnigste'].includes(sd.label) ? grid : extra).appendChild(card);
+  });
+  if(!grid.children.length)grid.innerHTML='<p class="empty-state">Geen metingen voor deze feestdag in de gekozen periode.</p>';
+  document.getElementById('extra-stats').hidden=!extra.children.length;
+}
+
+// ── Ranking ───────────────────────────────────────────
+function verversRanking() {
+  const rijen = gefilterdData();
+  const p = PARAMS.find(x=>x.id===huidigParam);
+  const meta = FEESTDAG_META[huidigFeestdag]||{emoji:'',kleur:'#d4a843'};
+
+  document.getElementById('ranking-title').textContent =
+    p.desc;
+  document.getElementById('ranking-subtitle').textContent =
+    huidigStation==='__alle__' ? `Alle stations · beste per jaar · ${rijen.length} jaar` : `${DATA.stations?.[huidigStation]?.naam||huidigStation} · ${rijen.length} jaar gevonden`;
+
+  // Sorteer
+  const veld = p.veld || p.id;
+  const geldig = rijen.filter(r => r[veld] != null && (p.id!=='RH'||r.RH>=0));
+  document.getElementById('ranking-subtitle').textContent = `${huidigStation==='__alle__'?'Alle stations · beste per jaar':DATA.stations[huidigStation]?.naam} · ${geldig.length} gemeten jaren`;
+  const gesorteerd = [...geldig].sort((a,b) => p.omgekeerd ? a[veld]-b[veld] : b[veld]-a[veld]);
+
+  // Voor bar-breedte: schaal van absolute min tot max over alle data
+  const alleWaarden = geldig.map(r => r[veld]);
+  const absMin = Math.min(...alleWaarden);
+  const absMax = Math.max(...alleWaarden);
+  const absRange = Math.abs(absMax - absMin) || 1;
+
+  const n = toonTop25 ? Math.min(25, gesorteerd.length) : Math.min(10, gesorteerd.length);
+  const tbody = document.getElementById('ranking-body');
+  tbody.innerHTML = '';
+
+  if(!gesorteerd.length)tbody.innerHTML='<tr><td class="empty-state">Geen metingen voor dit weerelement in de gekozen periode.</td></tr>';
+  gesorteerd.slice(0, n).forEach((r, i) => {
+    const waarde = r[veld] * p.factor;
+    // Bar breedte proportioneel aan waarde (hoe warmer = langer, hoe kouder = korter)
+    const barBreedte = Math.max(5, ((r[veld] - absMin) / absRange * 95 + 5)).toFixed(1);
+    const klasNr = i===0?'top1':i===1?'top2':i===2?'top3':'';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><div class="rank-row">
+      <span class="rank-nr ${klasNr}">${i+1}</span>
+      <span class="rank-jaar">${r.jaar}</span>
+      <span class="rank-datum">${huidigStation==='__alle__'&&r._station?r._station+' · '+korteDatum(r.datum):korteDatum(r.datum)}</span>
+      <div class="rank-bar-wrap"><div class="rank-bar" style="width:${barBreedte}%;background:${p.kleur}"></div></div>
+      <span class="rank-val" style="color:${p.kleur}">${p.bft ? msToBft(waarde)+' Bft' : p.kmh ? Math.round(waarde*3.6)+' <small>km/u</small>' : waarde.toFixed(1).replace('.',',')+'<small>'+p.eenheid+'</small>'}</span>
+    </div></td>`;
+    tbody.appendChild(tr);
+  });
+
+  document.getElementById('toggle-top').textContent = toonTop25 ? 'Toon top 10' : 'Toon top 25';
+}
+
+function toggleTop() {
+  toonTop25 = !toonTop25;
+  verversRanking();
+}
+
+// ── Alle jaren ────────────────────────────────────────
+function verversAlleJaren() {
+  const rijen = gefilterdData();
+  const tbody = document.getElementById('all-years-body');
+  const kop = tbody.parentElement.tHead.rows[0];
+  const sinterklaas = huidigFeestdag === 'Sinterklaas';
+  kop.querySelectorAll('[data-sinterklaas]').forEach(th=>th.remove());
+  if(sinterklaas) {
+    const min = kop.cells[3];
+    min.insertAdjacentHTML('afterend', SINTERKLAAS_PARAMS.map(p=>
+      `<th scope="col" data-sinterklaas>${p.label} <small>°C</small></th>`).join(''));
+  }
+  const csv = document.getElementById('sinterklaas-csv');
+  csv.hidden = !sinterklaas;
+  csv.disabled = !rijen.length;
+  tbody.innerHTML = '';
+  document.getElementById('years-title').textContent = `${huidigFeestdag} · alle jaren`;
+  document.getElementById('years-note').textContent = huidigStation==='__alle__' ? `Per jaar het station met de ${PARAMS.find(p=>p.id===huidigParam).desc.toLowerCase()}. De overige waarden horen bij diezelfde stationmeting.` : 'Alle beschikbare dagmetingen voor het gekozen station en de gekozen periode.';
+  if(sinterklaas) document.getElementById('years-note').textContent += ' De avondmetingen zijn van 5 december, in Nederlandse tijd. Min 6 dec. is het KNMI-dagminimum.';
+  if(!rijen.length)tbody.innerHTML=`<tr><td colspan="${kop.cells.length}" class="empty-state">Geen metingen voor deze selectie.</td></tr>`;
+  [...rijen].sort((a,b)=>b.jaar-a.jaar).forEach(r => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+<td><strong>${r.jaar}</strong></td><td>${korteDatum(r.datum)}${r._station?`<small class="station-note">${r._station}</small>`:''}</td>
+      <td style="text-align:right;padding:6px 12px;color:#e05555;font-variant-numeric:tabular-nums">${fmtTemp(r.TX)}</td>
+      <td style="text-align:right;padding:6px 12px;color:#5599ee;font-variant-numeric:tabular-nums">${fmtTemp(r.TN)}</td>
+      ${sinterklaas ? SINTERKLAAS_PARAMS.map(p=>`<td style="text-align:right;padding:6px 12px;font-variant-numeric:tabular-nums">${fmtTemp(r[p.id])}</td>`).join('') : ''}
+      <td style="text-align:right;padding:6px 12px;color:#d4a843;font-variant-numeric:tabular-nums">${fmtTemp(r.TG)}</td>
+      <td style="text-align:right;padding:6px 12px;color:#4488cc;font-variant-numeric:tabular-nums">${fmtRH(r.RH)}</td>
+      <td style="text-align:right;padding:6px 12px;color:#f0c060;font-variant-numeric:tabular-nums">${fmtSQ(r.SQ)}</td>
+      <td style="text-align:right;padding:6px 12px;color:#88aabb;font-variant-numeric:tabular-nums">${fmtWindstoot(r.FX)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function downloadSinterklaasCsv() {
+  const temp = waarde=>waarde == null ? '' : fmtTemp(waarde);
+  const rijen = [['Jaar', 'Datum', 'Station', 'Max °C', 'Min °C', '18:00 uur °C', '21:00 uur °C', 'Min 6 dec. °C', 'Gem. °C', 'Regen mm', 'Zon uur', 'Windstoot km/u']];
+  for(const r of [...gefilterdData()].sort((a,b)=>b.jaar-a.jaar)) {
+    rijen.push([r.jaar, r.datum, r._station || DATA.stations[huidigStation]?.naam,
+      ...[r.TX, r.TN, r.T18, r.T21, r.TN6, r.TG].map(temp),
+      r.RH == null ? '' : fmtRH(r.RH), r.SQ == null ? '' : fmtSQ(r.SQ),
+      r.FX == null ? '' : fmtWindstoot(r.FX)]);
+  }
+  const csv = rijen.map(r=>r.map(v=>`"${String(v ?? '').replaceAll('"','""')}"`).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], {type:'text/csv;charset=utf-8'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'sinterklaas-alle-jaren.csv';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url), 1000);
+}
+
+// ── Trend chart ───────────────────────────────────────
+function tekenChart() {
+  if(typeof Chart==='undefined'){document.getElementById('chart-empty').hidden=false;document.getElementById('chart-empty').textContent='De grafiek kon niet laden. De metingen staan bij Alle jaren.';return;}
+  const rijen = gefilterdData(chartParam);
+  const p = PARAMS.find(x=>x.id===chartParam);
+  const geldig = rijen.filter(r=>r[p.veld||p.id]!=null&&(p.id!=='RH'||r.RH>=0));
+  geldig.sort((a,b)=>a.jaar-b.jaar);
+
+  document.getElementById('chart-empty').hidden=geldig.length>0;
+  document.getElementById('trend-chart').parentElement.hidden=!geldig.length;
+  const labels = geldig.map(r=>r.jaar);
+  const waarden = geldig.map(r=>paramWaarde(p,r[p.veld||p.id]));
+
+  // Gecentreerd gemiddelde van maximaal negen kalenderjaren; hiaten niet overslaan.
+  const gem = waarden.map((_,i) => {
+    const slice = waarden.filter((value,j)=>Math.abs(labels[j]-labels[i])<=4);
+    return +(slice.reduce((a,b)=>a+b,0)/slice.length).toFixed(2);
+  });
+
+  const ctx = document.getElementById('trend-chart').getContext('2d');
+  if(chartInstantie) chartInstantie.destroy();
+
+  chartInstantie = new Chart(ctx, {
+    data: {
+      labels,
+      datasets: [
+        {
+          type:'bar',
+          label: p.desc,
+          data: waarden,
+          backgroundColor: p.kleur + '55',
+          borderColor: p.kleur + '99',
+          borderWidth: 1,
+          borderRadius: 2,
+          order: 2,
+        },
+        {
+          type:'line',
+          label:'Gemiddelde (venster van 9 jaar)',
+          data: gem,
+          borderColor: p.kleur,
+          borderWidth: 2.5,
+          pointRadius: 0,
+          tension: 0.4,
+          fill: false,
+          order: 1,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode:'index', intersect:false },
+      plugins: {
+        legend: { display:false },
+        tooltip: {
+          backgroundColor:'#1a2035',
+          borderColor:'#cbd5e1',
+          borderWidth:1,
+          titleColor:'#e8eaf0',
+          bodyColor:'#8b93a8',
+          callbacks: {
+            title: ctx => `${huidigFeestdag} ${ctx[0].label}`,
+            label: ctx => ` ${ctx.dataset.label}: ${ctx.raw} ${p.eenheid}`,
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid:{ color:'#eff3f8' },
+          ticks:{ color:'#545e72', font:{size:11}, maxTicksLimit:15 },
+          border:{ color:'#e3e8ef' },
+        },
+        y: {
+          grid:{ color:'#eff3f8' },
+          ticks:{ color:'#545e72', font:{size:11}, callback:v=>`${v} ${p.eenheid}` },
+          border:{ color:'#e3e8ef' },
+        }
+      }
+    }
+  });
+
+  const nm = huidigStation==='__alle__' ? 'Alle stations (beste per jaar)' : (DATA.stations?.[huidigStation]?.naam||huidigStation);
+  document.getElementById('chart-title').textContent =
+    `${p.desc} door de jaren`;
+}
+
+// ── Helpers ───────────────────────────────────────────
+function formatDatum(d) {
+  if(!d) return '';
+  const dt = new Date(d+'T12:00:00');
+  return dt.toLocaleDateString('nl-NL',{day:'numeric',month:'long',year:'numeric'});
+}
+function paramWaarde(p,raw) {
+  if(raw==null)return null;
+  const value=raw*p.factor;
+  return p.bft?msToBft(value):p.kmh?+(value*3.6).toFixed(1):+value.toFixed(2);
+}
+function fmtTemp(v) { return v==null ? '–' : (v*0.1).toFixed(1).replace('.',','); }
+function fmtRH(v)   { return v==null ? '–' : (Math.max(0,v)*0.1).toFixed(1).replace('.',','); }
+function fmtSQ(v)   { return v==null ? '–' : (Math.max(0,v)*0.1).toFixed(1).replace('.',','); }
+function fmtFG(v)   { return v==null ? '–' : String(msToBft(v*0.1)); }
+function fmtWindstoot(v) { return v==null ? '–' : String(Math.round(v*0.1*3.6)); }
+
+// ── Jaarwisseling middernacht (00:00, alle stations) ──
+let jwChart = null;
+let jwToonKoud = false;
+let jwCurrent = null;          // {chartEntries, warmList, coldList, stats, subtitle, allTemps}
+let jwStationGetoond = null;   // welke station-key nu gerenderd
+
+function jwColor(t) {
+  if(t <= -8) return '#1e40af';
+  if(t <= -3) return '#3b82f6';
+  if(t <   0) return '#60a5fa';
+  if(t <   3) return '#94a3b8';
+  if(t <   6) return '#fbbf24';
+  if(t <  10) return '#f97316';
+  return '#dc2626';
+}
+
+// Toon/verberg grafiek + toplijst (bij stations zonder uurdata)
+function jwSetVisible(show) {
+  const chartSec = document.getElementById('jw-chart').closest('.chart-section');
+  const rankHead = document.getElementById('jw-toggle').closest('.ranking-header');
+  const rankWrap = document.getElementById('jw-rank-wrap');
+  [chartSec, rankHead, rankWrap].forEach(el => { if(el) el.style.display = show ? '' : 'none'; });
+}
+
+// Bouw de huidige weergave op basis van het geselecteerde station
+function jwBuild(station, archief, kerst) {
+  const tijd = kerst ? '23:00' : '00:00';
+  const moment = kerst ? 'kerstavond' : 'middernacht';
+  const meervoud = kerst ? 'kerstavonden' : 'jaarwisselingen';
+  const jaarLabel = jaar => kerst ? String(jaar) : (jaar-1)+' → '+jaar;
+  const [van,tot]=getJaarRange();
+  const D = Object.fromEntries(Object.entries(archief.data || {}).map(([nr,jaren])=>[nr,Object.fromEntries(Object.entries(jaren).filter(([j,t])=>+j>=van&&+j<=tot&&Number.isFinite(t)))]));
+  const S = archief.stations || DATA.stations;
+
+  if(station === '__alle__') {
+    const allPairs = [];          // {jaar, temp, station, label}
+    const perYearWarm = {};       // jaar -> {jaar, temp, station, label}
+    for(const [stn, jaren] of Object.entries(D)) {
+      const naam = S[stn]?.naam || stn;
+      for(const [j, t] of Object.entries(jaren)) {
+        const jaar = +j, label = jaarLabel(jaar);
+        allPairs.push({ jaar, temp:t, station:naam, label });
+        if(!perYearWarm[jaar] || t > perYearWarm[jaar].temp) perYearWarm[jaar] = { jaar, temp:t, station:naam, label };
+      }
+    }
+    if(!allPairs.length) return null;
+    const chartEntries = Object.values(perYearWarm).sort((a,b)=>a.jaar-b.jaar);
+    const allTemps = allPairs.map(p=>p.temp);
+    const warmList = [...allPairs].sort((a,b)=>b.temp-a.temp);
+    const coldList = [...allPairs].sort((a,b)=>a.temp-b.temp);
+    const gem = allTemps.reduce((a,b)=>a+b,0)/allTemps.length;
+    const laatste = chartEntries[chartEntries.length-1];
+    return {
+      chartEntries, warmList, coldList, allTemps, alle:true,
+      chartNaam: 'alle stations (warmste per jaar)',
+      subtitle: 'Alle stations · nationale records · warmste per jaar',
+      stats: [
+        { icon:'🔥', c:'#dc2626', val:warmList[0].temp.toFixed(1)+'°C', label:'Zachtste ooit', sub:warmList[0].label+' · '+warmList[0].station },
+        { icon:'❄️', c:'#3b82f6', val:coldList[0].temp.toFixed(1)+'°C', label:'Koudste ooit', sub:coldList[0].label+' · '+coldList[0].station },
+        { icon:'📊', c:'#d4a843', val:gem.toFixed(1)+'°C', label:'Gemiddeld '+tijd, sub:Object.values(D).filter(r=>Object.keys(r).length).length+' stations' },
+        { icon:kerst?'🌟':'🕛', c:'#16a34a', val:laatste.temp.toFixed(1)+'°C', label:'Laatste (warmste)', sub:laatste.label+' · '+laatste.station },
+      ],
+    };
+  }
+
+  const raw = D[station];
+  if(!raw || !Object.keys(raw).length) return null;
+  const entries = Object.entries(raw)
+    .map(([j,t]) => ({ jaar:+j, temp:t, label:jaarLabel(j) }))
+    .sort((a,b)=>a.jaar-b.jaar);
+  const allTemps = entries.map(e=>e.temp);
+  const warm = entries.reduce((a,b)=>b.temp>a.temp?b:a);
+  const koud = entries.reduce((a,b)=>b.temp<a.temp?b:a);
+  const gem  = allTemps.reduce((a,b)=>a+b,0)/allTemps.length;
+  const laatste = entries[entries.length-1];
+  const naam = S[station]?.naam || station;
+  return {
+    chartEntries: entries,
+    warmList: [...entries].sort((a,b)=>b.temp-a.temp),
+    coldList: [...entries].sort((a,b)=>a.temp-b.temp),
+    allTemps, alle:false, chartNaam: naam,
+    subtitle: naam + ' · '+moment+' '+tijd,
+    stats: [
+      { icon:'🔥', c:'#dc2626', val:warm.temp.toFixed(1)+'°C', label:'Zachtste '+moment, sub:warm.label },
+      { icon:'❄️', c:'#3b82f6', val:koud.temp.toFixed(1)+'°C', label:'Koudste '+moment, sub:koud.label },
+      { icon:'📊', c:'#d4a843', val:gem.toFixed(1)+'°C', label:'Gemiddeld '+tijd, sub:entries.length+' '+meervoud },
+      { icon:kerst?'🌟':'🕛', c:'#16a34a', val:laatste.temp.toFixed(1)+'°C', label:kerst?'Laatste kerstavond':'Laatste jaarwisseling', sub:laatste.label },
+    ],
+  };
+}
+
+function jwRender() {
+  if(!DATA || !isUurView()) return;
+  const kerst = huidigView==='kerstavond';
+  const archief = kerst ? (typeof KERSTAVOND_DATA !== 'undefined' && KERSTAVOND_DATA)
+                        : (typeof JAARWISSELING_DATA !== 'undefined' && JAARWISSELING_DATA);
+  const titel = kerst ? 'Kerstavond om 23:00 uur' : 'Nieuwjaar om precies 00:00 uur';
+  document.getElementById('jw-title').textContent=titel;
+  document.getElementById('jw-chart').setAttribute('aria-label','Temperatuur op '+titel);
+  document.getElementById('jw-note').textContent=kerst
+    ? 'Temperatuur op 24 december om 23:00 uur Nederlandse tijd. De eerste uurmetingen in dit overzicht zijn uit 1951.'
+    : 'Temperatuur om 00:00 uur lokale tijd op 1 januari, het moment dat oudjaar overgaat in nieuwjaar.';
+  if(!archief) {
+    document.getElementById('jw-data-status').textContent='De uurgegevens zijn nog niet beschikbaar. Probeer de pagina opnieuw te laden.';
+    document.getElementById('jw-stat-grid').innerHTML='';
+    jwStationGetoond=null;
+    jwSetVisible(false);
+    return;
+  }
+  const station = (typeof huidigStation !== 'undefined' && huidigStation) ? huidigStation : '260';
+  const viewKey=huidigView+station+getJaarRange().join('-');
+  if(viewKey === jwStationGetoond && (!kerst || !KerstMos.verlopen())) return;
+  jwStationGetoond = viewKey;
+  document.getElementById('jw-data-status').textContent='Uurarchief bijgewerkt op '+formatDatum(archief.gegenereerd.slice(0,10));
+
+  jwCurrent = jwBuild(station, archief, kerst);
+  const grid = document.getElementById('jw-stat-grid');
+
+  KerstMos.toon(station, kerst && archief, ...getJaarRange(), voorspelling=>{
+    if(jwCurrent) jwTekenChart(voorspelling);
+  });
+  if(!jwCurrent) {
+    const naam = (archief.stations||{})[station]?.naam ||
+                 (DATA.stations||{})[station]?.naam || station;
+    grid.innerHTML = `<div style="grid-column:1/-1;font-size:13px;color:var(--text3);padding:10px 2px">
+      Geen uurmetingen voor ${naam} in deze periode. Kies een ander station of een ruimere periode.</div>`;
+    jwSetVisible(false);
+    return;
+  }
+  jwSetVisible(true);
+
+  grid.innerHTML = jwCurrent.stats.map(s => `
+    <div class="stat-card" style="--c:${s.c}">
+      <div class="stat-icon">${s.icon}</div>
+      <div class="stat-val">${s.val.replace('.',',')}</div>
+      <div class="stat-label">${s.label}</div>
+      <div class="stat-year">${s.sub}</div>
+    </div>`).join('');
+
+  const subEl = document.getElementById('jw-rank-title').nextElementSibling;
+  if(subEl) subEl.textContent = jwCurrent.subtitle;
+  const ctEl = document.getElementById('jw-chart-title');
+  if(ctEl) ctEl.textContent = (kerst?'🌟 Temperatuur om 23:00 — ':'🕛 Temperatuur om 00:00 — ') + jwCurrent.chartNaam;
+
+  jwTekenChart();
+  jwRenderRank();
+}
+
+function jwTekenChart(voorspelling) {
+  if(typeof Chart==='undefined')return;
+  const E = [...jwCurrent.chartEntries];
+  const labels = E.map(e => e.jaar);
+  const data   = E.map(e => e.temp);
+  const colors = E.map(e => jwColor(e.temp));
+  const gem10  = data.map((_,i) => {
+    const s = data.filter((value,j)=>Math.abs(labels[j]-labels[i])<=4);
+    return +(s.reduce((a,b)=>a+b,0)/s.length).toFixed(2);
+  });
+  const trendColor = document.documentElement.getAttribute('data-theme')==='dark' ? '#f1f5f9' : '#0f172a';
+  const ctx = document.getElementById('jw-chart').getContext('2d');
+  const vulling = colors.map(c=>c+'cc');
+  if(voorspelling) {
+    E.push(voorspelling);
+    labels.push(voorspelling.jaar);
+    data.push(voorspelling.temp);
+    colors.push('#995008');
+    vulling.push(KerstMos.patroon(ctx));
+    gem10.push(null);
+  }
+  if(jwChart) jwChart.destroy();
+  jwChart = new Chart(ctx, {
+    // Geef de arcering op smalle schermen ruimte naast de laatste meetbalk.
+    plugins: voorspelling ? [{
+      id:'mosBalk',
+      afterDatasetUpdate({chartArea}, {index,meta}) {
+        if(index!==0) return;
+        const balk=meta.data.at(-1);
+        if(balk.width<10) {
+          balk.x=chartArea.right+5;
+          balk.width=10;
+        }
+      }
+    }] : [],
+    data: {
+      labels,
+      datasets: [
+        { type:'bar', clip:voorspelling?12:undefined, animations:{x:{duration:0},width:{duration:0}}, label:huidigView==='kerstavond'?'T om 23:00':'T om 00:00', data, backgroundColor:vulling, hoverBackgroundColor:vulling, borderColor:colors, borderWidth:1, borderRadius:2, order:2 },
+        { type:'line', label:'Gemiddelde (venster van 9 jaar)', data:gem10, borderColor:trendColor, borderWidth:2, pointRadius:0, tension:0.4, order:1 },
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false, interaction:{ mode:'index', intersect:false },
+      layout:{padding:{right:voorspelling?15:0}},
+      plugins: {
+        legend:{ display:false },
+        tooltip:{ callbacks:{
+          title: c => (huidigView==='kerstavond'?'Kerstavond ':'Jaarwisseling ') + E[c[0].dataIndex].label + (jwCurrent.alle ? ' · ' + E[c[0].dataIndex].station : ''),
+          label: c => (E[c.dataIndex].mos?'TX-MOS · verwachting':c.dataset.label)+' · '+String(c.raw).replace('.',',')+' °C',
+        }}
+      },
+      scales: {
+        x:{ grid:{ color:'#eff3f8' }, ticks:{ color:'#545e72', font:{size:10}, maxTicksLimit:16 } },
+        y:{ grid:{ color:'#eff3f8' }, ticks:{ color:'#545e72', font:{size:11}, callback:v=>v+'°' } },
+      }
+    }
+  });
+}
+
+function jwRenderRank() {
+  const list = (jwToonKoud ? jwCurrent.coldList : jwCurrent.warmList).slice(0,12);
+  const absMax = Math.max(...jwCurrent.allTemps), absMin = Math.min(...jwCurrent.allTemps), range = (absMax-absMin)||1;
+  document.getElementById('jw-rank-title').textContent = (jwToonKoud ? '❄️ Koudste ' : '🔥 Zachtste ') + (huidigView==='kerstavond'?'kerstavonden':'jaarwisselingen');
+  document.getElementById('jw-toggle').textContent = jwToonKoud ? 'Toon zachtste' : 'Toon koudste';
+  const tbody = document.getElementById('jw-rank-body');
+  tbody.innerHTML = '';
+  list.forEach((e,i) => {
+    const w = Math.max(6, ((e.temp-absMin)/range*100)).toFixed(1);
+    const cls = i===0?'top1':i===1?'top2':i===2?'top3':'';
+    const naamStr = (jwCurrent.alle && e.station) ? `<span class="rank-datum">${e.station}</span>` : '';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><div class="rank-row">
+      <span class="rank-nr ${cls}">${i+1}</span>
+      <span class="rank-jaar" style="min-width:96px">${e.label}</span>
+      ${naamStr}
+      <div class="rank-bar-wrap"><div class="rank-bar" style="width:${w}%;background:${jwColor(e.temp)}"></div></div>
+      <span class="rank-val" style="color:${jwColor(e.temp)}">${e.temp>0?'+':''}${e.temp.toFixed(1).replace('.',',')}<small>°C</small></span>
+    </div></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function jwToggle() { jwToonKoud = !jwToonKoud; if(jwCurrent) jwRenderRank(); }
+
+for(const bestand of ['jaarwisseling_data.js','kerstavond_data.js']) {
+  const s = document.createElement('script');
+  s.src = bestand;
+  s.onload = () => { jwStationGetoond = null; jwRender(); };
+  document.head.appendChild(s);
+}
+</script>
+</body>
+</html>

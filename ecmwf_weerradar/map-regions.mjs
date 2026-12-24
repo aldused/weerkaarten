@@ -1,0 +1,28 @@
+// Tight regional focus areas, not administrative boundary guarantees.
+// Keep only the explicit Atlantic overview wide; fit with fractional zoom.
+export const MAP_REGIONS=[
+ ['europe','Europa',[[-12,35],[36,70]]],
+ ['atlantic','Europa en Atlantische Oceaan',[[-26,29],[46,73]]],
+ ['northwest','Noordwest-Europa',[[-12,49],[13,62]]],
+ ['northeast','Noordoost-Europa',[[14,51],[40,70]]],
+ ['southeast','Zuidoost-Europa',[[13,35],[36,48]]],
+ ['british','Britse Eilanden',[[-10.8,49.8],[1.9,59.5]]],
+ ['england','Engeland, Wales en Ierland',[[-10.6,50],[1.9,55.5]]],
+ ['scotland','Schotland',[[-7.7,54.6],[-.7,60.9]]],
+ ['france','Frankrijk',[[-5.2,42.2],[8.4,51.1]]],
+ ['germany','Duitsland',[[5.8,47.2],[15.2,55.1]]],
+ ['italy','Italië',[[6.6,36.5],[18.6,47.2]]],
+ ['iberia','Iberisch Schiereiland',[[-9.6,36],[3.4,43.9]]],
+ ['poland','Polen',[[14.1,49],[24.3,55]]],
+ ['turkey','Turkije',[[25.6,35.8],[44.9,42.2]]],
+ ['greece','Griekenland',[[19.4,34.7],[28.3,41.9]]],
+ ['central','Tsjechië, Slowakije en Hongarije',[[12,45.6],[23,51.2]]],
+ ['romania','Roemenië',[[20.1,43.6],[29.8,48.4]]],
+ ['alps','Alpen',[[5.2,43.7],[16.4,48.4]]],
+ ['benelux','Benelux',[[2.5,49.4],[7.3,53.6]]],
+ ['netherlands','Nederland',[[3.3,50.7],[7.25,53.6]]],
+ ['denmark','Denemarken',[[8,54.5],[12.9,57.9]]],
+ ['pyrenees','Pyreneeën',[[-1.9,42.2],[3.3,43.5]]],
+ ['mediterranean','Middellandse Zee',[[-5.7,30],[36.3,45.8]]],
+ ['scandinavia','Scandinavië',[[4.5,55],[31.7,71.3]]],
+];

@@ -1,0 +1,1552 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head><script src="/weerlab-native-only.js?v=20261027-audit2"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Atmosferische sounding — Skew-T Log-P — Weerlab.nl</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #f6f8fb;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --soft: #94a3b8;
+  --line: #e3e8ef;
+  --line-soft: #eef2f7;
+  --blue: #00205b;
+  --brand2: #0b3a8a;
+  --accent: #2ec4e8;
+  --accent-ink: #035e7a;
+  --temp: #e11515;      /* temperatuurlijn (rood) */
+  --dew: #1440c8;       /* dauwpuntlijn (blauw) */
+  --parcel: #101828;    /* pakketstijgcurve (zwart) */
+  --cape: rgba(216,30,44,.16);
+  --cin: rgba(37,99,235,.20);
+  --dry: #b9975b;       /* droogadiabaten */
+  --moist: #2f8f7a;     /* natadiabaten */
+  --mixr: #2fa84a;      /* mengverhoudinglijnen */
+  --virt-env: #8b5cf6;  /* virtuele omgevingstemperatuur */
+  --good: #0b7a52;
+  --warn: #a24e00;
+  --danger: #b91c1c;
+  --shadow: 0 8px 26px rgba(15, 23, 42, .08);
+  --shadow-sm: 0 1px 2px rgba(15,23,42,.05), 0 2px 6px rgba(15,23,42,.04);
+}
+[data-theme="dark"] {
+  --bg: #0b1220;
+  --surface: #121a2b;
+  --surface-2: #0e1629;
+  --ink: #e5ecf6;
+  --muted: #8292ac;
+  --soft: #5b6a84;
+  --line: #1f2a40;
+  --line-soft: #18223a;
+  --accent: #38d1f0;
+  --temp: #ff5a5a;
+  --dew: #5b8cff;
+  --parcel: #e8eefb;
+  --cape: rgba(255,90,103,.16);
+  --cin: rgba(56,113,240,.22);
+  --dry: #a8895a;
+  --moist: #3fae95;
+  --mixr: #3bbb57;
+  --virt-env: #c4b5fd;
+  --good: #4ade9e;
+  --warn: #f6a04e;
+  --danger: #ff7a86;
+  --shadow: 0 10px 30px rgba(0,0,0,.45);
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.4);
+}
+html { background: var(--bg); }
+body {
+  min-height: 100%;
+  background: linear-gradient(180deg, #eaf2fb 0, #eef4fb 240px, var(--bg) 640px);
+  color: var(--ink);
+  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+[data-theme="dark"] body { background: linear-gradient(180deg,#0d1626 0,#0b1220 420px,var(--bg) 760px); }
+.page { width: min(1440px, calc(100% - 24px)); margin: 0 auto; padding: 14px 0 40px; }
+
+/* topbar */
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding:2px 2px 12px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-mark { width: 38px; height: 38px; border-radius: 9px;
+  background: linear-gradient(135deg, var(--blue), var(--brand2) 55%, var(--accent));
+  box-shadow: 0 8px 22px rgba(0,32,91,.25); flex: 0 0 auto; position: relative; }
+.brand-mark::after { content: "⛰"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 19px; }
+.brand-title { font-size: 16px; font-weight: 800; color: var(--ink); line-height: 1.1; letter-spacing: -.01em;}
+.brand-sub { margin-top: 2px; color: var(--muted); font: 600 11px/1.35 "DM Mono", monospace; }
+.top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pill { min-height: 28px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(148,163,184,.35);
+  border-radius: 999px; background: rgba(255,255,255,.78); color: #334155; padding: 5px 11px; font:700 12px/1.2 "DM Sans",sans-serif; white-space: nowrap; }
+[data-theme="dark"] .pill { background: rgba(18,26,43,.7); color: var(--muted); border-color: var(--line); }
+.pill.demo { border-color: rgba(109,40,217,.3); background: rgba(237,233,254,.92); color: #5b21b6; }
+[data-theme="dark"] .pill.demo { background: rgba(76,29,149,.35); color:#c4b5fd; border-color:#6d28d9; }
+.theme-btn { cursor:pointer; }
+
+/* controls */
+.control-deck { margin-bottom:12px; padding:11px 12px 10px; border:1px solid rgba(148,163,184,.28); border-radius:14px;
+  background:color-mix(in srgb,var(--surface) 82%,transparent); box-shadow:var(--shadow-sm); backdrop-filter:blur(10px); }
+.controls { display:flex; flex-wrap:wrap; gap:9px 10px; align-items:flex-end; margin:0; }
+.controls + .controls { margin-top:9px; padding-top:9px; border-top:1px solid var(--line-soft); }
+.field { display:flex; flex-direction:column; gap:4px; }
+.field label { font: 700 9.5px/1 "DM Mono", monospace; letter-spacing:.1em; text-transform:uppercase; color:var(--soft); }
+select, .seg, .toggles { font-family:"DM Sans", sans-serif; }
+select { appearance:none; -webkit-appearance:none; background:var(--surface); color:var(--ink);
+  border:1px solid var(--line); border-radius:9px; padding:8px 30px 8px 11px; font-size:13px; font-weight:600; cursor:pointer;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'><path d='M2 4l4 4 4-4' stroke='%2364748b' stroke-width='1.6' fill='none' stroke-linecap='round'/></svg>");
+  background-repeat:no-repeat; background-position:right 10px center; box-shadow:var(--shadow-sm); }
+.seg { display:inline-flex; background:var(--surface-2); border:1px solid var(--line); border-radius:9px; padding:3px; gap:2px; box-shadow:var(--shadow-sm); }
+.seg button { border:0; background:transparent; color:var(--muted); font-size:12px; font-weight:700; padding:6px 12px; border-radius:7px; cursor:pointer; }
+.seg button.on { background:var(--blue); color:#fff; box-shadow:0 2px 6px rgba(0,32,91,.25); }
+[data-theme="dark"] .seg button.on { background:var(--accent); color:#04222d; }
+.toggles { display:flex; flex-wrap:wrap; gap:5px 6px; }
+.toggles label { display:inline-flex; align-items:center; gap:6px; background:var(--surface-2); border:1px solid var(--line);
+  border-radius:999px; padding:5px 11px 5px 9px; font-size:11.5px; font-weight:600; color:var(--muted); cursor:pointer; user-select:none; }
+.toggles label.on { color:var(--ink); border-color:var(--accent); background:color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.toggles input { display:none; }
+.toggles .sw { width:11px; height:11px; border-radius:4px; border:1.5px solid var(--soft); flex:0 0 auto; position:relative; }
+.toggles label.on .sw { background:var(--accent); border-color:var(--accent); }
+.toggles label.on .sw::after { content:"✓"; position:absolute; inset:-3px 0 0 0; text-align:center; font-size:9px; color:#04222d; font-weight:900; }
+
+/* layout */
+.grid { display:grid; grid-template-columns: minmax(0, 600px) minmax(320px, 1fr); gap:16px; align-items:start; }
+@media (max-width: 940px){ .grid { grid-template-columns: 1fr; } }
+.card { border:1px solid var(--line); border-radius:16px; background:var(--surface); box-shadow:var(--shadow); }
+.card.pad { padding:14px; }
+.card-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 14px; border-bottom:1px solid var(--line-soft); }
+.card-head h2 { font-size:13px; font-weight:800; letter-spacing:-.01em; }
+.kicker { font: 700 10px/1 "DM Mono", monospace; letter-spacing:.12em; text-transform:uppercase; color:var(--soft); }
+
+/* skew-t canvas */
+.skewwrap { position:relative; width:100%; }
+#skewt { width:100%; height:auto; display:block; border-radius:0 0 16px 16px; }
+.valid-line { padding:9px 14px; font: 600 11.5px/1.4 "DM Mono", monospace; color:var(--muted); border-bottom:1px solid var(--line-soft); display:flex; gap:14px; flex-wrap:wrap; }
+.valid-line b { color:var(--ink); }
+
+/* right column */
+.stack { display:flex; flex-direction:column; gap:16px; }
+
+/* ═══ PRO (Infoplaza-stijl) layout ═══ */
+.pro { border:1px solid var(--line); border-radius:14px; background:var(--surface); box-shadow:var(--shadow); overflow:hidden; }
+.pro-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;
+  padding:9px 14px; background:var(--ink); color:#fff; font:700 12.5px/1.3 "DM Mono",monospace; }
+[data-theme="dark"] .pro-head { background:#060c18; }
+.pro-head .auth { color:var(--soft); font-weight:600; font-size:11px; }
+.pro-main { display:flex; gap:0; align-items:stretch; }
+.pro-skew { flex:1.75 1 0; min-width:0; border-right:1px solid var(--line); position:relative; }
+.pro-side { flex:.9 1 0; min-width:300px; display:flex; flex-direction:column; }
+.pro-hodo { border-bottom:1px solid var(--line); position:relative; }
+.pro-hodo canvas { display:block; width:100%; height:auto; }
+.pro-motion { padding:7px 12px; font:600 11px/1.5 "DM Mono",monospace; color:var(--muted); border-bottom:1px solid var(--line);
+  display:grid; grid-template-columns:1fr 1fr; gap:1px 14px; }
+.pro-motion b { color:var(--ink); }
+.pro-sev { display:flex; gap:0; }
+.sev-prob { flex:1.1; padding:9px 12px; border-right:1px solid var(--line); }
+.sev-haz { flex:1; padding:9px 12px; }
+.sev-t { font:700 10px/1 "DM Mono",monospace; letter-spacing:.08em; text-transform:uppercase; color:var(--soft); margin-bottom:8px; text-align:center; }
+.sev-bars { display:flex; align-items:flex-end; justify-content:space-around; height:58px; gap:6px; }
+.sev-bar { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; }
+.sev-bar .bar { width:100%; border-radius:3px 3px 0 0; min-height:2px; }
+.sev-bar .pct { font:800 12px/1 "DM Mono",monospace; margin-bottom:3px; }
+.sev-bar .cat { font:700 8.5px/1 "DM Mono",monospace; margin-top:4px; color:var(--muted); letter-spacing:.04em; }
+.sev-haz .hz { font:800 15px/1.35 "DM Sans"; color:var(--ink); }
+.sev-haz .hz.warn { color:var(--warn); } .sev-haz .hz.dang { color:var(--danger); } .sev-haz .hz.calm { color:var(--good); }
+
+/* dichte 4-paneel parameter-tabel */
+.pro-table { display:grid; grid-template-columns:repeat(4,1fr); gap:0; border-top:1px solid var(--line); }
+@media (max-width:1100px){ .pro-table { grid-template-columns:repeat(2,1fr); } }
+@media (max-width:560px){ .pro-table { grid-template-columns:1fr; } }
+.pt-panel { border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
+.pt-panel:last-child { border-right:0; }
+.pt-title { background:var(--ink); color:#fff; font:800 11.5px/1 "DM Sans"; text-align:center; padding:6px; }
+[data-theme="dark"] .pt-title { background:#0a1424; }
+.pt-sub { background:var(--bg-soft,var(--surface-2)); color:var(--muted); font:700 9.5px/1 "DM Mono",monospace;
+  text-transform:uppercase; letter-spacing:.06em; text-align:center; padding:4px 6px; border-bottom:1px solid var(--line-soft); }
+.pt-row { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:4px 10px; font-size:11.5px; }
+.pt-row:nth-child(odd){ background:var(--surface-2); }
+.pt-row .k { color:var(--muted); font-weight:600; }
+.pt-row .v { font:700 11.5px/1 "DM Mono",monospace; color:var(--ink); white-space:nowrap; }
+.pt-row3 { display:grid; grid-template-columns:1.2fr 1fr 1fr 1fr; gap:4px; padding:4px 10px; font-size:11px; }
+.pt-row3:nth-child(odd){ background:var(--surface-2); }
+.pt-row3 .k { color:var(--muted); font-weight:600; }
+.pt-row3 .v { font:700 11px/1 "DM Mono",monospace; color:var(--ink); text-align:right; }
+.pt-row3 .h { font:700 9px/1 "DM Mono",monospace; color:var(--soft); text-align:right; text-transform:uppercase; }
+.v.g{color:#0b7a52!important;} .v.y{color:#8a6d00!important;} .v.o{color:#a24e00!important;} .v.r{color:#a11!important;}
+[data-theme="dark"] .v.g{color:#4ade9e!important;} [data-theme="dark"] .v.y{color:#e6c650!important;}
+[data-theme="dark"] .v.o{color:#f6a04e!important;} [data-theme="dark"] .v.r{color:#ff7a86!important;}
+@media (max-width:940px){ .pro-main { flex-direction:column; } .pro-skew { border-right:0; border-bottom:1px solid var(--line); } .pro-side { min-width:0; } }
+
+/* index table */
+.idxwrap { padding:4px 0 8px; }
+table.idx { width:100%; border-collapse:collapse; font-size:12px; }
+table.idx th, table.idx td { padding:5px 10px; text-align:right; }
+table.idx td.lab, table.idx th.lab { text-align:left; color:var(--muted); font-weight:600; }
+table.idx tr.sec td { padding-top:11px; }
+table.idx .grouphd td { font: 700 9.5px/1 "DM Mono", monospace; letter-spacing:.1em; text-transform:uppercase; color:var(--soft); padding:9px 10px 3px; border-bottom:1px solid var(--line-soft); }
+table.idx td.num { font:600 12px/1 "DM Mono", monospace; color:var(--ink); }
+table.idx tr:hover td { background:var(--surface-2); }
+.colh { font: 700 10px/1 "DM Mono", monospace; color:var(--soft); text-transform:uppercase; letter-spacing:.06em; }
+.chip { display:inline-block; padding:1px 7px; border-radius:999px; font:700 10.5px/1.4 "DM Mono",monospace; }
+.chip.g{background:rgba(16,185,129,.15);color:#0b7a52;} .chip.y{background:rgba(230,184,0,.18);color:#8a6d00;}
+.chip.o{background:rgba(224,112,0,.16);color:#a24e00;} .chip.r{background:rgba(204,0,0,.14);color:#a11;}
+[data-theme="dark"] .chip.g{color:#4ade9e;} [data-theme="dark"] .chip.y{color:#e6c650;}
+[data-theme="dark"] .chip.o{color:#f6a04e;} [data-theme="dark"] .chip.r{color:#ff7a86;}
+
+/* hodograph */
+#hodo { width:100%; height:auto; display:block; }
+.hodo-legend { display:flex; gap:12px; flex-wrap:wrap; padding:0 14px 12px; font-size:11px; color:var(--muted); }
+.hodo-legend i { display:inline-block; width:12px; height:3px; border-radius:2px; vertical-align:middle; margin-right:5px; }
+
+/* interpretation */
+.analysis-card { margin-top:12px; overflow:hidden; }
+.analysis-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
+.analysis-head h2 { font-size:15px; letter-spacing:-.01em; }
+.analysis-badge { border-radius:999px; padding:4px 9px; background:var(--surface-2); color:var(--muted); font:700 10.5px/1.2 "DM Mono",monospace; }
+.interp { font-size:13px; line-height:1.55; color:var(--ink); }
+.interp p { margin:0 0 9px; }
+.interp .verdict { display:inline-flex; align-items:center; gap:8px; font-weight:800; font-size:14px; margin-bottom:8px; }
+.interp .verdict .dot { width:10px; height:10px; border-radius:50%; }
+.insight-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:2px 0 10px; }
+.insight { padding:9px 10px; border:1px solid var(--line-soft); border-radius:10px; background:var(--surface-2); }
+.insight .ik { display:block; margin-bottom:3px; color:var(--soft); font:700 9px/1.2 "DM Mono",monospace; letter-spacing:.08em; text-transform:uppercase; }
+.insight .iv { display:block; color:var(--ink); font-weight:750; line-height:1.35; }
+.interp .caveat { margin:0; color:var(--muted); font-size:11.5px; }
+.interp b { color:var(--ink); }
+.foot { font-size:11px; color:var(--soft); line-height:1.55; margin-top:14px; }
+.legend-row { display:flex; flex-wrap:wrap; gap:12px; padding:10px 14px; border-top:1px solid var(--line-soft); font-size:11px; color:var(--muted); }
+.legend-row span { display:inline-flex; align-items:center; gap:6px; }
+.legend-row i { width:16px; height:0; border-top-width:3px; border-top-style:solid; display:inline-block; }
+.diagnostic-note { padding:8px 14px 10px; border-top:1px solid var(--line-soft); color:var(--soft);
+  font:500 10.5px/1.5 "DM Mono",monospace; }
+.btn { border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:8px; padding:7px 12px; font-size:12px; font-weight:700; cursor:pointer; box-shadow:var(--shadow-sm); }
+.btn:hover { border-color:var(--accent); }
+
+/* ── uitleg / educatie ── */
+.explainer { margin-top:12px; padding:0; overflow:hidden; }
+.exp-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:16px 18px; cursor:pointer; }
+.exp-head h2 { font-size:16px; font-weight:800; letter-spacing:-.01em; margin-top:2px; }
+.exp-body { padding:0 18px 18px; border-top:1px solid var(--line-soft); }
+.explainer.collapsed .exp-body { display:none; }
+.exp-body .lead { font-size:14px; line-height:1.65; color:var(--ink-2, var(--ink)); max-width:75ch; margin:16px 0 6px; }
+.exp-body .lead b { color:var(--ink); }
+.exp-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:14px 0 6px; }
+@media (max-width:820px){ .exp-grid { grid-template-columns:1fr; } }
+.exp-block { background:var(--surface-2); border:1px solid var(--line-soft); border-radius:12px; padding:14px 15px; }
+.exp-block h3 { font-size:13px; font-weight:800; margin-bottom:8px; display:flex; align-items:center; gap:7px; }
+.exp-block h3 .n { width:20px; height:20px; border-radius:6px; background:var(--blue); color:#fff; display:grid; place-items:center; font-size:11px; flex:0 0 auto; }
+[data-theme="dark"] .exp-block h3 .n { background:var(--accent); color:#04222d; }
+.exp-block p { font-size:12.5px; line-height:1.6; color:var(--muted); margin-bottom:7px; }
+.exp-block p:last-child { margin-bottom:0; }
+.linekey { list-style:none; display:flex; flex-direction:column; gap:7px; }
+.linekey li { display:flex; align-items:flex-start; gap:9px; font-size:12.5px; line-height:1.45; }
+.linekey .sw { width:22px; height:0; border-top-width:3px; border-top-style:solid; margin-top:8px; flex:0 0 auto; border-radius:2px; }
+.linekey .bx { width:16px; height:12px; border-radius:3px; margin-top:2px; flex:0 0 auto; }
+.linekey b { color:var(--ink); }
+
+.exp-body h3.sec { font-size:14px; font-weight:800; margin:22px 0 4px; }
+.gl-group { margin-top:14px; }
+.gl-group > .gl-title { font:700 10px/1 "DM Mono",monospace; letter-spacing:.1em; text-transform:uppercase; color:var(--accent-ink); margin-bottom:9px; }
+[data-theme="dark"] .gl-group > .gl-title { color:var(--accent); }
+.gl-list { display:grid; grid-template-columns:repeat(2,1fr); gap:9px 18px; }
+@media (max-width:820px){ .gl-list { grid-template-columns:1fr; } }
+.gl { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; align-items:baseline; }
+.gl .abbr { font:800 13px/1.3 "DM Mono",monospace; color:var(--ink); white-space:nowrap; }
+.gl .full { font-size:11px; color:var(--soft); grid-column:2; margin-top:-2px; }
+.gl .desc { grid-column:1 / -1; font-size:12.5px; line-height:1.55; color:var(--muted); margin-top:3px; }
+.gl .desc b { color:var(--ink); font-weight:700; }
+.gl .read { grid-column:1 / -1; font-size:11.5px; color:var(--accent-ink); margin-top:3px; }
+[data-theme="dark"] .gl .read { color:var(--accent); }
+
+.rules { margin-top:22px; display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+@media (max-width:820px){ .rules { grid-template-columns:1fr 1fr; } }
+.rule { border:1px solid var(--line-soft); border-radius:10px; padding:11px 12px; background:var(--surface); }
+.rule .rt { font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; margin-bottom:4px; }
+.rule .rd { font-size:12px; line-height:1.5; color:var(--muted); }
+.rule.g .rt{color:#0b7a52;} .rule.y .rt{color:#8a6d00;} .rule.o .rt{color:#a24e00;} .rule.r .rt{color:#a11;}
+[data-theme="dark"] .rule.g .rt{color:#4ade9e;} [data-theme="dark"] .rule.y .rt{color:#e6c650;}
+[data-theme="dark"] .rule.o .rt{color:#f6a04e;} [data-theme="dark"] .rule.r .rt{color:#ff7a86;}
+.exp-caret { transition:transform .2s; display:inline-block; }
+.explainer.collapsed .exp-caret { transform:rotate(-90deg); }
+.mini-glossary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-top:12px; }
+.mini-term { border:1px solid var(--line-soft); border-radius:9px; padding:9px 10px; background:var(--surface); color:var(--muted); font-size:11.5px; line-height:1.4; }
+.mini-term b { display:block; color:var(--ink); font:800 11.5px/1.2 "DM Mono",monospace; margin-bottom:3px; }
+.method-note,.methods p { color:var(--muted);font-size:12px;line-height:1.55;margin:12px 0 0; }
+.methods summary { cursor:pointer;font-weight:700;color:var(--accent-ink);padding-top:12px; }
+.methods a { color:var(--accent-ink); }
+
+/* ── plaats-zoek + snelkeuze ── */
+.searchrow { display:flex; gap:6px; }
+.searchrow input { flex:1; min-width:150px; background:var(--surface); color:var(--ink); border:1px solid var(--line);
+  border-radius:9px; padding:8px 11px; font-size:13px; font-weight:600; font-family:"DM Sans",sans-serif; box-shadow:var(--shadow-sm); }
+.searchrow input:focus { outline:none; border-color:var(--accent); }
+.scrub { display:flex; align-items:center; gap:10px; padding:10px 14px; border-top:1px solid var(--line-soft); }
+.scrub-btn { border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:8px; width:32px; height:30px; flex:0 0 auto; cursor:pointer; font-size:12px; }
+.scrub-btn:hover:not(:disabled) { border-color:var(--accent); }
+.scrub-btn:disabled { opacity:.4; cursor:default; }
+.scrub input[type=range] { flex:1; accent-color:var(--accent); height:4px; cursor:pointer; min-width:80px; }
+.scrub-lab { font:700 12px/1.2 "DM Mono",monospace; color:var(--ink); min-width:158px; text-align:right; white-space:nowrap; }
+@media (max-width:480px){ .scrub-lab { min-width:0; font-size:11px; } }
+.modelbadge { display:inline-flex; align-items:center; height:36px; padding:0 14px; border-radius:9px;
+  background:var(--surface-2); border:1px solid var(--line); color:var(--ink); font:700 12.5px/1 "DM Mono",monospace;
+  box-shadow:var(--shadow-sm); white-space:nowrap; }
+.chips { display:flex; flex-wrap:wrap; gap:5px; }
+.chip-btn { background:var(--surface-2); border:1px solid var(--line); border-radius:999px; padding:5px 11px;
+  font-size:11.5px; font-weight:600; color:var(--muted); cursor:pointer; }
+.chip-btn:hover { border-color:var(--accent); color:var(--ink); }
+.chip-btn.on { background:var(--blue); color:#fff; border-color:var(--blue); }
+[data-theme="dark"] .chip-btn.on { background:var(--accent); color:#04222d; border-color:var(--accent); }
+.pill.live { border-color:rgba(16,185,129,.35); background:rgba(209,250,229,.7); color:#047857; }
+[data-theme="dark"] .pill.live { background:rgba(6,78,59,.4); color:#4ade9e; border-color:#10b981; }
+.pill.err { border-color:rgba(204,0,0,.35); background:rgba(254,226,226,.8); color:#b91c1c; }
+.loadmsg { position:absolute; inset:0; display:grid; place-items:center; background:color-mix(in srgb,var(--surface) 72%,transparent);
+  font:700 15px/1.4 "DM Sans"; color:var(--muted); z-index:3; border-radius:0 0 16px 16px; text-align:center; padding:20px; }
+.loadmsg.err { color:var(--danger); }
+@media (max-width:560px){
+  .page { width:min(100% - 12px,1440px); padding-top:8px; }
+  .control-deck { padding:9px; }
+  .controls { gap:8px; }
+  .controls .field[style*="min-width:220px"] { min-width:min(100%,220px)!important; }
+  .windbar-key { display:none!important; }
+  .legend-row { gap:8px 10px; padding:8px 10px; }
+  .pro-head { font-size:10.5px; padding:8px 10px; }
+  .pro-head .auth { display:none; }
+}
+@media (max-width:900px){ .insight-grid,.mini-glossary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:500px){ .insight-grid,.mini-glossary { grid-template-columns:1fr; } }
+
+
+/* Sounding V3: grafiek, windprofiel en korte duiding in één werkvlak. */
+.field>label,.kicker { color:var(--muted); }
+.field .toggles label { text-transform:none;letter-spacing:0;font:600 11px/1.2 "DM Sans",sans-serif; }
+.chart-label { display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 14px 3px; }
+.chart-label h2 { font-size:13px; }
+.chart-label span { font:500 10px "DM Mono",monospace;color:var(--muted); }
+.analysis-card { padding:14px;margin:0;border-top:1px solid var(--line); }
+.analysis-head h2 { font-size:14px; }
+.insight-grid { grid-template-columns:1fr 1fr; }
+.pro-head { font-family:"DM Sans",sans-serif;font-size:12px; }
+.pro-head #proHead { line-height:1.6; }
+.pro-motion { padding:9px 14px;font-size:10.5px; }
+.motion-note { font-family:"DM Sans",sans-serif; }
+.pro-table { grid-template-columns:1.3fr 1fr 1fr 1fr; }
+.pt-title { text-align:left;padding:11px 12px;background:var(--surface-2);color:var(--ink);border-bottom:1px solid var(--line);font-size:12px; }
+.pt-sub { text-align:left;line-height:1.4;padding:6px 12px;font-size:9px; }
+.pt-row { padding:6px 12px;font-size:11.5px; }
+.parcel-table { border-collapse:collapse;width:100%;font-size:11px; }
+.parcel-table th,.parcel-table td { padding:7px 6px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums; }
+.parcel-table th:first-child { text-align:left;color:var(--muted);font-weight:500;padding-left:12px; }
+.parcel-table tbody tr:nth-child(odd) { background:var(--surface-2); }
+.parcel-table .selected { background:color-mix(in srgb,var(--accent) 11%,transparent);font-weight:750; }
+.table-foot { padding:8px 12px;color:var(--muted);font-size:10px;line-height:1.4; }
+.hodo-legend { font-size:10px;padding:0 14px 7px;gap:12px; }
+.diagnostic-note { font:500 11px/1.5 "DM Sans",sans-serif;color:var(--muted); }
+:focus-visible { outline:2px solid var(--accent-ink);outline-offset:3px; }
+@media(max-width:1100px){.pro-table {grid-template-columns:1fr 1fr;} }
+@media(max-width:560px){.pro-table {grid-template-columns:1fr;} .scrub {flex-wrap:wrap;} .scrub-lab {width:100%;text-align:center;} .controls .field {max-width:100%;} select {max-width:100%;} .seg button {padding:7px 8px;} }
+
+.display-options { margin-left:auto;align-self:center; }
+.display-options>summary { cursor:pointer;list-style:none;border:1px solid var(--line);background:var(--surface-2);border-radius:8px;padding:7px 10px;color:var(--muted);font-size:11px;font-weight:700; }
+.display-options>summary::after { content:" ＋"; }
+.display-options[open]>summary::after { content:" −"; }
+.display-options[open] { flex-basis:100%;margin-left:0; }
+.option-content { display:flex;gap:14px;flex-wrap:wrap;padding-top:10px;align-items:end; }
+[data-theme="dark"] .pt-title { background:var(--surface-2); }
+[data-theme="dark"] .methods summary,[data-theme="dark"] .methods a { color:var(--accent); }
+@media(max-width:560px){.display-options {margin-left:0;} .option-content {display:block;} .option-content .field+.field {margin-top:10px;} }
+</style>
+</head>
+<body>
+
+<div class="page">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div>
+        <div class="brand-title">Skew-T sounding</div>
+        <div class="brand-sub">Skew-T Log-P &amp; hodograaf · weerlab.nl</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="pill live" id="statusPill" aria-live="polite">● laden…</span>
+      <button class="pill theme-btn" id="themeBtn" type="button">◐ Thema</button>
+    </div>
+  </div>
+
+  <div class="control-deck" aria-label="Sounding instellen">
+  <div class="controls">
+    <div class="field" style="min-width:220px">
+      <label for="placeInput">Plaats</label>
+      <form class="searchrow" id="placeForm">
+        <input id="placeInput" type="text" placeholder="Zoek plaats… (bijv. Utrecht)" autocomplete="off">
+        <button class="btn" id="placeBtn" type="submit" aria-label="Zoek plaats">🔍</button>
+      </form>
+    </div>
+    <div class="field">
+      <label>Model</label>
+      <div class="seg" id="modelSeg" role="group" aria-label="Weermodel">
+        <button type="button" data-m="harmonie" class="on" aria-pressed="true">HARMONIE&nbsp;90</button>
+        <button type="button" data-m="icond2" aria-pressed="false">ICON-D2</button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="timeSel">Geldig</label>
+      <select id="timeSel"><option>—</option></select>
+    </div>
+    <div class="field">
+      <label>Pakket</label>
+      <div class="seg" id="parcelSeg" role="group" aria-label="Luchtpakket">
+        <button type="button" data-p="SB" class="on" aria-pressed="true" title="Start op het laagste beschikbare niveau">SB · grond</button>
+        <button type="button" data-p="ML" aria-pressed="false" title="Drukgewogen onderste 100 hPa">ML · menglaag</button>
+        <button type="button" data-p="MU" aria-pressed="false" title="Hoogste θe in de onderste 300 hPa">MU · onstabiel</button>
+      </div>
+    </div>
+    <div class="field" style="margin-left:auto">
+      <label>&nbsp;</label>
+      <button class="btn" id="pngBtn" type="button">⬇ PNG</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="field">
+      <label>Snelkeuze</label>
+      <div class="chips" id="chips"></div>
+    </div>
+    <details class="display-options"><summary>Grafiek &amp; voorbeelden</summary><div class="option-content">
+    <div class="field">
+      <label for="scenSel">Voorbeeld</label>
+      <select id="scenSel"><option value="">— live model —</option></select>
+    </div>
+    <div class="field" style="margin-left:auto">
+      <label>Lagen</label>
+      <div class="toggles" id="toggles">
+        <label data-k="dry" class="on" role="checkbox" tabindex="0" aria-checked="true"><span class="sw"></span>Droogadiabaten</label>
+        <label data-k="moist" class="on" role="checkbox" tabindex="0" aria-checked="true"><span class="sw"></span>Natadiabaten</label>
+        <label data-k="mixr" class="on" role="checkbox" tabindex="0" aria-checked="true"><span class="sw"></span>Mengverhouding</label>
+        <label data-k="parcel" class="on" role="checkbox" tabindex="0" aria-checked="true"><span class="sw"></span>Pakketcurve</label>
+        <label data-k="barbs" class="on" role="checkbox" tabindex="0" aria-checked="true"><span class="sw"></span>Windvanen</label>
+        <label data-k="virt" class="on" role="checkbox" tabindex="0" aria-checked="true" title="Vochtcorrectie in pakketcurve en CAPE/CIN"><span class="sw"></span>Virtuele temp.</label>
+      </div>
+    </div>
+    </div></details>
+  </div>
+  </div>
+
+  <div class="pro">
+    <div class="pro-head"><span id="proHead">—</span><span class="auth">weerlab.nl · Skew-T · V3</span></div>
+    <div class="scrub" id="scrub">
+      <button class="scrub-btn" id="scrubPrev" title="Vorige">◀</button>
+      <input type="range" id="scrubRange" min="0" max="0" value="0" step="1" aria-label="Geldige tijdstap">
+      <button class="scrub-btn" id="scrubNext" title="Volgende">▶</button>
+      <span class="scrub-lab" id="scrubLab">—</span>
+    </div>
+    <div class="pro-main">
+      <div class="pro-skew">
+        <div class="chart-label"><h2>Temperatuur &amp; vocht</h2><span>Skew-T · logdruk</span></div>
+        <div class="skewwrap"><canvas id="skewt" role="img" aria-label="Skew-T Log-P met temperatuur, dauwpunt, pakketcurve en wind"></canvas><div class="loadmsg" id="loadmsg" role="status" aria-live="polite" style="display:none"></div></div>
+        <div class="legend-row">
+          <span><i style="border-color:var(--temp)"></i>Temp</span>
+          <span><i style="border-color:var(--dew)"></i>Dauwpunt</span>
+          <span><i style="border-color:var(--parcel);border-top-style:dashed"></i>Pakket</span>
+          <span id="virtLegend"><i style="border-color:var(--virt-env);border-top-style:dotted"></i>Tv omgeving</span>
+          <span><i style="border-color:var(--dry)"></i>Droogad.</span>
+          <span><i style="border-color:var(--moist);border-top-style:dashed"></i>Natad.</span>
+          <span><i style="border-color:var(--mixr);border-top-style:dotted"></i>Mengv.</span>
+          <span class="windbar-key"><i style="border-color:#3b82f6"></i>Wind kt</span>
+        </div>
+      </div>
+      <div class="pro-side">
+        <div class="chart-label"><h2>Windprofiel</h2><span>Hodograaf · kt</span></div>
+        <div class="pro-hodo"><canvas id="hodo" role="img" aria-label="Hodograaf met windprofiel en stormbeweging"></canvas></div>
+        <div class="hodo-legend"><span><i style="background:#e11d48"></i>0–1 km</span><span><i style="background:#f59e0b"></i>1–3</span><span><i style="background:#10b981"></i>3–6</span><span><i style="background:#3b82f6"></i>6–8</span></div>
+        <div class="pro-motion" id="motionBox"></div>
+  <div class="analysis-card">
+    <div class="analysis-head"><div><div class="kicker" style="margin-bottom:4px">Kernanalyse</div><h2>Wat zegt dit profiel?</h2></div><span class="analysis-badge" id="parcelBadge">SB-pakket</span></div>
+    <div class="interp" id="interp"></div>
+  </div>
+      </div>
+    </div>
+
+    <div class="pro-table" id="idxTable"></div>
+    <div class="diagnostic-note" id="profileNote"></div>
+  </div>
+
+
+
+  <!-- ══ UITLEG ══ -->
+  <div class="card explainer collapsed" id="explainer">
+    <div class="exp-head" id="expHead">
+      <div><span class="kicker">Uitleg — toegankelijk</span>
+        <h2>Zo lees je een atmosferische sounding</h2></div>
+      <button class="btn" id="expToggle" type="button" aria-expanded="false"><span class="exp-caret">▾</span> Tonen</button>
+    </div>
+    <div class="exp-body">
+      <p class="lead">Een sounding toont <b>temperatuur, vocht en wind boven één plek</b>. Lees eerst de rode en blauwe lijn, daarna de pakketcurve en ten slotte de hodograaf.</p>
+
+      <div class="exp-grid">
+        <div class="exp-block">
+          <h3><span class="n">1</span>De grafiek</h3>
+          <p>Onder is de grond; boven ligt de hoge atmosfeer. De schaal is druk in hPa, met de berekende hoogte <b>boven de lokale grond</b> ernaast.</p>
+        </div>
+        <div class="exp-block">
+          <h3><span class="n">2</span>Wat de lijnen betekenen</h3>
+          <ul class="linekey">
+            <li><span class="sw" style="border-color:var(--temp)"></span><span><b>Rood:</b> temperatuur.</span></li>
+            <li><span class="sw" style="border-color:var(--dew)"></span><span><b>Blauw:</b> dauwpunt; dicht bij rood betekent vochtige lucht.</span></li>
+            <li><span class="sw" style="border-color:var(--parcel);border-top-style:dashed"></span><span><b>Zwart:</b> de berekende baan van het gekozen luchtpakket.</span></li>
+            <li><span class="bx" style="background:var(--cape)"></span><span><b>Rood vlak:</b> CAPE (energie). <b>Blauw vlak:</b> CIN (rem).</span></li>
+          </ul>
+        </div>
+        <div class="exp-block">
+          <h3><span class="n">3</span>De hodograaf</h3>
+          <p>De hodograaf toont hoe de wind met de hoogte verandert. Een lange of gekromde lijn betekent meer schering en kan buien beter organiseren.</p>
+        </div>
+      </div>
+
+      <div class="mini-glossary" aria-label="Belangrijkste begrippen">
+        <div class="mini-term"><b>CAPE / CIN</b>Energie voor stijgen / de rem op stijgen.</div>
+        <div class="mini-term"><b>LCL / LFC / EL</b>Wolkenbasis / vrije stijging / evenwichtsniveau.</div>
+        <div class="mini-term"><b>SB / ML / MU</b>Grondpakket / onderste 100 hPa gemengd / meest onstabiele pakket.</div>
+        <div class="mini-term"><b>Schering / SRH</b>Windverandering / draaiing ten opzichte van de bui.</div>
+      </div>
+
+      <p class="method-note">De modellen leveren een verwachting. De voorbeelden zijn synthetisch. CAPE beschrijft de energie van een ideaal luchtpakket; het optreden en de zwaarte van buien hangen ook af van de trigger en de omgeving.</p>
+      <details class="methods"><summary>Rekenwijze &amp; bronnen</summary>
+        <p>SB start op het laagste beschikbare niveau (HARMONIE: laagste modelniveau; ICON-D2: 2 m temperatuur en 10 m wind). Hoogten zijn hydrostatisch berekend ten opzichte van dit niveau en benaderen AGL. ML mengt potentiële temperatuur en mengverhouding drukgewogen over de onderste 100 hPa. MU gebruikt de hoogste equivalente potentiële temperatuur (Bolton) in de onderste 300 hPa.</p>
+        <p>LCL volgens Bolton; daarboven een pseudo-natadiabaat met condensaatuitval. CAPE/CIN worden in logdruk geïntegreerd, met geïnterpoleerde nuldoorgangen, de onderste LFC en hoogste EL. De stijging wordt doorgerekend tot 100 hPa of de lagere beschikbare profieltop. De standaard gebruikt virtuele temperatuur. Zonder LFC worden CAPE en CIN 0; dat betekent niet dat buien vrij kunnen ontstaan. Een ontbrekende EL blijft onbekend; CAPE tot de profieltop is dan onvolledig.</p>
+        <p>Nattebol volgens Normand. DCAPE: laagste θe in 700–500 hPa, verzadigde daling naar de grond. PWAT betreft de beschikbare kolom. Bunkers gebruikt gemiddelde wind in 0–6 km en schering tussen de lagen 0–0,5 en 5,5–6 km. SRH hoort bij de rechter Bunkers-vector. STP gebruikt vaste lagen; SCP is hier expliciet een benadering met 0–3 km SRH en 0–6 km schering, zonder effectieve instroomlaag.</p>
+        <p>Grafiek: bij de virtuele correctie volgt de pakketcurve de virtuele temperatuur en toont de paarse stippellijn de virtuele omgeving. De rode en blauwe profielen blijven temperatuur en dauwpunt. De energieberekening telt ook tegengestelde deelgebieden binnen de gekozen grenzen mee.</p>
+        <p>Referenties: <a href="https://unidata.github.io/MetPy/latest/api/generated/metpy.calc.html" target="_blank" rel="noopener">MetPy / Unidata</a> · <a href="https://github.com/sharppy/SHARPpy/blob/master/sharppy/sharptab/params.py" target="_blank" rel="noopener">SHARPpy (SHIP)</a>. Composietindices zijn omgevingsparameters, geen lokale kans of hageldiameter.</p>
+      </details>
+    </div>
+  </div>
+
+</div>
+
+<script>
+"use strict";
+/* ═══════════════════════════════════════════════════════════════════════
+   THERMODYNAMICA  (SI tenzij vermeld; druk in hPa, temp intern in K of °C)
+   ═══════════════════════════════════════════════════════════════════════ */
+const Rd=287.04, Cp=1004.0, Lv=2.501e6, EPS=0.622, G=9.80665, KAPPA=Rd/Cp; // 0.2857
+const K0=273.15, KT=0.5144444; // knopen→m/s
+
+const esat=Tc=> 6.112*Math.exp(17.67*Tc/(Tc+243.5));          // hPa  (Bolton)
+const wsat=(Tc,P)=>{ const e=esat(Tc); return EPS*e/Math.max(P-e,1e-6); }; // kg/kg
+const wFromTd=(Tdc,P)=> wsat(Tdc,P);                           // vochtmengverh. kg/kg
+const tdFromW=(w,P)=>{ const e=w*P/(EPS+w); const l=Math.log(Math.max(e,1e-6)/6.112); return 243.5*l/(17.67-l); };
+const thetaK=(Tc,P)=> (Tc+K0)*Math.pow(1000/P,KAPPA);
+const dryTk=(T0k,P0,P)=> T0k*Math.pow(P/P0,KAPPA);            // droogadiabaat T(P)
+
+function lclLevel(P0,Tc,Tdc){                                  // Bolton 1980
+  const T=Tc+K0, Td=Tdc+K0;
+  const Tlcl = 56 + 1/(1/(Td-56) + Math.log(T/Td)/800);
+  const Plcl = P0*Math.pow(Tlcl/T, 1/KAPPA);
+  return {Plcl, Tlcl};
+}
+// dT/dln(P) langs pseudo-natadiabaat
+function moistDTDlnP(Tk,P){
+  const Tc=Tk-K0, ws=wsat(Tc,P);
+  const num = KAPPA*Tk*(1 + Lv*ws/(Rd*Tk));
+  const den = 1 + EPS*Lv*Lv*ws/(Cp*Rd*Tk*Tk);
+  return num/den;
+}
+function moistStep(Tk,P0,P1,n=6){                              // RK4 integratie over ln(P)
+  let T=Tk; const l0=Math.log(P0), dl=(Math.log(P1)-l0)/n;
+  for(let i=0;i<n;i++){
+    const p=l=>Math.exp(l0+dl*(i+l));
+    const k1=moistDTDlnP(T,p(0));
+    const k2=moistDTDlnP(T+0.5*dl*k1,p(0.5));
+    const k3=moistDTDlnP(T+0.5*dl*k2,p(0.5));
+    const k4=moistDTDlnP(T+dl*k3,p(1));
+    T+=dl*(k1+2*k2+2*k3+k4)/6;
+  }
+  return T;
+}
+// Bolton (1980): nauwkeurige, niet-iteratieve equivalente potentiële temperatuur.
+const thetaEK=(P,Tc,Tdc)=>{
+  const T=Tc+K0, Td=Tdc+K0, w=wFromTd(Tdc,P), e=esat(Tdc);
+  const Tl=56 + 1/(1/(Td-56)+Math.log(T/Td)/800);
+  const thetaDl=T*Math.pow(1000/Math.max(P-e,1),KAPPA)*Math.pow(T/Tl,0.28*w);
+  return thetaDl*Math.exp(w*(1+0.448*w)*(3036/Tl-1.78));
+};
+// Exacte mengverhoudingsvorm uit de vochtige-gaswet (Hobbs), in plaats van 1+0,608w.
+const virtC=(Tc,w)=> (Tc+K0)*(w+EPS)/(EPS*(1+w))-K0;          // virtuele temp (°C), w kg/kg
+
+/* ── wind helpers ── */
+const uvFrom=(dir,spd)=>({u:-spd*Math.sin(dir*Math.PI/180), v:-spd*Math.cos(dir*Math.PI/180)}); // m/s als spd m/s
+
+/* ═══════════════════════════════════════════════════════════════════════
+   VOORBEELDPROFIELEN  (fysisch consistent)  — p[hPa],t,td[°C],dir[°],spd[kt]
+   ═══════════════════════════════════════════════════════════════════════ */
+const SCEN = [
+ { id:"onweer", name:"Zomerse onweersbui — CAPE & vocht",
+   src:"HARMONIE (model)", stn:"De Bilt (260)", run:"vandaag 06 UTC", valid:"+9u · 15 UTC", elev:2,
+   note:"Warme, vochtige grenslaag onder een conditioneel-instabiele troposfeer; klassieke namiddag-onweersbui.",
+   data:[
+    [1013,28,19,200,8],[1000,26.5,18.5,205,10],[950,22.5,17,215,14],[900,19,15.5,220,18],
+    [850,16,13,225,22],[800,12,10,230,26],[700,4,2,235,30],[600,-4,-7,240,34],
+    [500,-13,-18,245,40],[400,-25,-32,250,48],[300,-42,-50,255,58],[250,-52,-60,255,62],
+    [200,-55,-66,250,60],[150,-58,-70,250,54],[100,-62,-75,250,48]]},
+
+ { id:"inversie", name:"Winterinversie & mist — stabiel",
+   src:"HARMONIE (model)", stn:"De Bilt (260)", run:"vandaag 00 UTC", valid:"+6u · 06 UTC", elev:2,
+   note:"Verzadigde, koude grenslaag onder een sterke temperatuurinversie; radiatiemist, geen convectie.",
+   data:[
+    [1024,2,2,120,4],[1020,3,2.5,130,5],[1000,6,0,140,8],[950,5,-3,150,12],
+    [900,3,-6,160,16],[850,1,-9,170,20],[700,-6,-18,190,26],[600,-13,-25,200,32],
+    [500,-22,-33,210,38],[400,-34,-45,220,44],[300,-50,-58,230,52],[250,-55,-63,230,54],
+    [200,-56,-66,225,50],[150,-58,-70,222,47],[100,-60,-75,220,44]]},
+
+ { id:"buiig", name:"Buiige koudeluchtadvectie — winterse buien",
+   src:"Radiosonde 06260", stn:"De Bilt (260)", run:"vandaag 12 UTC", valid:"waarneming", elev:2,
+   note:"Post-frontale, onstabiele koude lucht met laag vriesniveau; hagel-/graupelbuien en windstoten.",
+   data:[
+    [1008,9,6,280,18],[1000,8.5,6,285,20],[950,5,3,290,24],[900,2,0.5,295,28],
+    [850,-1,-3,300,30],[800,-4,-6,300,32],[700,-11,-14,305,34],[600,-20,-24,305,36],
+    [500,-30,-35,300,40],[400,-43,-49,300,46],[300,-54,-60,295,50],[250,-55,-62,290,48],
+    [200,-54,-64,285,44],[150,-56,-68,282,42],[100,-58,-72,280,38]]},
+
+ { id:"severe", name:"Zwaar onweer met windschering — supercel",
+   src:"HARMONIE (model)", stn:"Zuid-Limburg", run:"vandaag 06 UTC", valid:"+12u · 18 UTC", elev:80,
+   note:"Zeer hoge CAPE met sterk draaiende windschering; omgeving voor supercellen, grote hagel en windhozen.",
+   data:[
+    [1010,30,21,160,12],[1000,28.5,20.5,170,16],[950,24,19,185,22],[900,20,17.5,200,28],
+    [850,17,15,215,34],[800,13,12,225,40],[700,5,3,240,48],[600,-3,-9,250,56],
+    [500,-12,-20,255,64],[400,-24,-34,258,72],[300,-41,-50,260,82],[250,-51,-60,260,86],
+    [200,-56,-66,258,80],[150,-59,-70,256,74],[100,-62,-76,255,68]]},
+];
+
+/* ═══════════════════════════════════════════════════════════════════════
+   OMGEVINGSPROFIEL — fijn grid + hoogte-integratie (hydrostatisch)
+   ═══════════════════════════════════════════════════════════════════════ */
+function buildEnv(raw){
+  const finite=x=>typeof x==='number'&&Number.isFinite(x);
+  const seen=new Set();
+  const lv=raw.filter(r=>r&&r.slice(0,3).every(finite)&&r[0]>0&&r[1]>-150&&r[1]<70&&r[2]>-150)
+    .map(r=>({p:r[0],t:r[1],td:Math.min(r[1],r[2]),dir:finite(r[3])?r[3]:NaN,spd:finite(r[4])&&r[4]>=0?r[4]*KT:NaN}))
+    .sort((a,b)=>b.p-a.p).filter(s=>{const k=s.p.toFixed(4);if(seen.has(k))return false;seen.add(k);return true;});
+  if(lv.length<4)throw new Error('onvoldoende geldige temperatuur- en vochtniveaus');
+  const Psfc=lv[0].p,Ptop=lv.at(-1).p;
+  const missing={p:NaN,t:NaN,td:NaN,u:NaN,v:NaN,spd:NaN,dir:NaN,w:NaN,tv:NaN};
+  function interp(P){
+    if(P>Psfc+1e-6||P<Ptop-1e-6)return {...missing,p:P};
+    let i=0;while(i<lv.length-2&&lv[i+1].p>P)i++;
+    const a=lv[i],b=lv[i+1],f=Math.max(0,Math.min(1,Math.log(P/a.p)/Math.log(b.p/a.p)));
+    const ua=uvFrom(a.dir,a.spd),ub=uvFrom(b.dir,b.spd);
+    const u=f===0?ua.u:f===1?ub.u:ua.u+f*(ub.u-ua.u);
+    const v=f===0?ua.v:f===1?ub.v:ua.v+f*(ub.v-ua.v);
+    const t=a.t+f*(b.t-a.t),td=a.td+f*(b.td-a.td),w=wFromTd(td,P);
+    return {p:P,t,td,u,v,spd:Math.hypot(u,v),dir:(Math.atan2(-u,-v)*180/Math.PI+360)%360,w,tv:virtC(t,w)};
+  }
+  // Bewaar alle oorspronkelijke niveaus: dunne inversies mogen niet verdwijnen.
+  const pressures=lv.map(s=>s.p);
+  for(let i=0;i<=720;i++)pressures.push(Math.exp(Math.log(Psfc)+Math.log(Ptop/Psfc)*i/720));
+  for(const p of [Psfc-100,Psfc-300,850,700,500,100])if(p>=Ptop&&p<=Psfc)pressures.push(p);
+  const grid=[...new Set(pressures.map(p=>+p.toFixed(7)))].sort((a,b)=>b-a).map(interp);
+  grid[0].z=0;
+  for(let i=1;i<grid.length;i++)grid[i].z=grid[i-1].z+Rd*((grid[i].tv+grid[i-1].tv)/2+K0)/G*Math.log(grid[i-1].p/grid[i].p);
+  const zAtP=P=>{
+    if(P>Psfc+1e-5||P<Ptop-1e-5)return NaN;
+    let i=0;while(i<grid.length-2&&grid[i+1].p>P)i++;
+    const a=grid[i],b=grid[i+1],f=Math.max(0,Math.min(1,Math.log(P/a.p)/Math.log(b.p/a.p)));
+    return a.z+f*(b.z-a.z);
+  };
+  const pAtZ=z=>{
+    if(z<0||z>grid.at(-1).z)return NaN;
+    let i=0;while(i<grid.length-2&&grid[i+1].z<z)i++;
+    const a=grid[i],b=grid[i+1],f=(z-a.z)/(b.z-a.z);
+    return a.p*Math.pow(b.p/a.p,f);
+  };
+  const windAtZ=z=>interp(pAtZ(z));
+  const windComplete=lv.every(s=>Number.isFinite(s.dir)&&Number.isFinite(s.spd));
+  return {lv,grid,Psfc,Ptop,interp,envT:P=>interp(P).t,envTd:P=>interp(P).td,zAtP,pAtZ,windAtZ,windComplete};
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   PAKKETSTIJGING + CAPE/CIN/LCL/LFC/EL  (met virt.temp optie)
+   ═══════════════════════════════════════════════════════════════════════ */
+function parcelAscent(env,P0,T0,Td0,useVirt=true){
+  Td0=Math.min(T0,Td0);
+  const {Plcl,Tlcl}=lclLevel(P0,T0,Td0),w0=wFromTd(Td0,P0),top=Math.max(100,env.Ptop);
+  if(P0<=top)throw new Error('profiel te ondiep voor pakketberekening');
+  const pressures=[P0,top,...env.grid.filter(s=>s.p<P0&&s.p>top).map(s=>s.p)];
+  if(Plcl>=top&&Plcl<=P0)pressures.push(Plcl);
+  if(500>=top&&500<=P0)pressures.push(500);
+  const pts=[...new Set(pressures)].sort((a,b)=>b-a);
+  let path=[],Tmoist=Tlcl,Pprev=Plcl;
+  for(const P of pts){
+    let Tk,wpar;
+    if(P>=Plcl){Tk=dryTk(T0+K0,P0,P);wpar=w0;}
+    else{Tmoist=moistStep(Tmoist,Pprev,P);Pprev=P;Tk=Tmoist;wpar=wsat(Tk-K0,P);}
+    const Tc=Tk-K0,e=env.interp(P),tvPar=useVirt?virtC(Tc,wpar):Tc,tvEnv=useVirt?e.tv:e.t;
+    path.push({P,z:env.zAtP(P),Tpar:Tc,Tenv:e.t,tvPar,tvEnv,plotPar:tvPar,plotEnv:tvEnv,buoy:tvPar-tvEnv});
+  }
+  // Exacte nuldoorgangen in ln(p) toevoegen voor integratie én arcering.
+  const dense=[];
+  for(let i=0;i<path.length;i++){
+    const a=path[i-1],b=path[i];
+    if(a&&a.buoy*b.buoy<0){
+      const f=-a.buoy/(b.buoy-a.buoy),c={};
+      for(const k of Object.keys(a))c[k]=a[k]+f*(b[k]-a[k]);
+      c.P=a.P*Math.pow(b.P/a.P,f);c.z=env.zAtP(c.P);c.buoy=0;dense.push(c);
+    }
+    dense.push(b);
+  }
+  path=dense;
+  let lfcP=null,elP=null;
+  for(let i=0;i<path.length-1;i++){
+    const a=path[i],b=path[i+1];
+    if(a.P<=Plcl+1e-6&&a.buoy>=-1e-8&&b.buoy>0){lfcP=a.P;break;}
+  }
+  if(lfcP!==null){
+    for(let i=1;i<path.length;i++){
+      const a=path[i-1],b=path[i];
+      if(b.P<lfcP&&a.buoy>0&&b.buoy<=0)elP=b.P;
+    }
+    if(path.at(-1).buoy>0)elP=null; // ontbrekende EL blijft onbekend, geen verzonnen top
+  }
+  let cape=0,cin=0;
+  const limit=elP??top;
+  if(lfcP!==null)for(let i=1;i<path.length;i++){
+    const a=path[i-1],b=path[i],mid=Math.sqrt(a.P*b.P);
+    const energy=Rd*(a.buoy+b.buoy)/2*Math.log(a.P/b.P);
+    if(mid<=lfcP&&mid>=limit)cape+=energy;
+    else if(mid>lfcP)cin+=energy;
+  }
+  const p500=path.find(s=>s.P===500);
+  return {path,Plcl,Tlcl:Tlcl-K0,lclZ:env.zAtP(Plcl),lfcP,lfcZ:lfcP===null?null:env.zAtP(lfcP),
+    elP,elZ:elP===null?null:env.zAtP(elP),cape:Math.max(0,cape),cin:Math.min(0,cin),
+    li:p500?p500.Tenv-p500.Tpar:NaN,w0,startP:P0,topP:top,
+    openTop:lfcP!==null&&elP===null};
+}
+
+/* ── afgeleide indices ── */
+function indices(env, scen){
+  const g=env.grid, at=P=>env.interp(P);
+  const T=(P)=>env.envT(P), Td=(P)=>env.envTd(P);
+  const Psfc=env.Psfc;
+  // SB pakket
+  const sfc=g[0];
+  const sb=parcelAscent(env,Psfc,sfc.t,sfc.td,STATE.virt);
+  // ML pakket (onderste 100 hPa): gemiddelde POTENTIËLE temp + mengverh., teruggebracht naar Psfc
+  const layer=g.filter(s=>s.p>=Psfc-100-1e-6);
+  let thsum=0,wsum=0;
+  for(let i=1;i<layer.length;i++){
+    const a=layer[i-1],b=layer[i],dp=a.p-b.p;
+    thsum+=(thetaK(a.t,a.p)+thetaK(b.t,b.p))/2*dp;
+    wsum+=(a.w+b.w)/2*dp;
+  }
+  const depth=layer[0].p-layer.at(-1).p;
+  const mlW=depth>=99.99?wsum/depth:NaN;
+  const mlT = thsum/depth*Math.pow(Psfc/1000,KAPPA)-K0;   // mean-theta → temp op launch-druk
+  const mlTd = tdFromW(mlW,Psfc);                        // dauwpunt op launch-druk (w0==mean-w)
+  const ml=Number.isFinite(mlW)?parcelAscent(env,Psfc,mlT,mlTd,STATE.virt):
+    {...sb,path:[],cape:NaN,cin:NaN,li:NaN,lclZ:NaN,lfcZ:null,elZ:null};
+  // MU pakket (hoogste theta-e in onderste 300 hPa)
+  let best=g[0], bestThe=-1;
+  for(const s of g){ if(s.p<Psfc-300) break;
+    const the=thetaEK(s.p,s.t,s.td); if(the>bestThe){bestThe=the;best=s;} }
+  const mu=parcelAscent(env,best.p,best.t,best.td,STATE.virt);
+  // klassieke indices
+  const K = (T(850)-T(500)) + Td(850) - (T(700)-Td(700));
+  const TT= (T(850)-T(500)) + (Td(850)-T(500));
+  // PWAT
+  let pw=0; for(let i=1;i<g.length;i++){ const wm=(g[i].w+g[i-1].w)/2; pw+=wm*(g[i-1].p-g[i].p)*100/G; } // kg/m2 ~ mm
+  // vriesniveau & wet-bulb zero
+  const frz = crossZ(g,'t'); const wbz = crossZ(g,'tw');
+  // wind shear & SRH (m/s → kt)
+  const w0=env.windAtZ(0), w1=env.windAtZ(1000), w3=env.windAtZ(3000), w6=env.windAtZ(6000);
+  const shr = (a,b)=>env.windComplete?Math.hypot(b.u-a.u,b.v-a.v)/KT:NaN;
+  const sh01=shr(w0,w1), sh03=shr(w0,w3), sh06=shr(w0,w6);
+  // Bunkers RM + SRH
+  const bunk=bunkers(env); const srh01=srh(env,0,1000,bunk), srh03=srh(env,0,3000,bunk);
+  // composieten (indicatief) — SPC-stijl begrensde termen
+  const bwd=sh06*KT;                                                   // 0-6 km bulk shear, m/s
+  const scpShear = bwd<10?0: Math.min(bwd/20,1.0);
+  const scp = Math.max(0,mu.cape/1000)*(Math.max(0,srh03)/50)*scpShear;
+  const stpShear = bwd<12.5?0: bwd>30?1.5: bwd/20;
+  const stpLCL = sb.lclZ==null?0: sb.lclZ<1000?1: sb.lclZ>2000?0: (2000-sb.lclZ)/1000;
+  const stp = Math.max(0,sb.cape/1500)*stpLCL*(Math.max(0,srh01)/150)*stpShear; // STP vaste laag, zonder CIN-term
+  // DCAPE
+  const dc = dcape(env);
+  // ── Zwaar weer: hagel (SHIP) + valwind-windstoot (DCAPE) ──
+  const z5=env.zAtP(500), z7=env.zAtP(700);
+  const lr75=(T(700)-T(500))/Math.max((z5-z7)/1000,0.1);              // lapse-rate 700-500, °C/km
+  const mumr=Math.min(13.6,Math.max(11,mu.w0*1000));                                          // MU-mengverhouding, g/kg
+  const shrC=Math.min(27,Math.max(7,bwd));                            // 0-6 km schering, m/s (cap 7-27)
+  let ship=mu.cape*mumr*lr75*Math.max(5.5,-T(500))*shrC/42e6;                     // SPC Significant Hail Parameter
+  if(mu.cape<1300) ship*=mu.cape/1300;
+  if(lr75<5.8) ship*=lr75/5.8;
+  if(frz!=null && frz<2400) ship*=frz/2400;
+  ship=Math.max(0,ship);
+  // Dezelfde Bunkers-vector voor hodograaf, tabel en heliciteit.
+  const mean6=meanWind(env,0,6000),RM=bunk,LM={u:2*mean6.u-RM.u,v:2*mean6.v-RM.v};
+  // Bewegingsrichting is NAAR; windvanen gebruiken VAN.
+  const dsp=w=>({u:w.u,v:w.v,dir:Math.round((Math.atan2(w.u,w.v)*180/Math.PI+360)%360)%360,kt:Math.round(Math.hypot(w.u,w.v)/KT)});
+  const motion={mean:dsp(mean6),left:dsp(LM),right:dsp(RM)};
+  // ── extra indices ──
+  const bli=mu.li;                                                    // Best Lifted Index (meest onstabiel)
+  const ehi=sb.cape*Math.max(0,srh03)/160000;                         // Energy-Helicity Index 0-3
+  const capeshear=Math.sqrt(2*mu.cape)*bwd;                          // WMAXSHEAR (m²/s²)
+  // Tconv & CCL
+  const {ccl,tconv}=cclTconv(env,sfc.td,Psfc);
+  return {sb,ml,mu,K,TT,pw,frz,wbz,sh01,sh03,sh06,srh01,srh03,scp,stp,dcape:dc,ccl,tconv,bunk,
+          ship,lr75,bli,ehi,capeshear,motion,sfcT:sfc.t,
+          w0,w1,w3,w6, mlT,mlTd, muP:best.p};
+}
+function crossZ(g,kind){ // hoogte waar t of wet-bulb 0°C passeert (eerste van onder)
+  const v0=kind==='tw'?wetbulb(g[0].t,g[0].td,g[0].p):g[0].t;
+  if(v0<0) return g[0].z;   // oppervlak al onder nul (winter) → niveau = grond, geen "—"
+  for(let i=1;i<g.length;i++){
+    const va=kind==='tw'?wetbulb(g[i-1].t,g[i-1].td,g[i-1].p):g[i-1].t;
+    const vb=kind==='tw'?wetbulb(g[i].t,g[i].td,g[i].p):g[i].t;
+    if(va>=0&&vb<0){ const f=va/(va-vb); return g[i-1].z+f*(g[i].z-g[i-1].z); }
+  }
+  return null;
+}
+function wetbulb(Tc,Tdc,P){
+  if(Tdc>=Tc)return Tc;
+  // Normand: droog naar LCL, vervolgens verzadigd terug naar oorspronkelijke druk.
+  const {Plcl,Tlcl}=lclLevel(P,Tc,Tdc);
+  return moistStep(Tlcl,Plcl,P,Math.max(8,Math.ceil(Math.abs(Math.log(P/Plcl))*80)))-K0;
+}
+function meanWind(env,z0,z1){
+  if(!env.windComplete||!Number.isFinite(env.pAtZ(z1)))return {u:NaN,v:NaN};
+  const levels=[z0,...env.grid.filter(s=>s.z>z0&&s.z<z1).map(s=>s.z),z1];
+  let u=0,v=0;
+  for(let i=1;i<levels.length;i++){
+    const a=env.windAtZ(levels[i-1]),b=env.windAtZ(levels[i]),dz=levels[i]-levels[i-1];
+    u+=(a.u+b.u)/2*dz;v+=(a.v+b.v)/2*dz;
+  }
+  return {u:u/(z1-z0),v:v/(z1-z0)};
+}
+function bunkers(env){
+  const mean=meanWind(env,0,6000),lo=meanWind(env,0,500),hi=meanWind(env,5500,6000);
+  const du=hi.u-lo.u,dv=hi.v-lo.v,mag=Math.hypot(du,dv);
+  if(!Number.isFinite(mag)||mag<1e-6)return {u:NaN,v:NaN};
+  return {u:mean.u+7.5*dv/mag,v:mean.v-7.5*du/mag};
+}
+
+function srh(env,z0,z1,c){
+  if(!env.windComplete||!Number.isFinite(env.pAtZ(z1))||!Number.isFinite(c.u))return NaN;
+  const heights=[z0,...env.grid.filter(s=>s.z>z0&&s.z<z1).map(s=>s.z),z1];
+  let sum=0,prev=env.windAtZ(z0);
+  for(let i=1;i<heights.length;i++){
+    const next=env.windAtZ(heights[i]);
+    sum+=(next.u-c.u)*(prev.v-c.v)-(next.v-c.v)*(prev.u-c.u);prev=next;
+  }
+  return sum;
+}
+
+function dcape(env){
+  const g=env.grid;  // p aflopend: g[0]=oppervlak
+  if(env.Psfc<700||env.Ptop>500)return NaN;
+  // bronniveau = laagste theta-e in de 700–500 hPa laag (laagste theta-e)
+  let iSrc=-1, best=1e9;
+  for(let i=0;i<g.length;i++){ const s=g[i]; if(s.p>700) continue; if(s.p<500) break;
+    const the=thetaEK(s.p,s.t,s.td);
+    if(the<best){ best=the; iSrc=i; } }
+  if(iSrc<1) return 0;
+  const src=g[iSrc];
+  // pakket verzadigd op src (wet-bulb temp), daal natadiabaat omlaag naar oppervlak
+  let Tk=wetbulb(src.t,src.td,src.p)+K0, Pp=src.p, d=0;
+  let tvPar=virtC(Tk-K0,wsat(Tk-K0,src.p));
+  for(let i=iSrc-1;i>=0;i--){                    // van src omlaag naar oppervlak
+    const s=g[i], prev=g[i+1];
+    Tk=moistStep(Tk,Pp,s.p); Pp=s.p;
+    const tvParNew=virtC(Tk-K0,wsat(Tk-K0,s.p));
+    const dz=prev.z-s.z; if(dz<=0){ tvPar=tvParNew; continue; }
+    const bm=((prev.tv-tvPar)+(s.tv-tvParNew))/2;   // omgeving warmer dan dalend pakket
+    d += G*bm/(((prev.tv+s.tv)/2)+K0)*dz;
+    tvPar=tvParNew;
+  }
+  return Math.max(0,d);
+}
+function cclTconv(env,Tdsfc,Psfc){
+  const w=wFromTd(Tdsfc,Psfc),g=env.grid,d=s=>tdFromW(w,s.p)-s.t;
+  for(let i=1;i<g.length;i++){
+    const a=g[i-1],b=g[i],da=d(a),db=d(b);
+    if(da<=0&&db>0){
+      const f=-da/(db-da),P=a.p*Math.pow(b.p/a.p,f);
+      return {ccl:env.zAtP(P),tconv:dryTk(tdFromW(w,P)+K0,P,Psfc)-K0};
+    }
+  }
+  return {ccl:null,tconv:null};
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   SKEW-T RENDERING
+   ═══════════════════════════════════════════════════════════════════════ */
+const SK={ Pbot:1050, Ptop:100, Tmin:-42, Tmax:42, skew:0.95,
+           mL:66, mR:130, mT:14, mB:38 };
+let cv, ctx, W,H, plotW,plotH, xL,xR,yT,yB, xPerDeg;
+let compactSkew=false;
+function setupCanvas(canvas, cssW, cssH){
+  const dpr=Math.min(window.devicePixelRatio||1, 2);
+  canvas.style.width=cssW+"px"; canvas.style.height=cssH+"px";
+  canvas.width=Math.round(cssW*dpr); canvas.height=Math.round(cssH*dpr);
+  const c=canvas.getContext("2d"); c.setTransform(dpr,0,0,dpr,0,0); return c;
+}
+const yP =P=>{ const f=(Math.log(P)-Math.log(SK.Pbot))/(Math.log(SK.Ptop)-Math.log(SK.Pbot)); return yB-f*plotH; };
+const xT =(T,P)=> xL + (T-SK.Tmin)*xPerDeg + (yB-yP(P))*SK.skew;
+
+function drawSkewT(env, parc){
+  const cssW=Math.max(260,Math.round(cv.parentElement.clientWidth||600));
+  compactSkew=cssW<560;
+  const cssH=Math.round(compactSkew?Math.max(390,cssW*1.06):Math.max(430,Math.min(580,window.innerHeight-235,cssW*0.72)));
+  ctx=setupCanvas(cv,cssW,cssH); W=cssW; H=cssH;
+  const mL=compactSkew?74:88, mR=compactSkew?(STATE.barbs?54:14):SK.mR;
+  const mB=compactSkew?42:SK.mB;
+  plotW=W-mL-mR; plotH=H-SK.mT-mB;
+  xL=mL; xR=W-mR; yT=SK.mT; yB=H-mB; xPerDeg=plotW/(SK.Tmax-SK.Tmin);
+  const cs=getComputedStyle(document.body);
+  const col=n=>cs.getPropertyValue(n).trim();
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle=col('--surface'); ctx.fillRect(0,0,W,H);
+
+  // clip plotgebied
+  ctx.save(); ctx.beginPath(); ctx.rect(xL,yT,plotW,plotH); ctx.clip();
+
+  const grid=col('--line'), gridSoft=col('--line-soft');
+  // ── isothermen (skew, elke 10°C) ──
+  ctx.lineWidth=1;
+  for(let T=-120;T<=50;T+=10){
+    ctx.beginPath(); ctx.strokeStyle= T===0? 'rgba(37,99,235,.5)': gridSoft;
+    ctx.moveTo(xT(T,SK.Pbot),yP(SK.Pbot)); ctx.lineTo(xT(T,SK.Ptop),yP(SK.Ptop)); ctx.stroke();
+  }
+  // ── droogadiabaten ──
+  if(STATE.dry){ ctx.strokeStyle=col('--dry'); ctx.globalAlpha=.55; ctx.lineWidth=1;
+    for(let th=-30;th<=200;th+=10){ ctx.beginPath(); let first=true;
+      for(let P=SK.Pbot;P>=SK.Ptop;P-=10){ const Tc=dryTk(th+K0,1000,P)-K0; const x=xT(Tc,P),y=yP(P);
+        if(x<xL-40||x>xR+80){ first=true; continue;} first?(ctx.moveTo(x,y),first=false):ctx.lineTo(x,y);} ctx.stroke(); }
+    ctx.globalAlpha=1; }
+  // ── natadiabaten ──
+  if(STATE.moist){ ctx.strokeStyle=col('--moist'); ctx.globalAlpha=.5; ctx.setLineDash([4,3]); ctx.lineWidth=1;
+    for(let tw=-20;tw<=32;tw+=4){ ctx.beginPath(); let first=true, Tk=tw+K0, Pp=1000;
+      for(let P=1000;P>=SK.Ptop;P-=10){ Tk=moistStep(Tk,Pp,P,3); Pp=P; const x=xT(Tk-K0,P),y=yP(P);
+        if(x<xL-40){ first=true; continue;} first?(ctx.moveTo(x,y),first=false):ctx.lineTo(x,y);} ctx.stroke(); }
+    ctx.setLineDash([]); ctx.globalAlpha=1; }
+  // ── mengverhoudinglijnen ──
+  if(STATE.mixr){ ctx.strokeStyle=col('--mixr'); ctx.globalAlpha=.7; ctx.setLineDash([1,4]); ctx.lineWidth=1.1;
+    const ws=[0.4,1,2,4,7,10,16,24];
+    for(const w of ws){ ctx.beginPath();
+      for(let P=SK.Pbot;P>=600;P-=10){ const Tc=tdFromW(w/1000,P); const x=xT(Tc,P),y=yP(P);
+        P===SK.Pbot?ctx.moveTo(x,y):ctx.lineTo(x,y);} ctx.stroke();
+      const Tc=tdFromW(w/1000,600), lx=xT(Tc,600);
+      if(lx<xR-8){ ctx.fillStyle=col('--mixr'); ctx.globalAlpha=.95;
+        ctx.font='700 9px "DM Mono", monospace'; ctx.textAlign='center';
+        ctx.fillText(w<1?w:''+w, lx, yP(600)-3); ctx.globalAlpha=.7; } }
+    ctx.setLineDash([]); ctx.globalAlpha=1; }
+
+  // ── CAPE / CIN vlakken (tussen getekende pakket- en temperatuurlijn) ──
+  if(STATE.parcel_ && parc?.path.length){ fillArea(parc.path, parc.lfcP, parc.elP); }
+  // ── temperatuur & dauwpunt ──
+  const prof=env.lv;
+  ctx.lineWidth=3.2; ctx.lineJoin='round'; ctx.lineCap='round';
+  drawProfile(prof,'td',col('--dew'));
+  drawProfile(prof,'t', col('--temp'));
+  // Bij virtuele-temperatuurcorrectie correspondeert de gestippelde lijn met
+  // de omgeving die voor buoyancy/CAPE/CIN is gebruikt.
+  if(STATE.virt && parc?.path.length){ drawPath(parc.path,'plotEnv',col('--virt-env'),1.2,[2,3]); }
+  // ── pakketcurve ──
+  if(STATE.parcel_ && parc?.path.length){
+    ctx.strokeStyle=col('--parcel'); ctx.lineWidth=2.4; ctx.setLineDash([6,4]); ctx.beginPath();
+    let first=true;
+    for(const p of parc.path){ if(p.P>env.Psfc)continue; const x=xT(p.plotPar,p.P),y=yP(p.P);
+      first?(ctx.moveTo(x,y),first=false):ctx.lineTo(x,y);} ctx.stroke(); ctx.setLineDash([]);
+    // LCL/LFC/EL markers
+    mark(parc.Plcl, xT(parc.Tlcl,parc.Plcl), 'LCL', col('--dew'));
+    if(parc.lfcP) mark(parc.lfcP, null, 'LFC', col('--parcel'));
+    if(parc.elP && parc.elP<parc.Plcl) mark(parc.elP, null, 'EL', col('--temp'));
+  }
+  ctx.restore(); // einde clip
+
+  // ── isobaren + labels ──
+  ctx.strokeStyle=grid; ctx.fillStyle=col('--muted'); ctx.lineWidth=1;
+  ctx.font='600 10px "DM Mono", monospace'; ctx.textAlign='right'; ctx.textBaseline='middle';
+  for(const P of [1000,900,850,700,600,500,400,300,250,200,150,100]){
+    const y=yP(P); ctx.globalAlpha=.5; ctx.beginPath(); ctx.moveTo(xL,y); ctx.lineTo(xR,y); ctx.stroke();
+    ctx.globalAlpha=1; ctx.fillStyle=col('--muted'); ctx.font='600 10px "DM Mono", monospace'; ctx.textAlign='right';
+    ctx.fillText(P, xL-44, y);
+    // hoogte in meters links (t/m modeltop, niet extrapoleren)
+    const z=env.zAtP(P); if(Number.isFinite(z)){ ctx.fillStyle=col('--soft');
+      ctx.font='500 8.5px "DM Mono",monospace'; ctx.fillText(Math.round(z)+'m', xL-4, y); }
+  }
+  // ── temperatuur-as onder ──
+  ctx.textAlign='center'; ctx.textBaseline='top'; ctx.fillStyle=col('--muted');
+  ctx.font='600 10px "DM Mono", monospace';
+  for(let T=SK.Tmin+2;T<=SK.Tmax;T+=10){ const x=xT(T,SK.Pbot); if(x<xL||x>xR)continue;
+    ctx.fillText(T, x, yB+5); }
+  ctx.textAlign='right'; ctx.fillText('hPa', xL-44, yB+20);
+  ctx.fillText('m AGL',xL-4,yB+20);
+  ctx.textAlign='left'; ctx.fillText('°C', xR+4, yB+20);
+  // frame
+  ctx.strokeStyle=col('--line'); ctx.lineWidth=1.2; ctx.strokeRect(xL,yT,plotW,plotH);
+
+  // ── windsnelheid-balken + windvanen ──
+  if(STATE.barbs){ if(!compactSkew) drawWindBars(env,col); drawBarbs(env,col); }
+}
+function drawWindBars(env,col){
+  const x0=xR+8, barW=52;
+  let mxk=25; for(const s of env.lv) if(Number.isFinite(s.spd))mxk=Math.max(mxk, s.spd/KT);
+  const scale=Math.min(150, Math.max(50, Math.ceil(mxk/25)*25));
+  const sx=v=> x0 + Math.min(v,scale)/scale*barW;
+  ctx.strokeStyle=col('--line-soft'); ctx.fillStyle=col('--soft'); ctx.textAlign='center'; ctx.textBaseline='alphabetic';
+  ctx.font='500 7.5px "DM Mono",monospace';
+  for(let v=25;v<=scale;v+=25){ ctx.globalAlpha=.45; ctx.beginPath(); ctx.moveTo(sx(v),yT); ctx.lineTo(sx(v),yB); ctx.stroke();
+    ctx.globalAlpha=1; ctx.fillText(v, sx(v), yT-4); }
+  ctx.strokeStyle=col('--line'); ctx.globalAlpha=.7; ctx.beginPath(); ctx.moveTo(x0,yT); ctx.lineTo(x0,yB); ctx.stroke(); ctx.globalAlpha=1;
+  ctx.fillStyle='#3b82f6'; ctx.textBaseline='middle';
+  let lastY=-99;
+  for(const s of env.lv){ if(s.p>env.Psfc||s.p<SK.Ptop) continue; const y=yP(s.p);
+    if(Math.abs(y-lastY)<2.6) continue;   // dunne balken, niet tegen elkaar bij dicht opeen niveaus
+    lastY=y; const w=sx(s.spd/KT)-x0;
+    if(w>0.5) ctx.fillRect(x0, y-0.55, w, 1.1); }
+}
+function drawProfile(prof,key,color){
+  ctx.strokeStyle=color; ctx.beginPath(); let first=true;
+  for(const s of prof){ const x=xT(s[key],s.p), y=yP(s.p); first?(ctx.moveTo(x,y),first=false):ctx.lineTo(x,y);}
+  ctx.stroke();
+}
+function drawPath(path,key,color,width=1.2,dash=[]){
+  ctx.save(); ctx.strokeStyle=color; ctx.lineWidth=width; ctx.setLineDash(dash); ctx.beginPath(); let first=true;
+  for(const s of path){ const x=xT(s[key],s.P), y=yP(s.P); first?(ctx.moveTo(x,y),first=false):ctx.lineTo(x,y); }
+  ctx.stroke(); ctx.restore();
+}
+function fillArea(path, lfcP, elP){
+  if(lfcP==null) return;
+  const cs=getComputedStyle(document.body);
+  const elEff = elP==null ? path[path.length-1].P : elP;
+  // CIN: grond → LFC, waar pakket kouder is dan omgeving
+  paintBand(path, p=> p.P>=lfcP && p.buoy<0, cs.getPropertyValue('--cin'));
+  // CAPE: strikt LFC → EL, waar pakket warmer is dan omgeving
+  paintBand(path, p=> p.P<=lfcP && p.P>=elEff && p.buoy>=0, cs.getPropertyValue('--cape'));
+}
+// vult de zone tussen pakket (Tpar) en omgeving (Tenv); interpoleert het exacte
+// snijpunt Tpar=Tenv aan begin/eind zodat de wig netjes op de lijnen sluit
+function paintBand(path, cond, fill){
+  ctx.fillStyle=fill.trim();
+  const pts=path.filter(p=>p.P<=SK.Pbot);
+  let seg=[];
+  const cross=(a,b)=>{ const da=a.buoy, db=b.buoy, f=da/(da-db);
+    return { P:Math.exp(Math.log(a.P)+f*(Math.log(b.P)-Math.log(a.P))),
+      plotPar:a.plotPar+f*(b.plotPar-a.plotPar), plotEnv:a.plotEnv+f*(b.plotEnv-a.plotEnv), buoy:0 }; };
+  const flush=()=>{ if(seg.length>=2){ ctx.beginPath();
+    ctx.moveTo(xT(seg[0].plotPar,seg[0].P),yP(seg[0].P));
+    for(let i=1;i<seg.length;i++) ctx.lineTo(xT(seg[i].plotPar,seg[i].P),yP(seg[i].P));
+    for(let i=seg.length-1;i>=0;i--) ctx.lineTo(xT(seg[i].plotEnv,seg[i].P),yP(seg[i].P));
+    ctx.closePath(); ctx.fill(); } seg=[]; };
+  const sign=p=> p.buoy;
+  for(let i=0;i<pts.length;i++){ const p=pts[i];
+    if(cond(p)){ if(!seg.length && i>0 && sign(pts[i-1])*sign(p)<0) seg.push(cross(pts[i-1],p)); seg.push(p); }
+    else { if(seg.length){ if(sign(pts[i-1])*sign(p)<0) seg.push(cross(pts[i-1],p)); flush(); } }
+  }
+  flush();
+}
+function mark(P,x,label,color){
+  const y=yP(P); ctx.save();
+  ctx.strokeStyle=color; ctx.setLineDash([2,2]); ctx.lineWidth=1; ctx.globalAlpha=.8;
+  ctx.beginPath(); ctx.moveTo(xL,y); ctx.lineTo(xL+34,y); ctx.stroke(); ctx.setLineDash([]);
+  ctx.globalAlpha=1; ctx.fillStyle=color; ctx.font='800 9.5px "DM Mono",monospace';
+  ctx.textAlign='left'; ctx.textBaseline='middle';
+  ctx.fillText(label, xL+3, y-6); ctx.restore();
+}
+function drawBarbs(env,col){
+  const x=xR+(compactSkew?29:100); ctx.strokeStyle=col('--ink'); ctx.fillStyle=col('--ink');
+  const levels=compactSkew?[1000,925,850,700,500,300,200,100]:[1000,925,850,700,600,500,400,300,250,200,150,100];
+  for(const P of levels){ if(P>env.Psfc||P<Math.max(SK.Ptop,env.Ptop)) continue; const w=env.interp(P); if(!Number.isFinite(w.spd))continue;
+    barb(x, yP(P), w.dir, w.spd/KT, col('--ink'),compactSkew?22:30); }
+}
+function barb(cx,cy,dir,ktspd,color,L=30){
+  const ang=dir*Math.PI/180;                     // staaf wijst naar waar de wind vandaan komt
+  const dx=Math.sin(ang), dy=-Math.cos(ang);    // eenheidsvector langs staaf
+  const px=-dy, py=dx, bl=compactSkew?7:10;       // loodrecht (barb-zijde), barb-lengte
+  ctx.save(); ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=1.4; ctx.lineCap='round'; ctx.lineJoin='round';
+  let spd=Math.round(ktspd/5)*5;
+  if(spd<3){ ctx.beginPath(); ctx.arc(cx,cy,3.2,0,7); ctx.stroke(); ctx.restore(); return; }
+  ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+dx*L,cy+dy*L); ctx.stroke();  // staaf
+  const nFlag=Math.floor(spd/50); spd-=nFlag*50;
+  const nFull=Math.floor(spd/10); spd-=nFull*10;
+  const nHalf=spd>=5?1:0;
+  const count=nFlag+nFull+nHalf;
+  let step=5; if(count*step>L-5) step=(L-5)/Math.max(count,1); // schaal zodat alles op de staaf past
+  let d=L;                                        // begin bij tip, loop naar station toe (nooit <0)
+  const pt=dd=>({x:cx+dx*dd, y:cy+dy*dd});
+  for(let i=0;i<nFlag;i++){ const a=pt(d), b=pt(d-step*0.9);
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(a.x+px*bl,a.y+py*bl); ctx.lineTo(b.x,b.y); ctx.closePath(); ctx.fill(); d-=step*1.05; }
+  for(let i=0;i<nFull;i++){ const a=pt(d);
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(a.x+px*bl+dx*step*0.5, a.y+py*bl+dy*step*0.5); ctx.stroke(); d-=step; }
+  if(nHalf){ if(nFlag===0&&nFull===0) d-=step*0.5; const a=pt(d);
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(a.x+px*bl*0.5+dx*step*0.25, a.y+py*bl*0.5+dy*step*0.25); ctx.stroke(); }
+  ctx.restore();
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   HODOGRAAF
+   ═══════════════════════════════════════════════════════════════════════ */
+function drawHodo(env, idx){
+  const c=document.getElementById('hodo'); const cssW=Math.max(240,Math.round(c.parentElement.clientWidth||320)),cssH=Math.min(230,Math.round(cssW*0.65));
+  const g=setupCanvas(c,cssW,cssH);
+  const cs=getComputedStyle(document.body), col=n=>cs.getPropertyValue(n).trim();
+  g.clearRect(0,0,cssW,cssH); const cx=cssW*0.5, cy=cssH*0.52;
+  // schaal: bepaal max wind 0-8km
+  let mx=20; for(let z=0;z<=Math.min(8000,env.grid.at(-1).z);z+=250){ const w=env.windAtZ(z); if(Number.isFinite(w.spd))mx=Math.max(mx,w.spd/KT); }
+  for(const w of Object.values(idx.motion))if(Number.isFinite(w.kt))mx=Math.max(mx,w.kt);
+  const R=Math.min(cssW,cssH)*0.44; const sc=R/(Math.ceil(mx/10)*10);
+  const X=(u)=>cx+u/KT*sc, Y=(v)=>cy-v/KT*sc;
+  // ringen
+  g.strokeStyle=col('--line'); g.fillStyle=col('--soft'); g.font='500 8.5px "DM Mono",monospace'; g.textAlign='center';
+  for(let r=10;r<=Math.ceil(mx/10)*10;r+=10){ g.globalAlpha=.6; g.beginPath(); g.arc(cx,cy,r*sc,0,7); g.stroke();
+    g.globalAlpha=1; g.fillText(r, cx+r*sc+9, cy+3); }
+  g.strokeStyle=col('--line-soft'); g.globalAlpha=.8;
+  g.beginPath(); g.moveTo(cx-R-10,cy); g.lineTo(cx+R+16,cy); g.moveTo(cx,cy-R-10); g.lineTo(cx,cy+R+10); g.stroke(); g.globalAlpha=1;
+  // hodograaf, gekleurd per laag
+  const segs=[[0,1000,'#e11d48'],[1000,3000,'#f59e0b'],[3000,6000,'#10b981'],[6000,8000,'#3b82f6']];
+  g.lineWidth=3; g.lineJoin='round';
+  for(const [z0,z1,c2] of segs){ g.strokeStyle=c2; g.beginPath(); let first=true;
+    for(let z=z0;z<=Math.min(z1,env.grid.at(-1).z);z+=200){ const w=env.windAtZ(z); if(!Number.isFinite(w.spd)){first=true;continue;} const x=X(w.u),y=Y(w.v); first?(g.moveTo(x,y),first=false):g.lineTo(x,y);} g.stroke(); }
+  // hoogtelabels
+  g.fillStyle=col('--ink'); g.font='700 8.5px "DM Mono",monospace';
+  for(const z of [0,1000,3000,6000]){ const w=env.windAtZ(z); if(!Number.isFinite(w.spd))continue; const x=X(w.u),y=Y(w.v);
+    g.beginPath(); g.arc(x,y,2.6,0,7); g.fill(); g.fillText((z/1000)+'km',x+6,y-4); }
+  // storm-motion-vectoren
+  const mo=idx.motion; if(mo){
+    const pt=(w,color,lab,r=3.2)=>{ if(!Number.isFinite(w.u)||!Number.isFinite(w.v))return; const x=X(w.u),y=Y(w.v);
+      g.fillStyle=color; g.beginPath(); g.arc(x,y,r,0,7); g.fill();
+      g.font='700 8px "DM Mono",monospace'; g.textAlign='left'; g.fillText(lab, x+5, y+3); };
+    pt(mo.mean,'#10b981','mean'); pt(mo.right,col('--ink'),'RM',3.6); pt(mo.left,col('--ink'),'LM',3.6);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   UI / STATE
+   ═══════════════════════════════════════════════════════════════════════ */
+const STATE={ parcel:'SB', dry:true, moist:true, mixr:true, parcel_:true, barbs:true, virt:true,
+              model:'harmonie', lat:52.10, lon:5.18, place:'De Bilt', hourIdx:0 };
+let ENV, IDX, META=null, LIVE=null;
+
+/* ═══════════════════════════════════════════════════════════════════════
+   LIVE DATA — Open-Meteo drukniveaus (AROME = HARMONIE-AROME core, ICON-D2, ECMWF)
+   ═══════════════════════════════════════════════════════════════════════ */
+const MODELS={
+  harmonie:{name:'HARMONIE', sub:'KNMI · 90 modelniveaus', kind:'harmonie'},
+  icond2:  {slug:'icon_d2', name:'ICON-D2', sub:'DWD · 2,2 km', days:2, kind:'om'},
+  ecmwf:   {slug:'ecmwf_ifs025', name:'ECMWF IFS', sub:'ECMWF · 0,25°', days:4, kind:'om'},
+};
+const FORCE_LIVE_DATA=new URLSearchParams(location.search).has('liveData');
+const HARM_URL = !FORCE_LIVE_DATA&&(location.hostname==='localhost'||location.hostname==='127.0.0.1')
+  ? '/harmonie_soundings.json' : 'https://data.weerlab.nl/harmonie-sounding/soundings.json';
+const HARM_STATIONS=[['debilt',52.10,5.18],['groningen',53.13,6.58],['twente',52.27,6.90],
+  ['maastricht',50.91,5.77],['schiphol',52.32,4.79],['vlissingen',51.44,3.60]];
+let HARM=null, HARM_T=0, CURSTEPS=[], METAC=null;
+const AUTO_REFRESH_MS=60*60*1000;
+let LAST_AUTO_REFRESH=Date.now(), AUTO_REFRESHING=false;
+const haversine=(la1,lo1,la2,lo2)=>{ const R=6371,r=Math.PI/180;
+  const dla=(la2-la1)*r, dlo=(lo2-lo1)*r;
+  const a=Math.sin(dla/2)**2+Math.cos(la1*r)*Math.cos(la2*r)*Math.sin(dlo/2)**2;
+  return 2*R*Math.asin(Math.sqrt(a)); };
+const LEVELS=[1000,975,950,925,900,850,800,700,600,500,400,300,250,200,150,100];
+const PVARS=['temperature','relative_humidity','wind_speed','wind_direction'];
+const PRESETS=[['De Bilt',52.10,5.18],['Schiphol',52.31,4.76],['Rotterdam',51.95,4.44],
+  ['Groningen',53.22,6.58],['Twente',52.27,6.90],['Maastricht',50.91,5.77],
+  ['Vlissingen',51.44,3.60],['Den Helder',52.96,4.76]];
+
+const val=(a,i)=> (a && a[i]!=null) ? a[i] : null;
+function tdFrom(T,rh){ if(!Number.isFinite(T)||!Number.isFinite(rh)||rh<=0)return NaN; rh=Math.min(100,rh); const e=rh/100*esat(T);
+  const l=Math.log(Math.max(e,1e-6)/6.112); return 243.5*l/(17.67-l); }
+
+async function fetchSounding(lat,lon,mkey){
+  const m=MODELS[mkey], vars=[];
+  for(const L of LEVELS) for(const v of PVARS) vars.push(v+'_'+L+'hPa');
+  vars.push('temperature_2m','relative_humidity_2m','wind_speed_10m','wind_direction_10m','surface_pressure','cape');
+  const url='https://om.weerlab.nl/om/forecast?latitude='+lat.toFixed(3)+'&longitude='+lon.toFixed(3)+
+    '&models='+m.slug+'&hourly='+vars.join(',')+'&wind_speed_unit=kn&timezone=UTC&forecast_days='+m.days+'&cell_selection=nearest';
+  const r=await fetch(url,{signal:AbortSignal.timeout(25000)}); if(!r.ok)throw new Error('Open-Meteo '+r.status); const j=await r.json();
+  if(j.error) throw new Error(j.reason||'API-fout'); if(!j.hourly||!j.hourly.time) throw new Error('geen data');
+  return {h:j.hourly, elev:j.elevation==null?0:j.elevation, glat:j.latitude, glon:j.longitude, model:m};
+}
+function rowsAt(D,i){
+  const h=D.h,rows=[],sp=val(h.surface_pressure,i),t2=val(h.temperature_2m,i);
+  const td2=tdFrom(t2,val(h.relative_humidity_2m,i));
+  if(!Number.isFinite(sp)||!Number.isFinite(t2)||!Number.isFinite(td2))throw new Error('grondniveau of grondvocht ontbreekt');
+  rows.push([sp,t2,td2,val(h.wind_direction_10m,i),val(h.wind_speed_10m,i)]);
+  for(const L of LEVELS){
+    if(L>=sp)continue;
+    const t=val(h['temperature_'+L+'hPa'],i),td=tdFrom(t,val(h['relative_humidity_'+L+'hPa'],i));
+    if(!Number.isFinite(t)||!Number.isFinite(td))continue;
+    rows.push([L,t,td,val(h['wind_direction_'+L+'hPa'],i),val(h['wind_speed_'+L+'hPa'],i)]);
+  }
+  return rows;
+}
+
+async function geocode(q){
+  const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(q)+'&count=1&language=nl&format=json',{signal:AbortSignal.timeout(15000)});
+  if(!r.ok)throw new Error('plaatszoekdienst niet bereikbaar');
+  const j=await r.json(); if(!j.results||!j.results.length) throw new Error('plaats niet gevonden');
+  const g=j.results[0];
+  return {lat:g.latitude, lon:g.longitude, name:g.name+(g.country_code&&g.country_code!=='NL'?' ('+g.country_code+')':'')};
+}
+const WD=['zo','ma','di','wo','do','vr','za'], MO=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
+function fmtTime(iso){ const [d,t]=iso.split('T'); const p=d.split('-').map(Number);
+  const wd=WD[new Date(p[0],p[1]-1,p[2]).getDay()]; return wd+' '+p[2]+' '+MO[p[1]-1]+' · '+t.slice(0,2)+' UTC'; }
+const isoMs=iso=>Date.parse(/(?:Z|[+-]\d{2}:\d{2})$/.test(iso)?iso:iso+'Z');
+const leadHours=iso=>Math.round((isoMs(iso)-Date.now())/3600000);
+
+function setPill(cls,txt){ const p=document.getElementById('statusPill'); p.className='pill '+cls; p.textContent=txt; }
+function showLoad(msg,err){ const l=document.getElementById('loadmsg'); l.textContent=msg; l.className='loadmsg'+(err?' err':''); l.style.display='grid'; }
+function hideLoad(){ document.getElementById('loadmsg').style.display='none'; }
+
+function applyRows(rows, meta){
+  META=meta; const raw=rows.map(r=>r.slice()); raw.elev=meta.elev||0;
+  ENV=buildEnv(raw);IDX=indices(ENV,meta);renderAll();document.getElementById('pngBtn').disabled=false;
+}
+const stepRows=s=> s.rows || rowsAt(LIVE, s.i);   // HARMONIE: kant-en-klaar; OM: uit arrays
+
+function buildStepUI(){
+  const sel=document.getElementById('timeSel'); sel.innerHTML='';
+  CURSTEPS.forEach((s,pos)=>sel.add(new Option(fmtTime(s.iso)+(s.lead!=null?'  (run +'+s.lead+'u)':''),pos)));
+  const rng=document.getElementById('scrubRange'); rng.min=0; rng.max=Math.max(0,CURSTEPS.length-1);
+  // stap met valid-tijd dichtst bij nu (s.lead is bij HARMONIE model-lead, geen uren-vanaf-nu)
+  let best=-1,bd=1e9; CURSTEPS.forEach((s,pos)=>{ const dh=leadHours(s.iso); if(dh>=0 && dh<bd){bd=dh;best=pos;} });
+  STATE.hourIdx = best>=0? best : CURSTEPS.length-1;   // alles in het verleden → recentste stap
+}
+function gotoHour(pos){                           // pos = index in CURSTEPS
+  if(!CURSTEPS.length) return;
+  pos=Math.max(0,Math.min(CURSTEPS.length-1,pos)); STATE.hourIdx=pos;
+  document.getElementById('timeSel').value=pos; document.getElementById('scrubRange').value=pos;
+  document.getElementById('scrubPrev').disabled = pos<=0;
+  document.getElementById('scrubNext').disabled = pos>=CURSTEPS.length-1;
+  try{renderLive();}catch(e){clearProfile();showLoad('Profiel niet beschikbaar: '+e.message,true);setPill('err','● geen profiel');}
+}
+function scrubStep(d){ gotoHour(STATE.hourIdx+d); }
+
+function renderLive(){
+  document.getElementById('scrub').style.display='flex';
+  const s=CURSTEPS[STATE.hourIdx], M=METAC; if(!s||!M){ showLoad('Geen tijdstap.',true); return; }
+  const rows=stepRows(s);
+  if(rows.length<4){ clearProfile();showLoad('Onvoldoende niveaus voor dit model hier.',true);setPill('err','● geen profiel');return; }
+  const lab=fmtTime(s.iso)+(s.lead!=null?' (run +'+s.lead+'u)':'');
+  document.getElementById('scrubLab').textContent=lab;
+  if(M.staleH) setPill('err','● VEROUDERDE RUN · '+M.staleH+'u oud');
+  else if(isoMs(s.iso)<Date.now()-3*3600000)setPill('err','● VERLEDEN · '+M.modelName);
+  else setPill('live','● MODEL · '+M.modelName);
+  // header toont de gekozen plaats; het kernstation komt als suffix als er gesnapt is
+  const core = (M.core && M.core!==STATE.place) ? M.core : null;
+  applyRows(rows, { src:M.modelName+' · '+M.modelSub, stn:STATE.place, core, coreKm:M.coreKm, live:true, elev:M.elev,
+    glat:M.glat, glon:M.glon, valid:lab+(M.runLabel?' · run '+M.runLabel:''), note:M.note });
+  hideLoad();
+}
+let LOAD_ID=0,SEARCH_ID=0;
+function clearProfile(){
+  ENV=null;IDX=null;META=null;
+  CURSTEPS=[];METAC=null;
+  for(const id of ['idxTable','interp','motionBox','profileNote'])document.getElementById(id).textContent='';
+  document.getElementById('scrubLab').textContent='—';
+  document.getElementById('timeSel').disabled=true;
+  document.getElementById('scrubRange').disabled=true;
+  document.getElementById('scrubPrev').disabled=true;
+  document.getElementById('scrubNext').disabled=true;
+  document.getElementById('proHead').textContent='Profiel laden…';
+  for(const id of ['skewt','hodo']){const c=document.getElementById(id);c.getContext('2d').clearRect(0,0,c.width,c.height);}
+  document.getElementById('pngBtn').disabled=true;
+}
+async function loadLive(){
+  const id=++LOAD_ID,snapshot={...STATE};
+  clearProfile();showLoad('Modelprofiel laden…');setPill('live','● laden…');
+  CURSTEPS=[];LIVE=null;METAC=null;
+  document.getElementById('timeSel').innerHTML='<option>Laden…</option>';
+  document.getElementById('timeSel').disabled=true;
+  document.getElementById('scrubPrev').disabled=true;document.getElementById('scrubNext').disabled=true;
+  document.getElementById('scrubRange').disabled=true;
+  try{
+    const result=MODELS[snapshot.model].kind==='harmonie'?await loadHarmonie(snapshot):await loadOM(snapshot);
+    if(id!==LOAD_ID)return;
+    LIVE=result.live;CURSTEPS=result.steps;METAC=result.meta;
+    if(!CURSTEPS.length)throw new Error('geen beschikbare tijdstappen');
+    document.getElementById('timeSel').disabled=false;document.getElementById('scrubRange').disabled=false;
+    buildStepUI();gotoHour(STATE.hourIdx);
+  }catch(e){
+    if(id!==LOAD_ID)return;
+    clearProfile();showLoad('Geen data: '+e.message,true);setPill('err','● geen data');
+    document.getElementById('proHead').textContent='Geen profiel beschikbaar';
+    document.getElementById('timeSel').innerHTML='<option>Geen data</option>';
+  }
+}
+async function loadOM(selection){
+  const live=await fetchSounding(selection.lat,selection.lon,selection.model);
+  const steps=live.h.time.map((iso,i)=>({iso,i,lead:null})).filter(s=>isoMs(s.iso)>=Date.now()-2*3600000);
+  return {live,steps,meta:{modelName:live.model.name,modelSub:live.model.sub,elev:live.elev,
+    glat:live.glat,glon:live.glon,runLabel:'',
+    note:'ICON-D2 via Open-Meteo · beperkte drukniveaus. Hoogten ≈ AGL. Een modelrun-tijd is niet beschikbaar; tijden zijn geldigheid in UTC.'}};
+}
+function nearestHarmStation(lat,lon){
+  return HARM_STATIONS.reduce((best,s)=>haversine(lat,lon,s[1],s[2])<haversine(lat,lon,best[1],best[2])?s:best)[0];
+}
+async function loadHarmonie(selection){
+  let data=HARM;
+  if(!data||Date.now()-HARM_T>600000){
+    const r=await fetch(HARM_URL,{cache:'no-store',signal:AbortSignal.timeout(25000)});
+    if(!r.ok)throw new Error('HARMONIE '+r.status);
+    data=await r.json();HARM=data;HARM_T=Date.now();
+  }
+  const st=data.stations?.[nearestHarmStation(selection.lat,selection.lon)];
+  if(!st?.times?.length)throw new Error('station leeg');
+  const dkm=haversine(selection.lat,selection.lon,st.lat,st.lon);
+  const steps=st.times.filter(t=>Array.isArray(t.data)&&Number.isFinite(isoMs(t.valid)))
+    .map(t=>({iso:t.valid,lead:t.lead,rows:t.data})).sort((a,b)=>isoMs(a.iso)-isoMs(b.iso));
+  const runMs=data.run_iso?isoMs(data.run_iso):Date.UTC(+data.run?.slice(0,4),+data.run?.slice(4,6)-1,+data.run?.slice(6,8),+data.run?.slice(8,10));
+  const ageH=Number.isFinite(runMs)?Math.round((Date.now()-runMs)/3600000):999;
+  const rl=data.run?data.run.slice(6,8)+'-'+data.run.slice(4,6)+' '+data.run.slice(8,10)+' UTC':'onbekend';
+  return {live:null,steps,meta:{modelName:'HARMONIE',modelSub:'KNMI · modelniveaus',elev:0,
+    glat:st.gridlat,glon:st.gridlon,runLabel:rl,core:st.name,coreKm:Math.round(dkm),staleH:ageH>18?ageH:0,
+    note:'HARMONIE · '+st.name+' · '+data.nlev+' beschikbare niveaus. Start op laagste modelniveau; hoogten benaderen AGL.'+
+      (dkm>25?' Gekozen plaats ligt circa '+Math.round(dkm)+' km van dit kernstation; ICON-D2 biedt een lokaal gridpunt.':'')}};
+}
+function loadSample(i){
+  ++LOAD_ID;++SEARCH_ID;
+  const sc=SCEN[i];setPill('demo','● SYNTHETISCH VOORBEELD');CURSTEPS=[];METAC=null;
+  document.getElementById('timeSel').innerHTML='<option>voorbeeld</option>';
+  document.getElementById('scrub').style.display='none';   // geen tijdas bij voorbeeld
+  applyRows(sc.data.map(r=>r.slice()), {src:'Synthetisch voorbeeld',stn:sc.name,valid:'geen actuele verwachting',elev:sc.elev,live:false,note:'Didactisch, synthetisch profiel; geen modeluitvoer of ballonwaarneming.'});
+  hideLoad();
+}
+
+async function refreshLatestRun(){
+  if(AUTO_REFRESHING || document.getElementById('scenSel').value!=='') return;
+  AUTO_REFRESHING=true; LAST_AUTO_REFRESH=Date.now();
+  HARM=null; HARM_T=0; // forceer ook bij HARMONIE een echte controle van het R2-bestand
+  try { await loadLive(); }
+  finally { AUTO_REFRESHING=false; }
+}
+
+function severity(name,v){
+  // geef chip-klasse per index
+  const t=(x,a,b,c)=> x<a?'g':x<b?'y':x<c?'o':'r';
+  switch(name){
+    case 'cape': return v<300?'g':v<1000?'y':v<2500?'o':'r';
+    case 'li': return v>0?'g':v>-2?'y':v>-6?'o':'r';
+    case 'sh06': return v<25?'g':v<35?'y':v<45?'o':'r';
+    case 'srh': return v<100?'g':v<200?'y':v<300?'o':'r';
+    default: return '';
+  }
+}
+const f0=x=>!Number.isFinite(x)?'—':Math.round(x).toString();
+const f1=x=>!Number.isFinite(x)?'—':x.toFixed(1);
+const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function renderTable(){
+  const r=(k,v,tip='')=>`<div class="pt-row" title="${escapeHTML(tip)}"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+  const parcels=[IDX.sb,IDX.ml,IDX.mu],keys=['SB','ML','MU'];
+  const tr=(title,key,format=f0)=>`<tr><th scope="row">${title}</th>${parcels.map((p,i)=>`<td class="${STATE.parcel===keys[i]?'selected':''}">${format(p[key])}${key==='cape'&&p.openTop?'*':''}</td>`).join('')}</tr>`;
+  document.getElementById('idxTable').innerHTML=`
+    <section class="pt-panel"><h3 class="pt-title">Luchtpakketten</h3>
+      <table class="parcel-table"><thead><tr><th scope="col">Parameter</th>${keys.map(k=>`<th scope="col" class="${STATE.parcel===k?'selected':''}">${k}</th>`).join('')}</tr></thead><tbody>
+      ${tr('CAPE · J/kg','cape')}${tr('CIN · J/kg','cin')}${tr('LI · °C','li',f1)}
+      ${tr('LCL · m','lclZ')}${tr('LFC · m','lfcZ')}${tr('EL · m','elZ')}${tr('Start · hPa','startP')}</tbody></table>
+      <div class="table-foot">Hoogten ≈ AGL · * CAPE tot profieltop</div></section>
+    <section class="pt-panel"><h3 class="pt-title">Wind &amp; schering</h3>
+      <div class="pt-sub">Bulk-schering · kt</div>${r('0–1 km',f0(IDX.sh01))}${r('0–3 km',f0(IDX.sh03))}${r('0–6 km',f0(IDX.sh06))}
+      <div class="pt-sub">SRH · Bunkers RM · m²/s²</div>${r('0–1 km',f0(IDX.srh01))}${r('0–3 km',f0(IDX.srh03))}
+      <div class="table-foot">Vectorverschillen; 1 kt = 1,852 km/h.</div></section>
+    <section class="pt-panel"><h3 class="pt-title">Vocht &amp; temperatuur</h3>
+      ${r('Vriesniveau · m',f0(IDX.frz),'Eerste overgang van positief naar negatief; 0 als het startniveau al onder nul is.')}
+      ${r('Nattebol 0 °C · m',f0(IDX.wbz))}
+      ${r('PWAT · mm',f1(IDX.pw),'Waterinhoud van de beschikbare profielkolom.')}
+      ${r('CCL · m',f0(IDX.ccl))}${r('Convectietemp. · °C',f1(IDX.tconv))}
+      ${r('LR 700–500 · °C/km',f1(IDX.lr75))}${r('K-index',f0(IDX.K))}${r('Total Totals',f0(IDX.TT))}
+    </section>
+    <section class="pt-panel"><h3 class="pt-title">Aanvullende indices</h3>
+      ${r('DCAPE · J/kg',f0(IDX.dcape),'Energie van een verzadigd dalend pakket; geen windstootverwachting.')}
+      ${r('SHIP',f1(IDX.ship),'Omgevingsparameter voor significante hagel; geen diameter of kans.')}
+      ${r('STP · vaste laag',f1(IDX.stp),'SBCAPE, SB-LCL, SRH 0–1 km en schering 0–6 km.')}
+      ${r('SCP · benadering',f1(IDX.scp),'Gebruikt vaste lagen: geen effectieve instroomlaag berekend.')}
+      ${r('EHI · 0–3 km',f1(IDX.ehi))}
+      ${r('WMAXSHEAR · m²/s²',f0(IDX.capeshear))}
+      <div class="table-foot">Lees deze indices in samenhang met het profiel.</div>
+    </section>`;
+}
+
+function renderSevere(){
+  const mv=w=>Number.isFinite(w.dir)&&Number.isFinite(w.kt)?`${w.dir}° · ${w.kt} kt`:'—';
+  document.getElementById('motionBox').innerHTML=`<span>Gemiddeld <b>${mv(IDX.motion.mean)}</b></span>
+    <span>Bunkers RM <b>${mv(IDX.motion.right)}</b></span><span>Bunkers LM <b>${mv(IDX.motion.left)}</b></span>
+    <span class="motion-note">Beweging <b>naar</b> · graden / knopen</span>`;
+}
+
+function renderInterp(){
+  const p=currentParcel(),name=STATE.parcel,cape=p.cape;
+  const head=!Number.isFinite(cape)?'Onvoldoende gegevens voor dit pakket':
+    cape<1?'Geen vrije convectie in dit pakket':cape<500?'Beperkte convectieve energie':
+    cape<1500?'Convectieve energie aanwezig':'Veel convectieve energie';
+  const energy=cape<1?(Number.isFinite(p.lfcZ)?'Nauwelijks netto energie voor vrije stijging.':'Geen LFC gevonden; CIN = 0 betekent hier niet dat er geen rem is.'):p.cin<-100?'Een duidelijke rem op het opstijgen.':
+    p.cin<-25?'Forcering nodig om de rem te overwinnen.':'Weinig berekende rem; een trigger blijft nodig.';
+  const elevated=name!=='MU'&&IDX.mu.cape>Math.max(100,cape+100)?' Het MU-pakket bevat meer energie; bekijk ook die pakketcurve.':'';
+  const wind=!Number.isFinite(IDX.sh06)?'Windprofiel onvoldoende diep of onvolledig.':
+    IDX.sh06>=35?'Als buien ontstaan, kan de sterke schering ze organiseren.':IDX.sh06>=20?'Als buien ontstaan, is enige organisatie mogelijk.':'Weinig diepe schering.';
+  document.getElementById('parcelBadge').textContent=name+' · '+(STATE.virt?'virtueel':'zonder Tv');
+  document.getElementById('interp').innerHTML=`<div class="verdict">${head}</div>
+    <p>${Number.isFinite(cape)?energy:'De onderste menglaag is onvolledig.'}${elevated}</p>
+    <div class="insight-grid">
+      <div class="insight"><span class="ik">${name}-CAPE</span><span class="iv">${f0(cape)} J/kg${p.openTop?'*':''}</span></div>
+      <div class="insight"><span class="ik">${name}-CIN</span><span class="iv">${f0(p.cin)} J/kg</span></div>
+      <div class="insight"><span class="ik">Condensatieniveau</span><span class="iv">${f0(p.lclZ)} m</span></div>
+      <div class="insight"><span class="ik">Schering 0–6 km</span><span class="iv">${f0(IDX.sh06)} kt</span></div>
+    </div><p class="caveat">${wind} ${p.openTop?'* EL ligt niet binnen het profiel; CAPE is onvolledig.':''}</p>`;
+}
+
+function renderValid(){
+  const m=META||{};
+  const grid = (Number.isFinite(m.glat)&&Number.isFinite(m.glon))?m.glon.toFixed(2)+'°E '+m.glat.toFixed(2)+'°N':'';
+  const place = m.stn||STATE.place||'';
+  const core = m.core? ` · kernst. ${m.core}${m.coreKm?` (~${m.coreKm} km)`:''}` : '';
+  document.getElementById('proHead').textContent =
+    `${m.src||'—'}  |  ${grid}  |  ${place}${core}  |  Geldig ${m.valid||'—'}`;
+}
+
+function currentParcel(){ return STATE.parcel==='ML'?IDX.ml: STATE.parcel==='MU'?IDX.mu: IDX.sb; }
+function renderAll(){
+  if(!ENV||!IDX)return;
+  renderValid();
+  drawSkewT(ENV, STATE.parcel_?currentParcel():null);
+  drawHodo(ENV, IDX);
+  renderTable(); renderSevere(); renderInterp();
+  document.getElementById('profileNote').textContent=[META?.note,ENV.Ptop>100?'Beperkte profielhoogte: boven '+f0(ENV.Ptop)+' hPa ontbreken gegevens.':'',!ENV.windComplete?'Windgegevens ontbreken op één of meer niveaus.':''].filter(Boolean).join(' ');
+  document.getElementById('virtLegend').style.display=STATE.virt?'inline-flex':'none';
+}
+
+function reindex(){ if(ENV){ IDX=indices(ENV,META); renderAll(); } }  // her-bereken (bv. virt-toggle)
+
+function exportPNG(){
+  if(!ENV||!IDX)return;
+  const hodo=document.getElementById('hodo'),out=document.createElement('canvas');
+  const skewW=parseFloat(cv.style.width),skewH=parseFloat(cv.style.height);
+  const hodoW=parseFloat(hodo.style.width),hodoH=parseFloat(hodo.style.height);
+  const width=skewW+hodoW+32,height=Math.max(skewH,hodoH+200)+116;
+  out.width=Math.round(width*2);out.height=Math.round(height*2);
+  const c=out.getContext('2d');c.scale(2,2);
+  const css=getComputedStyle(document.body),ink=css.getPropertyValue('--ink'),bg=css.getPropertyValue('--surface');
+  c.fillStyle=bg;c.fillRect(0,0,width,height);c.fillStyle=ink;
+  c.font='bold 17px sans-serif';c.fillText('Weerlab · Skew-T · '+(META.live?META.stn:'Synthetisch voorbeeld'),16,26);
+  c.font='12px sans-serif';c.fillText(META.src+' · '+META.valid,16,49,width-32);
+  c.drawImage(cv,8,70,skewW,skewH);c.drawImage(hodo,skewW+16,70,hodoW,hodoH);
+  const p=currentParcel(),x=skewW+28;
+  const lines=[STATE.parcel+'-pakket · '+(STATE.virt?'virtuele temperatuur':'zonder virtuele correctie'),
+    'CAPE '+f0(p.cape)+' J/kg'+(p.openTop?' (tot profieltop)':'')+' · CIN '+f0(p.cin)+' J/kg',
+    'LCL '+f0(p.lclZ)+' m · LFC '+f0(p.lfcZ)+' m · EL '+f0(p.elZ)+' m',
+    'Schering 0–6 km '+f0(IDX.sh06)+' kt · SRH 0–3 km '+f0(IDX.srh03)+' m²/s²',
+    'PWAT '+f1(IDX.pw)+' mm · DCAPE '+f0(IDX.dcape)+' J/kg',
+    'Rood: temperatuur · Blauw: dauwpunt',
+    'Streeplijn: pakket'+(STATE.virt?' · Paars: virtuele omgeving':'')];
+  lines.forEach((line,i)=>c.fillText(line,x,hodoH+94+i*23,hodoW-28));
+  c.fillText('Hoogten ≈ AGL · Modeldiagnose; geen kanspercentage · weerlab.nl',16,height-16,width-32);
+  const a=document.createElement('a');a.download='skewt_'+(META.live?STATE.place:'voorbeeld').replace(/\W+/g,'_')+'.png';
+  a.href=out.toDataURL('image/png');a.click();
+}
+
+/* ── init controls ── */
+function initApp(){
+  cv=document.getElementById('skewt');
+
+  document.querySelector('.display-options').addEventListener('toggle',()=>{if(ENV)renderAll();});
+  // voorbeelden-dropdown
+  const sel=document.getElementById('scenSel');
+  SCEN.forEach((s,i)=> sel.add(new Option('📚 '+s.name, 's'+i)));
+  sel.onchange=()=>{ if(sel.value==='') loadLive(); else loadSample(+sel.value.slice(1)); };
+
+  // snelkeuze-chips
+  const chips=document.getElementById('chips');
+  PRESETS.forEach(([nm,la,lo])=>{ const b=document.createElement('button'); b.className='chip-btn'; b.textContent=nm;
+    b.dataset.nm=nm; b.onclick=()=>{++SEARCH_ID;STATE.lat=la; STATE.lon=lo; STATE.place=nm; document.getElementById('scenSel').value=''; markChip(nm); loadLive(); };
+    chips.appendChild(b); });
+  const markChip=nm=> document.querySelectorAll('#chips .chip-btn').forEach(c=>c.classList.toggle('on',c.dataset.nm===nm));
+  markChip('De Bilt');
+
+  // model-UI zetten zonder herladen (zodat de zoek-autoswitch niet dubbel laadt)
+  const setModelUI=m=>{ STATE.model=m;
+    document.querySelectorAll('#modelSeg button').forEach(x=>{ const on=x.dataset.m===m;
+      x.classList.toggle('on',on); x.setAttribute('aria-pressed',on?'true':'false'); }); };
+
+  // plaats zoeken — HARMONIE heeft maar 6 kernstations; een arbitraire plaats
+  // ver daarvandaan hoort bij ICON-D2 (punt-verwachting), anders krijg je steeds
+  // hetzelfde kernstation. Binnen 25 km blijft HARMONIE (fijne 90-laags).
+  document.getElementById('placeForm').onsubmit=async e=>{ e.preventDefault();
+    const q=document.getElementById('placeInput').value.trim();if(!q)return;
+    const searchId=++SEARCH_ID;++LOAD_ID;clearProfile();
+    showLoad('Plaats zoeken…'); setPill('live','● zoeken…');
+    try{ const g=await geocode(q);if(searchId!==SEARCH_ID)return;STATE.lat=g.lat; STATE.lon=g.lon; STATE.place=g.name;
+      const dk=Math.min(...HARM_STATIONS.map(([s,la,lo])=>haversine(g.lat,g.lon,la,lo)));
+      if(STATE.model==='harmonie' && dk>25) setModelUI('icond2');
+      document.getElementById('scenSel').value=''; markChip(''); loadLive(); }
+    catch(err){if(searchId!==SEARCH_ID)return;showLoad('Plaats niet gevonden: “'+q+'”.',true); setPill('err','● niet gevonden'); } };
+
+  // model-schakelaar
+  document.querySelectorAll('#modelSeg button').forEach(b=> b.onclick=()=>{
+    ++SEARCH_ID;setModelUI(b.dataset.m); document.getElementById('scenSel').value=''; loadLive(); });
+
+  // tijd — dropdown + scrubber onder de sounding
+  document.getElementById('timeSel').onchange=e=>{ if(CURSTEPS.length && e.target.value!=='') gotoHour(+e.target.value); };
+  document.getElementById('scrubRange').oninput=e=>{ if(CURSTEPS.length) gotoHour(+e.target.value); };
+  document.getElementById('scrubPrev').onclick=()=>scrubStep(-1);
+  document.getElementById('scrubNext').onclick=()=>scrubStep(1);
+
+  // pakket
+  document.querySelectorAll('#parcelSeg button').forEach(b=> b.onclick=()=>{
+    document.querySelectorAll('#parcelSeg button').forEach(x=>{ x.classList.remove('on'); x.setAttribute('aria-pressed','false'); });
+    b.classList.add('on'); b.setAttribute('aria-pressed','true'); STATE.parcel=b.dataset.p; renderAll(); });
+
+  // lagen
+  document.querySelectorAll('#toggles label').forEach(l=> l.onclick=()=>{
+    const k=l.dataset.k; l.classList.toggle('on'); const on=l.classList.contains('on');
+    l.setAttribute('aria-checked',on?'true':'false');
+    if(k==='dry')STATE.dry=on; else if(k==='moist')STATE.moist=on; else if(k==='mixr')STATE.mixr=on;
+    else if(k==='parcel'){STATE.parcel_=on;} else if(k==='barbs')STATE.barbs=on;
+    else if(k==='virt'){STATE.virt=on; reindex(); return;}
+    renderAll(); });
+  document.querySelectorAll('#toggles label').forEach(l=> l.onkeydown=e=>{
+    if(e.key==='Enter'||e.key===' '){ e.preventDefault(); l.click(); }
+  });
+
+  document.getElementById('themeBtn').onclick=()=>{
+    const d=document.documentElement.getAttribute('data-theme')==='dark';
+    document.documentElement.setAttribute('data-theme', d?'light':'dark'); renderAll(); };
+
+  const exp=document.getElementById('explainer');
+  document.getElementById('expHead').onclick=()=>{ exp.classList.toggle('collapsed');
+    const c=exp.classList.contains('collapsed');
+    document.getElementById('expToggle').setAttribute('aria-expanded',String(!c));
+    document.getElementById('expToggle').innerHTML='<span class="exp-caret">▾</span> '+(c?'Tonen':'Verbergen'); };
+
+  document.getElementById('pngBtn').onclick=exportPNG;
+
+  let rt; const redraw=()=>{ clearTimeout(rt); rt=setTimeout(()=>{ if(!ENV)return;
+      drawSkewT(ENV, STATE.parcel_?currentParcel():null); drawHodo(ENV, IDX); }, 90); };
+  if(window.ResizeObserver){ const ro=new ResizeObserver(redraw);
+    ro.observe(document.querySelector('.skewwrap')); ro.observe(document.getElementById('hodo').parentElement); }
+  window.addEventListener('resize', redraw);
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(redraw);
+
+  // Een open Skew-T haalt ieder uur de nieuwste beschikbare modelrun op.
+  setInterval(()=>{ if(!document.hidden) refreshLatestRun(); }, AUTO_REFRESH_MS);
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden && Date.now()-LAST_AUTO_REFRESH>=AUTO_REFRESH_MS) refreshLatestRun();
+  });
+  window.addEventListener('message',e=>{
+    if(e.origin===location.origin && e.data?.type==='weerlab-refresh') refreshLatestRun();
+  });
+
+  loadLive();   // start: De Bilt, HARMONIE
+}
+
+initApp();
+</script>
+</body>
+</html>
