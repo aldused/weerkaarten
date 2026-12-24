@@ -945,16 +945,17 @@ const MENU_PRODUCTS = [
   },
   {
     "id": "guidance",
-    "name": "Guidance KNMI/DWD",
-    "description": "Bracknell + ECMWF",
+    "name": "Guidance KNMI",
+    "description": "Officiële KNMI-modelbeoordeling",
     "category": "verwachting",
     "type": "tekst",
     "section": "",
     "icon": "tekst",
     "href": "index.html#guidance",
+    "src": "product-host.html?v=20261224-knmi-guidance#guidance",
     "thumbnail": null,
     "facets": {},
-    "keywords": "Guidance KNMI/DWD Bracknell + ECMWF ",
+    "keywords": "Guidance KNMI modelbeoordeling meteoroloog",
     "restricted": false
   },
   {

@@ -43,7 +43,7 @@ except Exception as e:
 /usr/local/bin/python3 "$SCRIPT_DIR/maak_p13_html.py"                     || { echo "FOUT: maak_p13_html.py"; exit 1; }
 
 "$SCRIPT_DIR/shell/r2_publish.sh" \
-    waarschuwingen.json guidance.json dwd_guidance.json \
+    waarschuwingen.json guidance.json \
     maanddata_*.json beta_debilt.json beta_verificatie.json grafiek_trend.json grafiek_trend_be.json \
     index.json \
     mosmix_nl.json mosmix_be.json mosmix_fr.json mosmix_ibe.json mosmix_de.json mosmix_gb.json \

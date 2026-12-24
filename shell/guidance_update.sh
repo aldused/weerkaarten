@@ -8,12 +8,12 @@
 #    korte termijn (analyse t/m +36 uur). Zie guidance_knmi_weerkaarten.py.
 #  - Bracknell/UKMO faxkaarten (fronten, breder Europa t/m +120u): wetterzentrale BRAEU_<lead>.png
 #  - ECMWF HRES overzichtskaarten:        weerlab/wxbeta/<cycle>z/ (lokaal, build_wxbeta)
-#  - ENS-clusters z500 + ENS-blok De Bilt + KNMI/DWD-guidance als referentie.
+#  - ENS-clusters z500 + ENS-blok De Bilt + KNMI-guidance als referentie.
 #
 # Cadans: 4 vaste momenten (04:30/10:15/16:00/22:15 lokaal, elk + retry). ECMWF
 # HRES ververst maar 2x bruikbaar (00/12); de nacht- en middagrun zijn dus
 # "tussenupdates" die de verse HARMONIE/KNMI-weerkaarten, de nieuwste fronten en
-# de actuele KNMI/DWD-guidance meenemen met de laatste ECMWF-run als backbone.
+# de actuele KNMI-guidance meenemen met de laatste ECMWF-run als backbone.
 #
 # Bij elke fout: exit zonder upload, zodat de vorige, op echte modelruns
 # gebaseerde guidance blijft staan. Er is nadrukkelijk geen generieke noodtekst.
@@ -92,11 +92,6 @@ if /usr/local/bin/python3 "$WEERLAB/scripts/haal_guidance.py"; then
   fi
 else
   echo "WAARSCHUWING: haal_guidance.py mislukt — oude KNMI-tekst als referentie"
-fi
-# Voor de Nederlandse afweging is de volledige Duitse bron nodig.
-# De aparte DWD-pagina houdt haar eigen vertaalde feed via upload_guidance.sh.
-if ! /usr/local/bin/python3 "$WEERLAB/scripts/haal_dwd_guidance.py" --source-only --output "$CACHE/dwd_guidance.json"; then
-  echo "WAARSCHUWING: DWD-brontekst niet opgehaald; bronregister vermeldt de beperking"
 fi
 
 # ---------------------------------------------------------------- 1. Bracknell
@@ -277,7 +272,7 @@ open(os.path.join(cache, "kaarten_sectie.txt"), "w").write("\n".join(lines) + "\
 
 # Volledige referentieteksten, inclusief modelvergelijkingen aan het einde.
 # De eindcontrole krijgt exact hetzelfde bronpakket als de auteur.
-references, register = reference_bundle(weerlab, dwd_path=os.path.join(cache, "dwd_guidance.json"))
+references, register = reference_bundle(weerlab, include_dwd=False)
 base_sources = [("ecmwf_hres", "ECMWF HRES-kaarten"),
                 ("ecmwf_dagfeiten", "ECMWF-modelpunten Nederland")]
 if kc and kc.get("charts"):

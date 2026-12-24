@@ -23,13 +23,15 @@ def issued_at(text, source):
     return None
 
 
-def reference_bundle(weerlab, now=None, dwd_path=None):
+def reference_bundle(weerlab, now=None, dwd_path=None, include_dwd=True):
     now = now or datetime.now(timezone.utc)
     lines, register = ['\n# BRONTEKSTEN — dezelfde bronnen voor auteur en eindcontrole'], []
     for filename, source, sections in (
         ('guidance.json', 'knmi', [('kort', 'KNMI korte termijn'), ('lang', 'KNMI meerdaagse')]),
         ('dwd_guidance.json', 'dwd', [('kurzfrist', 'DWD Kurzfrist'), ('mittelfrist', 'DWD Mittelfrist')]),
     ):
+        if source == "dwd" and not include_dwd:
+            continue
         try:
             source_path = Path(dwd_path) if source == 'dwd' and dwd_path else Path(weerlab) / filename
             data = json.loads(source_path.read_text())

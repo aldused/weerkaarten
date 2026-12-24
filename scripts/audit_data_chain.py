@@ -142,11 +142,6 @@ def inspect(root, now):
                     stamps=[iso(t) for t in times]
                     if len(set(stamps))!=len(stamps) or any((b-a).total_seconds()!=3600 for a,b in zip(stamps,stamps[1:])):
                         issue('hourly_forecast_cadence',name,station)
-    dwd=products.get('dwd_guidance.json',{})
-    for section in ('kurzfrist','mittelfrist'):
-        part=dwd.get(section,{})
-        stream_age('dwd_guidance.json/'+section,part.get('fetchedAt'),30,local=True)
-        if not part.get('translated') or part.get('error'):issue('missing_translation','dwd_guidance.json',section)
     rain=products.get('neerslag_records.json',{})
     if rain.get('stations_achter_bron'):issue('precipitation_archive_behind','neerslag_records.json',rain['stations_achter_bron'])
     if now.hour*60+now.minute>=20:

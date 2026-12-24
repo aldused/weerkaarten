@@ -23,7 +23,7 @@ echo "=== Ed Aldus WM — upload $(date) ==="
 
 "$SCRIPT_DIR/shell/git_publish.sh" \
     "Kaarten update $(date '+%Y-%m-%d %H:%M')" \
-    waarschuwingen.json guidance.json dwd_guidance.json luchtvaart_bulletin.json \
+    waarschuwingen.json guidance.json luchtvaart_bulletin.json \
     maanddata_*.json beta_debilt.json beta_verificatie.json grafiek_trend.json grafiek_trend_be.json \
     index.json p13_records.html p13_records.js \
     mosmix_nl.json mosmix_be.json mosmix_fr.json mosmix_ibe.json mosmix_de.json mosmix_gb.json \
