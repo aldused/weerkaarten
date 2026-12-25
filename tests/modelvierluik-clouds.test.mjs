@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cloudTime,cloudCatalog,preferHighResolutionCloud} from '../vierluik/cloud-catalog.js';
-import {cloudColor} from '../vierluik/clouds.js';
+import {cloudColor,cloudRgbColor,cloudMixLegend} from '../vierluik/clouds.js';
 test('Lokale wolkentijden worden CET/CEST en expliciete bronoffsets correct in UTC vertaald',()=>{
  assert.equal(new Date(cloudTime('2026-11-21T16:00')).toISOString(),'2026-11-21T15:00:00.000Z');
  assert.equal(new Date(cloudTime('2026-07-21T16:00')).toISOString(),'2026-07-21T14:00:00.000Z');
@@ -65,4 +65,19 @@ test('Volledige H43 en H46 bronroosters worden gebruikt; terugval blijft hetzelf
  }
  assert.equal(preferHighResolutionCloud({connection:{saveData:true}}),false);
  assert.equal(preferHighResolutionCloud({deviceMemory:4}),false);
+});
+
+test('Mengkleuren hebben vier herkenbare, unieke legenda-ankers',()=>{
+ const anchors=[[100,100,0],[100,0,100],[0,100,100],[100,100,100]];
+ assert.equal(new Set(anchors.map(a=>String(cloudColor(...a)))).size,4);
+ assert.deepEqual(cloudMixLegend.map(([_,rgb])=>rgb),anchors.map(a=>'rgb('+cloudColor(...a).join(',')+')'));
+ const [green,purple,orange,slate]=anchors.map(a=>cloudColor(...a));
+ assert.ok(green[1]>green[0]&&green[1]>green[2]);assert.ok(purple[2]>purple[0]&&purple[0]>purple[1]);
+ assert.ok(orange[0]>orange[1]&&orange[1]>orange[2]);assert.ok(slate[0]<120&&slate[1]<120&&slate[2]<150);
+});
+test('RGB houdt elke bronlaag in zijn eigen kanaal en verhoogt contrast bij lage bedekking',()=>{
+ assert.deepEqual(cloudRgbColor(0,0,0),[0,0,0]);assert.deepEqual(cloudRgbColor(100,100,100),[255,255,255]);
+ assert.deepEqual(cloudRgbColor(100,0,0),[0,0,255]);assert.deepEqual(cloudRgbColor(0,100,0),[0,255,0]);assert.deepEqual(cloudRgbColor(0,0,100),[255,0,0]);
+ const rgb=cloudRgbColor(10,25,50);assert.ok(rgb[0]>rgb[1]&&rgb[1]>rgb[2]&&rgb[2]>Math.round(255*Math.pow(.1,.85)));
+ assert.equal(cloudRgbColor(0,NaN,0),null);
 });
