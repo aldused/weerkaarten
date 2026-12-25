@@ -56,7 +56,7 @@ const frame=(P,o,q)=>r.jsxs(r.Fragment,{children:[r.jsx("rect",{x:C+26,y:P-55,wi
   const bands = rows.map(b => r.jsx('rect', {x:x(b.start),y:bottom+4,width:x(b.end)-x(b.start),height:6,fill:b.day?clock.COLORS.day:clock.COLORS.night,'data-period':b.day?'day':'night'},'band-'+b.start));
   const labels = ticks.map(({time,local}) => r.jsxs('g',{children:[
     r.jsx('line',{x1:x(time),x2:x(time),y1:bottom+4,y2:bottom+10,stroke:'#728294',strokeWidth:.5}),
-    r.jsx('text',{x:x(time),y:bottom+23,textAnchor:'middle',fontSize:Math.min(timeFont,width*6*3600000/(end-start)*.68),fontFamily:font,fontWeight:local.hour===0?800:500,fill:'#E2E8F0','data-hour-tick':String(local.hour).padStart(2,'0'),children:String(local.hour).padStart(2,'0')}),
+    local.hour%12===0?r.jsx('text',{x:x(time),y:bottom+23,textAnchor:'middle',fontSize:Math.min(timeFont,width*6*3600000/(end-start)*.68),fontFamily:font,fontWeight:local.hour===0?800:500,fill:'#E2E8F0','data-hour-tick':String(local.hour).padStart(2,'0'),children:String(local.hour).padStart(2,'0')}):null,
   ]},'tick-'+time));
   const dates = days.filter(d=>x(d.end)-x(d.start)>=dayFont*2.7).map(d=>r.jsx('text',{x:x((d.start+d.end)/2),y:bottom+36,textAnchor:'middle',fontFamily:font,fontSize:dayFont,fontWeight:700,fill:'#B8D9EA','data-day-label':d.local.key,children:d.local.weekday+' '+Number(d.local.date.slice(0,2))},'day-'+d.local.key));
   return r.jsxs('g',{'aria-label':'Nederlandse kloktijd: dag 06–18 uur, nacht 18–06 uur (geen daglichtindeling)',className:'axis-daynight',children:[...grid,...bands,r.jsx('text',{x:left-8,y:bottom+23,textAnchor:'end',fontFamily:font,fontSize:9,fill:'#94A3B8',children:'NL-tijd'}),...labels,...dates]});

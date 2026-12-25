@@ -20,7 +20,7 @@ function svg({start,end,x,y,width,large=false,labels=true,panelIndex=null}){
  for(const b of rows)s+=`<rect class="axis-daynight-band" data-period="${b.day?'day':'night'}" x="${px(b.start).toFixed(2)}" y="${bandY}" width="${(px(b.end)-px(b.start)).toFixed(2)}" height="${bandH}" fill="${b.day?COLORS.day:COLORS.night}" stroke="${COLORS.line}" stroke-width=".3"><title>${b.day?'Dag 06:00–18:00':'Nacht 18:00–06:00'} · Nederlandse kloktijd</title></rect>`;
  if(labels){
  s+=`<text class="axis-timezone" x="${x-(large?13:8)}" y="${timeY}" font-size="${large?13:9}" text-anchor="end" fill="${COLORS.ink}">NL-tijd</text>`;
- for(const tick of ticks){const p=tick.local,xx=px(tick.time),h=String(p.hour).padStart(2,'0'),f=timeFont; s+=`<line x1="${xx.toFixed(2)}" y1="${bandY}" x2="${xx.toFixed(2)}" y2="${bandY+bandH}" stroke="#728294" stroke-width=".5"/><text class="axis-time-label" data-hour-tick="${h}" x="${xx.toFixed(2)}" y="${timeY}" font-size="${f.toFixed(1)}" font-weight="${p.hour===0?700:500}" text-anchor="middle" fill="${COLORS.ink}">${h}</text>`;}
+ for(const tick of ticks){const p=tick.local,xx=px(tick.time),h=String(p.hour).padStart(2,'0'),f=timeFont; s+=`<line x1="${xx.toFixed(2)}" y1="${bandY}" x2="${xx.toFixed(2)}" y2="${bandY+bandH}" stroke="#728294" stroke-width=".5"/>`; if(p.hour%12!==0)continue; s+=`<text class="axis-time-label" data-hour-tick="${h}" x="${xx.toFixed(2)}" y="${timeY}" font-size="${f.toFixed(1)}" font-weight="${p.hour===0?700:500}" text-anchor="middle" fill="${COLORS.ink}">${h}</text>`;}
  for(const d of days){if(px(d.end)-px(d.start)<dayFont*2.7)continue;const xx=px((d.start+d.end)/2),label=d.local.weekday+' '+Number(d.local.date.slice(0,2));s+=`<text class="axis-day-label plot-day-label"${panelIndex==null?'':` data-panel-index="${panelIndex}"`} x="${xx.toFixed(2)}" y="${dayY}" font-size="${dayFont.toFixed(1)}" font-weight="600" text-anchor="middle" fill="${COLORS.ink}">${label}</text>`;}
  }
  return s+'</g>';
@@ -29,7 +29,7 @@ function canvas(ctx,start,end,left,y,width,options={}){
  const {rows,ticks,days,timeFont,dayFont}=axisData(start,end,width),x=t=>left+(t-start)/(end-start)*width;
  ctx.save();ctx.textAlign='center';ctx.textBaseline='alphabetic';
  for(const b of rows){ctx.fillStyle=b.day?COLORS.day:COLORS.night;ctx.fillRect(x(b.start),y+3,x(b.end)-x(b.start),6);}
- for(const tick of ticks){const xx=x(tick.time),p=tick.local,h=String(p.hour).padStart(2,'0');ctx.fillStyle='#728294';ctx.fillRect(xx,y+3,.6,6);if((width*6*H/(end-start)<9&&p.hour%12!==0)||(width*6*H/(end-start)<4.5&&p.hour!==0))continue;ctx.fillStyle=COLORS.ink;ctx.font=(p.hour===0?'700 ':'500 ')+timeFont+'px Arial';ctx.fillText(h,xx,y+21);}
+ for(const tick of ticks){const xx=x(tick.time),p=tick.local,h=String(p.hour).padStart(2,'0');ctx.fillStyle='#728294';ctx.fillRect(xx,y+3,.6,6);if(p.hour%12!==0)continue;ctx.fillStyle=COLORS.ink;ctx.font=(p.hour===0?'700 ':'500 ')+timeFont+'px Arial';ctx.fillText(h,xx,y+21);}
  ctx.font='600 '+dayFont+'px Arial';ctx.fillStyle=COLORS.ink;
  for(const d of days){if(x(d.end)-x(d.start)<dayFont*2.7)continue;ctx.fillText(d.local.weekday+' '+Number(d.local.date.slice(0,2)),x((d.start+d.end)/2),y+37);}
  ctx.restore();
