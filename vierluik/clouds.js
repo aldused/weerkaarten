@@ -1,12 +1,13 @@
 export const cloudColors={high:[83,171,228],middle:[244,203,43],low:[209,43,62]};
 export function cloudColor(high,middle,low){
  if(![high,middle,low].every(Number.isFinite))return null;
- let color=[242,247,250];
- for(const [cover,target,opacity] of [[high,cloudColors.high,.62],[middle,cloudColors.middle,.84],[low,cloudColors.low,.84]]){
-  const alpha=Math.max(0,Math.min(1,cover/100))*opacity;
-  color=color.map((v,i)=>Math.round(v*(1-alpha)+target[i]*alpha));
- }
- return color;
+ // Mix in proportion to each layer's actual cover, rather than painting the
+ // low layer over the other two. Thus a closed low deck doesn't erase cirrus.
+ const h=Math.max(0,Math.min(100,high)),m=Math.max(0,Math.min(100,middle)),l=Math.max(0,Math.min(100,low)),sum=h+m+l;
+ const base=[242,247,250],H=cloudColors.high,M=cloudColors.middle,L=cloudColors.low;
+ if(sum===0)return base;
+ const strength=Math.max(h,m,l)*.009;
+ return base.map((v,i)=>Math.round(v*(1-strength)+strength*(h*H[i]+m*M[i]+l*L[i])/sum));
 }
 
 // Additive RGB from the original four-panel viewer. Inputs are cloud cover in %.

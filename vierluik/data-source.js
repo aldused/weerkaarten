@@ -1,5 +1,5 @@
 import {nativeCatalog} from './native-catalog.js?v=20261125-gfs-iconeu';
-import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261213-icon-ruc';
+import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261225-wolkendetail';
 const nativeModels=new Set(['arome','ukv','gfs','iconeu']);
 const models=new Set(['harmonie','harmonie46','icond2','icond2ruc','ecmwf',...nativeModels]);
 export async function readCatalog(key,mode='standard',signal){

@@ -232,7 +232,7 @@ import {visibilityMinima,visibilityLevels,visibilityColors,visibilityRanges} fro
 import {cloudBaseLevels,cloudBaseColors,heightLabels} from './cloud-base.js?v=20261122-nulgradenniveau-voet';
 import {borderLines} from './border-lines.js?v=20261122-bereik';
 import {boundaryLines} from './boundaries.js?v=20261122-bereik';
-import {cloudColor,cloudRgbColor,cloudRgbLegend} from './clouds.js?v=20261123-wolkenlagen-rgb';
+import {cloudColor,cloudRgbColor,cloudRgbLegend} from './clouds.js?v=20261225-wolkendetail';
 import {rainWindow,differenceRain,rainSumLevels as totals,rainSumColors as totalColors} from './rain-sum.js';
 import {sunshinePerHour,sunshineWindow,sunshinePeriods,addSunshinePeriod,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261123-zonuren-geler';
 'use strict';
@@ -476,7 +476,7 @@ async function interpolateFrame(step,run,signal,priority){
 
 async function decodeFrame(step,run,signal,priority){
   const sourceGrid = run.sourceGrid||models[run.modelKey].grid;
-  if(run.native){const {loadNativeFrame}=await import('./native-loader.js?v=20261128-modelradar');return addWindchill(await loadNativeFrame(step,run,sourceGrid,signal,priority));}
+  if(run.native){const {loadNativeFrame}=await import('./native-loader.js?v=20261225-wolkendetail');return addWindchill(await loadNativeFrame(step,run,sourceGrid,signal,priority));}
   const payload=await stepData(step,run,signal,priority);
   let compressed=payload;
   if(typeof payload==='string'){
@@ -594,8 +594,10 @@ function fieldForLayer(fields,layer){
 function paintRaster(ctx,fields){
   if(!fields || state.layer==='windDir' || (state.layer!=='weather'&&!fieldForLayer(fields,state.layer)))return;
   const precipDetail=['radar','rate','weather'].includes(state.layer);
-  const detail=precipDetail?Math.min(dpr,1.45):.86;
-  const rw=Math.min(precipDetail?1550:850,Math.max(1,Math.round(width*detail))),rh=Math.min(precipDetail?1500:890,Math.max(1,Math.round(height*detail)));
+  const cloudDetail=['cloudRgb','clouds','cloudHigh','cloudMiddle','cloudLow'].includes(state.layer);
+  const highDetail=precipDetail||cloudDetail;
+  const detail=highDetail?Math.min(dpr,1.45):.86;
+  const rw=Math.min(highDetail?1550:850,Math.max(1,Math.round(width*detail))),rh=Math.min(highDetail?1500:890,Math.max(1,Math.round(height*detail)));
   raster.width=rw;raster.height=rh;
   const im=rasterCtx.createImageData(rw,rh), out=im.data;
   const topLeft=gridPoint(...ll(.5*width/rw,.5*height/rh));
@@ -667,7 +669,7 @@ function paintRaster(ctx,fields){
       else color=windColor(v);
       alpha=235;
     }
-    out[pos]=color[0];out[pos+1]=color[1];out[pos+2]=color[2];out[pos+3]=['radar','rate','weather'].includes(layer)?alpha:Math.round(alpha*.88);
+    out[pos]=color[0];out[pos+1]=color[1];out[pos+2]=color[2];out[pos+3]=(['radar','rate','weather'].includes(layer)||cloudDetail)?alpha:Math.round(alpha*.88);
   }
   rasterCtx.putImageData(im,0,0);
   ctx.imageSmoothingEnabled=false;
@@ -868,7 +870,8 @@ function render(ctx,fields){
   if(temperatureLayers.includes(state.layer))contours(ctx,fields?.[state.layer],[0],'#29455b',1.1,[3,3]);
   if(['weather','ws','gust','windDir'].includes(state.layer))arrows(ctx,fields);
   cityLabels(ctx,fields);
-  if(state.layer==='windDir'||!$('values').checked){
+  const isCloudMap=['clouds','cloudRgb','cloudHigh','cloudMiddle','cloudLow','cloudBase'].includes(state.layer);
+  if(!isCloudMap&&(state.layer==='windDir'||!$('values').checked)){
     const labels=['Rotterdam','Amsterdam','Groningen','Leeuwarden','Den Haag','Den Helder','Zwolle','Enschede','Utrecht','Arnhem','Eindhoven','Maastricht','Antwerpen','Brussel','Middelburg','Gent','Osnabrück','Münster','Bremen','Norwich'];
     const extraPlaces={'Den Haag':[4.30,52.08],'Osnabrück':[8.05,52.28],'Münster':[7.63,51.96],'Bremen':[8.80,53.08],'Norwich':[1.30,52.63]};
     if(state.zoom>=1.25)labels.push('Dordrecht','Gorinchem','Apeldoorn','De Bilt','Hoek van Holland','Breda','Nijmegen','Venlo','Alkmaar','Hoorn','Assen','Emmen','Lelystad','Barendrecht','Ridderkerk');
@@ -1013,7 +1016,7 @@ function updateLegend(){
     note('Rood is laag, groen is midden en blauw is hoog. Zwart is helder; wit is volledige bedekking in alle drie de lagen.');
   }else if(['clouds','cloudHigh','cloudMiddle','cloudLow'].includes(state.layer)){
     for(const [name,key,values] of [['Hoog · blauw','cloudHigh',[100,0,0]],['Midden · geel','cloudMiddle',[0,100,0]],['Laag · rood','cloudLow',[0,0,100]]]){if(state.layer!=='clouds'&&state.layer!==key)continue;target.append(labelNode('div',name,'legend-sub'));legendScale(Array.from({length:11},(_,i)=>rgb(cloudColor(...values.map(v=>v*i/10)))),['0','20','40','60','80','100%']);}
-    note('Blauw = hoog, geel = midden, rood = laag. Meer kleur betekent meer bedekking. Overlappende lagen mengen; lage bewolking ligt vooraan. H/M/L-getallen tonen de drie afzonderlijke percentages. Gebruik de afzonderlijke kaartlagen om een laag los te vergelijken.');
+    note('Blauw = hoog, geel = midden, rood = laag. Meer kleur betekent meer bedekking. Overlappende lagen mengen naar hun bedekkingspercentage: hogere wolken blijven zichtbaar boven een gesloten lage laag. Paars betekent een combinatie van hoog en laag, oranje van midden en laag, groengeel van hoog en midden. Een mengkleur is geen uniek totaalpercentage. De kaart gebruikt het aangeleverde wolkenrooster, zonder extra ruimtelijke verdichting. H/M/L-getallen tonen de drie afzonderlijke percentages. Gebruik de afzonderlijke kaartlagen om een laag los te vergelijken.');
   }else if(state.layer==='cloudBase'){
     legendScale(cloudBaseColors,cloudBaseLevels.map(v=>heightLabels(v).join(' / ')));
     target.append(legendRow('Geen diagnose / bronwaarde','repeating-linear-gradient(135deg,#ffffff 0 3px,#c5d2dc 3px 5px)'));

@@ -7,8 +7,9 @@ const rangeHeaders=createFrameCache(32768,64,()=>256,async ({url,info,meta},sign
  return {...nativeHeader(result.buffer,info,meta),etag:result.etag};
 });
 const nativeUrl=file=>new URL(file,'https://harmonie-data.weerlab.nl/').href;
-const wholeFiles=createFrameCache(32*1024**2,1,entry=>entry.buffer.byteLength,async ({url,info,meta},signal,priority)=>{
- const response=await fetch(url,{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(12000)]),priority});
+// Each map owns its cache. A full-resolution H46 cloud run is about 100 MiB decoded.
+const wholeFiles=createFrameCache(112*1024**2,1,entry=>entry.buffer.byteLength,async ({url,info,meta},signal,priority)=>{
+ const response=await fetch(url,{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(info.highResolution?30000:12000)]),priority});
  if(!response.ok||cleanEtag(response.headers.get('ETag'))!==cleanEtag(info.etag)){
   await response.body?.cancel();throw Error('Modelrun is gewijzigd');
  }

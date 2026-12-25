@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cloudTime,cloudCatalog} from '../vierluik/cloud-catalog.js';
+import {cloudTime,cloudCatalog,preferHighResolutionCloud} from '../vierluik/cloud-catalog.js';
 import {cloudColor} from '../vierluik/clouds.js';
 test('Lokale wolkentijden worden CET/CEST en expliciete bronoffsets correct in UTC vertaald',()=>{
  assert.equal(new Date(cloudTime('2026-11-21T16:00')).toISOString(),'2026-11-21T15:00:00.000Z');
@@ -35,4 +35,34 @@ test('Een nieuwe ECMWF-export met 240 uurlijkse stappen blijft bruikbaar voor wo
   meta.tijden=Array.from({length:401},(_,i)=>new Date(stamp+(i+1)*3600000).toISOString());
   await assert.rejects(()=>cloudCatalog('ecmwf'),/Ongeldige wolkenbron/);
  }finally{globalThis.fetch=original;}
+});
+
+test('Een volledig lage wolkenlaag wist hoge of middelbare bewolking niet meer uit',()=>{
+ const low=cloudColor(0,0,100),highLow=cloudColor(100,0,100),midLow=cloudColor(0,100,100);
+ assert.ok(highLow[2]-low[2]>50);assert.ok(midLow[1]-low[1]>50);
+ assert.notDeepEqual(cloudColor(0,0,95),low);assert.deepEqual(cloudColor(0,0,0),[242,247,250]);
+ assert.equal(cloudColor(100,NaN,100),null);
+});
+test('Volledige H43 en H46 bronroosters worden gebruikt; terugval blijft hetzelfde model en dezelfde run',async()=>{
+ const original=globalThis.fetch;
+ const g={n_lat:195,n_lon:186,lat_min:49,lat_max:55.984,lon_min:.522,lon_max:11.252};
+ const hr={n_lat:390,n_lon:372,lat_min:49,lat_max:56.002,lon_min:.522,lon_max:11.281};
+ for(const [key,base,detail] of [['harmonie','harmonie_data_bewolking.bin','wolken_native_bewolking.bin'],['harmonie46','harmonie46_data_bewolking.bin','harmonie46_native_bewolking.bin']]){
+  const meta={run_utc:'2026-12-25T08:00Z',grid:g,tijden:['2026-12-25T10:00'],parameters:{bewolking:{file:base,components:3},bewolking_hr:{file:detail,components:3,grid:hr}}};
+  let available=true;
+  globalThis.fetch=async(url,o)=>o?.method==='HEAD'?(url.endsWith(detail)&&!available?new Response(null,{status:404}):new Response(null,{headers:{ETag:'"same-version"'}})):Response.json(meta);
+  try{
+   const result=await cloudCatalog(key);
+   assert.equal(result.grid.w,372);assert.equal(result.grid.h,390);assert.equal(result.grid.lat0,56.002);
+   assert.equal(result.runs[0].native.meta.parameters.bewolking.file,detail);
+   assert.equal(result.runs[0].native.meta.parameters.bewolking.highResolution,true);
+   available=false;
+   const fallback=await cloudCatalog(key);
+   assert.equal(fallback.grid.w,186);assert.equal(fallback.grid.h,195);
+   assert.equal(fallback.runs[0].time,result.runs[0].time);assert.equal(fallback.runs[0].native.meta.parameters.bewolking.file,base);
+   assert.notEqual(fallback.updated,result.updated);
+  }finally{globalThis.fetch=original;}
+ }
+ assert.equal(preferHighResolutionCloud({connection:{saveData:true}}),false);
+ assert.equal(preferHighResolutionCloud({deviceMemory:4}),false);
 });

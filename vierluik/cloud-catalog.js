@@ -9,6 +9,16 @@ const CLOUD_SOURCES={
  arome:{meta:'arome_native_canvas_meta.json',file:/^arome-native\/\d{10}\/arome_native_data_bewolking\.bin$/},
  ukv:{meta:'ukv_native_canvas_meta.json',file:/^ukv-native\/\d{10}\/ukv_native_data_bewolking\.bin$/}
 };
+const CLOUD_HR_FILES={harmonie:'wolken_native_bewolking.bin',harmonie46:'harmonie46_native_bewolking.bin'};
+function exactCloudGrid(g){
+ if(!g||![g.lat_min,g.lat_max,g.lon_min,g.lon_max].every(Number.isFinite)||g.lat_min>=g.lat_max||g.lon_min>=g.lon_max||
+   !Number.isInteger(g.n_lat)||!Number.isInteger(g.n_lon)||g.n_lat<2||g.n_lon<2||g.n_lat*g.n_lon>400000)return null;
+ return {lon0:g.lon_min,lat0:g.lat_max,dx:(g.lon_max-g.lon_min)/(g.n_lon-1),dy:-(g.lat_max-g.lat_min)/(g.n_lat-1),w:g.n_lon,h:g.n_lat,nativeCloud:true};
+}
+export function preferHighResolutionCloud(nav=globalThis.navigator){
+ const c=nav?.connection;
+ return !(globalThis.innerWidth>0&&globalThis.innerWidth<=700)&&!c?.saveData&&!['slow-2g','2g','3g'].includes(c?.effectiveType)&&!(c?.downlink>0&&c.downlink<2)&&!(nav?.deviceMemory>0&&nav.deviceMemory<=4);
+}
 const CLOUD_BASE_FILES={
  iconeu:/^icon-eu-native\/\d{10}\/icon_eu_native_data_wolkenbasis\.bin$/,
  harmonie:/^harmonie_data_wolkenbasis\.bin$/,
@@ -49,12 +59,20 @@ async function singleFieldCatalog(key,field,signal){
  const read=async()=>{const r=await fetch('https://harmonie-data.weerlab.nl/'+config.meta,{headers:{Accept:'application/json'},cache:'no-store',signal});if(!r.ok)throw Error('Wolkenindex niet beschikbaar');return r.json();};
  const meta=await read();
  if(key==='icond2ruc'&&meta.model!=='ICON-D2-RUC')throw Error('Geen ICON-RUC-bron');
- const parentRun=Date.parse(meta.run_utc),g=meta.grid,info=meta.parameters?.[field];
+ const parentRun=Date.parse(meta.run_utc),g=meta.grid;
+ let info=meta.parameters?.[field],highResolution=false;
+ const hr=field==='bewolking'&&meta.parameters?.bewolking_hr;
+ if(hr&&preferHighResolutionCloud()&&hr.file===CLOUD_HR_FILES[key]&&hr.components===3&&exactCloudGrid(hr.grid)){
+  try{
+   const header=await fetch('https://harmonie-data.weerlab.nl/'+hr.file,{method:'HEAD',cache:'no-store',signal});
+   if(header.ok&&header.headers.get('ETag')){info=hr;highResolution=true;}
+  }catch(error){if(signal?.aborted)throw error;}
+ }
  const run=base&&info?.source_run_utc?Date.parse(info.source_run_utc):parentRun;
  if(!Number.isFinite(run)||!Number.isFinite(parentRun)||!g||g.n_lat<2||g.n_lon<2||g.n_lat*g.n_lon>1000000||!Array.isArray(meta.tijden)||!meta.tijden.length||meta.tijden.length>400)throw Error('Ongeldige wolkenbron');
  const age=Date.now()-parentRun;
  if(config.liveRegional&&(age< -3600000||age>24*3600000))throw Error('Modelrun is verouderd');
- if((!info&&!base)||(info&&(info.components!==(base||radar?1:3)||!filePattern?.test(info.file))))throw Error('Ongeldig modelbestand');
+ if((!info&&!base)||(info&&(info.components!==(base||radar?1:3)||!(highResolution||filePattern?.test(info.file)))))throw Error('Ongeldig modelbestand');
  const radarKind=!radar?undefined:key==='icond2'&&/\bdbz_cmax\b/i.test(info.label)?'column':
    info.source_method==='instantaneous_rain_marshall_palmer_v1'?'instant':undefined;
  if(radar&&!radarKind)throw Error('Onbekende radarbron');
@@ -67,12 +85,13 @@ async function singleFieldCatalog(key,field,signal){
   etag=header.headers.get('ETag')?.replace(/^W\//,'');if(!etag)throw Error('Wolkenbron mist versie');
   const after=await read();if(JSON.stringify(after)!==JSON.stringify(meta))throw Error('Wolkenrun wijzigt tijdens het ophalen');
  }
- const parameter=info?{file:info.file,components:info.components,grid:info.grid,scale:info.scale,power:info.power,etag,radarKind,kind:info.kind,label:info.label,clearSky:info.clear_sky_value,source:info.source,sourceHours:info.source_interval_hours}:null;
+ const parameter=info?{file:info.file,components:info.components,grid:info.grid,scale:info.scale,power:info.power,etag,radarKind,kind:info.kind,label:info.label,clearSky:info.clear_sky_value,source:info.source,sourceHours:info.source_interval_hours,highResolution}:null;
  const version=JSON.stringify({id,field,updated:meta.bijgewerkt,etag,times:meta.tijden,parameter});
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(version));
  const hash=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,16);
  let prior=-Infinity;
  const allSteps=meta.tijden.map((valid,index)=>{const t=cloudTime(valid),lead=(t-run)/3600000;if(!Number.isInteger(lead)||lead<0||t<=prior)throw Error('Wolkenuren lopen niet op');prior=t;return {lead,valid:new Date(t).toISOString(),nativeIndex:index,keys:[radar?'radar':base?'cloudBase':'clouds'],asset:key+'-'+id+'-'+hash+index.toString(16).padStart(4,'0')+'.json'};});
  const end=Date.parse(info?.valid_until),steps=Number.isFinite(end)?allSteps.filter(s=>Date.parse(s.valid)<=end):allSteps;
- return {schema:1,key,updated:field+'-'+hash,grid:{lon0:1.7,lat0:54.3,dx:.025,dy:-.025,w:269,h:221},runs:[{id,time:new Date(run).toISOString(),enc:{},regional:true,steps,native:{key,version:hash,singleField:field,wholeFile:!!info&&!info.file.includes('/'),meta:{grid:g,parameters:parameter?{[field]:parameter}:{},times:allSteps.map(s=>s.valid),source:meta.source,attribution:meta.attribution}}}]};
+ const target=field==='bewolking'&&exactCloudGrid(info?.grid||g)||{lon0:1.7,lat0:54.3,dx:.025,dy:-.025,w:269,h:221};
+ return {schema:1,key,updated:field+'-'+hash,grid:target,runs:[{id,time:new Date(run).toISOString(),enc:{},regional:true,steps,native:{key,version:hash,singleField:field,wholeFile:!!info&&!info.file.includes('/'),meta:{grid:g,parameters:parameter?{[field]:parameter}:{},times:allSteps.map(s=>s.valid),source:meta.source,attribution:meta.attribution}}}]};
 }
