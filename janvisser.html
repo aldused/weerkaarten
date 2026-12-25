@@ -182,6 +182,7 @@
 </div>
 
 <script src="pluim-theme.js?v=20261212"></script>
+<script src="pluim-dag-nacht.js?v=20261225-clock6"></script>
 <script>const PT = window.WeerlabPluimTheme, TH = PT.theme;</script>
 <script src="pluim_run_switcher_7547452ecdc3.js" data-required="temperature_2m,precipitation,cloud_cover"></script>
 <script>
@@ -680,60 +681,11 @@ function drawAxes(svg, W, H, M, x, y, yMin, yMax, yStep, unitLabel, tStart, tEnd
     transform: `rotate(-90 10 ${M.top + IH / 2})`,
   }, unitLabel);
 
-  // x-as: gridlines per tick. Labels: 'perTick' (oude stijl, geroteerd) of
-  // 'dayCentered' (één leesbaar label per dag, midden 12Z, horizontaal).
-  const xLabelMode = opts.xLabelMode || 'perTick';
-  const tickStepMs = tickStepHours * 3600 * 1000;
-  for (let ms = tStart.getTime(); ms <= tEnd.getTime() + 1; ms += tickStepMs) {
-    const t = new Date(ms);
-    const xx = x(t);
-    const isDayStart = t.getUTCHours() === 0;
-    mkEl(svg, 'line', {
-      x1: xx, y1: M.top, x2: xx, y2: M.top + IH,
-      stroke: isDayStart ? '#aab2bc' : '#d5dae0',
-      'stroke-width': isDayStart ? 0.6 : 0.35,
-    });
-    if (xLabelMode === 'perTick') {
-      const dow = DOW_NL[t.getUTCDay()];
-      const monNl = MON_NL[t.getUTCMonth()].slice(0, 3);
-      const dd  = String(t.getUTCDate()).padStart(2, '0');
-      const hh  = String(t.getUTCHours()).padStart(2, '0');
-      const g = mkEl(svg, 'g', { transform: `translate(${xx}, ${M.top + IH + 4}) rotate(-90)` });
-      const t1 = document.createElementNS(ns, 'text');
-      t1.setAttribute('x', 0); t1.setAttribute('y', 3);
-      t1.setAttribute('text-anchor', 'end');
-      t1.setAttribute('font-size', FONT_DATE); t1.setAttribute('fill', '#222');
-      t1.textContent = `${dow} ${hh}`;
-      g.appendChild(t1);
-      const t2 = document.createElementNS(ns, 'text');
-      t2.setAttribute('x', 0); t2.setAttribute('y', 10);
-      t2.setAttribute('text-anchor', 'end');
-      t2.setAttribute('font-size', FONT_DATE); t2.setAttribute('fill', '#222');
-      t2.textContent = `${dd} ${monNl}`;
-      g.appendChild(t2);
-    }
+  for(let ms=Math.ceil(+tStart/3600000)*3600000;ms<=+tEnd;ms+=3600000){
+    const hour=WeerlabDayNight.local(ms).hour;if(hour%6)continue;
+    const xx=x(new Date(ms));mkEl(svg,'line',{x1:xx,y1:M.top,x2:xx,y2:M.top+IH,stroke:hour===0?'#aab2bc':'#d5dae0','stroke-width':hour===0?.6:.35});
   }
-
-  // dayCentered: één horizontaal label per dag, gecentreerd tussen 00Z..24Z
-  if (xLabelMode === 'dayCentered') {
-    const dayMs = 24 * 3600 * 1000;
-    const firstMid = new Date(Date.UTC(tStart.getUTCFullYear(), tStart.getUTCMonth(), tStart.getUTCDate(), 12));
-    for (let ms = firstMid.getTime(); ms < tEnd.getTime(); ms += dayMs) {
-      const t = new Date(ms);
-      const xx = x(t);
-      const dow = DOW_NL[t.getUTCDay()];
-      const dd  = String(t.getUTCDate()).padStart(2, '0');
-      const monNl = MON_NL[t.getUTCMonth()].slice(0, 3);
-      mkEl(svg, 'text', {
-        x: xx, y: M.top + IH + 20,
-        'text-anchor': 'middle', 'font-size': FONT_DAY, 'font-weight': 700, fill: '#222',
-      }, dow);
-      mkEl(svg, 'text', {
-        x: xx, y: M.top + IH + 40,
-        'text-anchor': 'middle', 'font-size': FONT_DATE, 'font-weight': 600, fill: '#555',
-      }, `${dd} ${monNl}`);
-    }
-  }
+  svg.insertAdjacentHTML('beforeend',WeerlabDayNight.svg({start:+tStart,end:+tEnd,x:M.left,y:M.top+IH,width:IW,large:true}));
 
   // titel rechtsboven (laat ~70px ruimte voor de PNG-knop)
   mkEl(svg, 'text', {
@@ -907,9 +859,9 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
 
   // Fijne verticale tijdverdeling per 6 uur. De daggrenzen zijn sterker,
   // de 06/12/18Z-lijnen blijven bewust rustig achter de ensembleleden.
-  for (let ms = tStart.getTime(); ms <= tEnd.getTime(); ms += 6 * 3600 * 1000) {
-    const t = new Date(ms);
-    const isDayStart = t.getUTCHours() === 0;
+  for (let ms = Math.ceil(+tStart/3600000)*3600000; ms <= +tEnd; ms += 3600000) {
+    const t=new Date(ms),hour=WeerlabDayNight.local(ms).hour;if(hour%6)continue;
+    const isDayStart=hour===0;
     el('line', {
       x1: x(t), y1: M.top, x2: x(t), y2: M.top + IH,
       ...attrs(PT.svgGrid(isDayStart ? 'majorVertical' : 'minorVertical', U)),
@@ -946,27 +898,7 @@ function drawNormalePluim(svgId, stationName, ensData, hresHourly, opts) {
     }, String(v));
   }
 
-  // X-as labels: onder elke dag, midden — "ma" boven, "04-20" onder
-  for (let dMs = tStart.getTime(); dMs < tEnd.getTime(); dMs += 24 * 3600 * 1000) {
-    const dStart = new Date(dMs);
-    const dNext  = new Date(dMs + 24 * 3600 * 1000);
-    const xc = (x(dStart) + x(dNext)) / 2;
-    const dow = DOW_NL[dStart.getUTCDay()];
-    const mm  = String(dStart.getUTCMonth() + 1).padStart(2, '0');
-    const dd  = String(dStart.getUTCDate()).padStart(2, '0');
-    // tick onder as
-    el('line', {
-      x1: x(dStart), y1: M.top + IH, x2: x(dStart), y2: M.top + IH + 4,
-      stroke: '#8a97a4', 'stroke-width': 0.6,
-    });
-    el('text', { x: xc, y: M.top + IH + 24,
-      'text-anchor': 'middle', 'font-size': FONT_DAY, 'font-weight': 600, fill: TH.typography.labels }, PT.dayLabel(dStart, 'UTC'));
-  }
-  // sluit de laatste tick
-  el('line', {
-    x1: x(tEnd), y1: M.top + IH, x2: x(tEnd), y2: M.top + IH + 4,
-    stroke: '#8a97a4', 'stroke-width': 0.6,
-  });
+  svg.insertAdjacentHTML('beforeend',WeerlabDayNight.svg({start:+tStart,end:+tEnd,x:M.left,y:M.top+IH,width:IW,large:true}));
 
   // lijn-builder
   function pathForArr(arr) {
@@ -1450,9 +1382,9 @@ function drawCloudChart(svgId, stationName, cloudPts, runStart) {
   }
 
   // 6-uursraster en horizontale 20%-hulplijnen boven de kleurvlakken.
-  for (let ms = tStart.getTime(); ms <= tEnd.getTime(); ms += 6 * 3600 * 1000) {
-    const t = new Date(ms);
-    const isDayStart = t.getUTCHours() === 0;
+  for (let ms = Math.ceil(+tStart/3600000)*3600000; ms <= +tEnd; ms += 3600000) {
+    const t=new Date(ms),hour=WeerlabDayNight.local(ms).hour;if(hour%6)continue;
+    const isDayStart=hour===0;
     mkEl(svg, 'line', {
       x1: x(t), y1: M.top, x2: x(t), y2: M.top + IH,
       stroke: isDayStart ? '#737d87' : '#aeb7c0',
@@ -1480,29 +1412,7 @@ function drawCloudChart(svgId, stationName, cloudPts, runStart) {
   mkEl(svg, 'rect', { x: M.left, y: M.top, width: IW, height: IH,
     fill: 'none', stroke: '#8a97a4', 'stroke-width': 1 });
 
-  // X-as: dag-labels gecentreerd (zoals drawNormalePluim)
-  for (let dMs = tStart.getTime(); dMs < tEnd.getTime(); dMs += 24 * 3600 * 1000) {
-    const dStart = new Date(dMs);
-    const dNext = new Date(dMs + 24 * 3600 * 1000);
-    const xc = (x(dStart) + x(dNext)) / 2;
-    const dow = DOW_NL[dStart.getUTCDay()];
-    const mm = String(dStart.getUTCMonth() + 1).padStart(2, '0');
-    const dd = String(dStart.getUTCDate()).padStart(2, '0');
-    mkEl(svg, 'line', {
-      x1: x(dStart), y1: M.top + IH, x2: x(dStart), y2: M.top + IH + 4,
-      stroke: '#8a97a4', 'stroke-width': 0.6,
-    });
-    mkEl(svg, 'text', { x: xc, y: M.top + IH + 20,
-      'text-anchor': 'middle', 'font-size': FONT_DAY, 'font-weight': 700,
-      fill: '#333' }, dow);
-    mkEl(svg, 'text', { x: xc, y: M.top + IH + 40,
-      'text-anchor': 'middle', 'font-size': FONT_DATE, 'font-weight': 600, fill: '#555' },
-      `${dd}-${mm}`);
-  }
-  mkEl(svg, 'line', {
-    x1: x(tEnd), y1: M.top + IH, x2: x(tEnd), y2: M.top + IH + 4,
-    stroke: '#8a97a4', 'stroke-width': 0.6,
-  });
+  svg.insertAdjacentHTML('beforeend',WeerlabDayNight.svg({start:+tStart,end:+tEnd,x:M.left,y:M.top+IH,width:IW,large:true}));
 
   // Copyright badge (consistent met overige pluimen)
   const cLabel = '© Jan Visser · ECMWF';

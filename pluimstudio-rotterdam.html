@@ -53,6 +53,7 @@
 <script id="archive" type="application/json">null</script>
 <script src="weerlab-native-only.js?v=20261129-pluim"></script>
 <script src="pluim-theme.js?v=20261212"></script>
+<script src="pluim-dag-nacht.js?v=20261225-clock6"></script>
 <script src="pluim_math.js?v=20260808-expertpluim"></script>
 <script src="pluim_mist.js"></script>
 <script src="pluim_winter.js?v=studio-extremen"></script>
@@ -85,10 +86,11 @@ function studioBackdrop({left, top, width, height, yToPx, yMin, yMax, temperatur
     const edge = yToPx(Math.max(10, yMin));
     markup += `<rect class="temp-warm-zone" x="${left}" y="${top}" width="${width}" height="${edge-top}" fill="${Z.aboveTen}"/>`;
   }
-  const step = 21600000;
+  const step = 3600000;
   for (let tick=Math.ceil(start/step)*step; tick<end; tick+=step) {
-    if (tick <= start) continue;
-    const day = tick % 86400000 === 0;
+    const hour=WeerlabDayNight.local(tick).hour;
+    if (tick <= start || hour%6!==0) continue;
+    const day = hour===0;
     const x = xToPx(tick).toFixed(1);
     markup += `<line class="${day?'plot-day-divider':'plot-subgrid'}" x1="${x}" y1="${top}" x2="${x}" y2="${top+height}" ${STUDIO_PT.svgGrid(day ? 'majorVertical' : 'minorVertical', STUDIO_U)}/>`;
   }
@@ -99,7 +101,7 @@ function studioGridLine(value, y, left, width, temperature) {
   return `<line class="${freezing?'plot-freezing':ten?'plot-ten-degrees':'plot-y-grid'}" x1="${left}" y1="${y}" x2="${left+width}" y2="${y}" ${freezing ? STUDIO_PT.svgStroke('zeroLine', STUDIO_U) : ten ? 'stroke="#b8787f" stroke-width="1" stroke-dasharray="3 5"' : STUDIO_PT.svgGrid('horizontal', STUDIO_U)}/>`;
 }
 const studioDayFormat = new Intl.DateTimeFormat('nl-NL', {weekday:'short',day:'numeric',timeZone:'UTC'});
-function studioDayLabels(start, end, xToPx, y) {
+function studioDailyLabels(start, end, xToPx, y) {
   let markup = '';
   const day = 86400000;
   for (let midnight=Math.floor(start/day)*day; midnight<end; midnight+=day) {
@@ -111,6 +113,11 @@ function studioDayLabels(start, end, xToPx, y) {
     markup += `<text class="plot-day-label" x="${((x0+x1)/2).toFixed(1)}" y="${y}" font-size="23" text-anchor="middle" fill="${STUDIO_INK.axis}">${weekday[0].toUpperCase()+weekday.slice(1)} ${date}</text>`;
   }
   return markup;
+}
+function studioDayLabels(start,end,xToPx,y,times) {
+  // Daily UTC aggregates are not hourly forecasts; preserve their original dates.
+  if(Array.isArray(times)&&times.length>1&&times.slice(1).every((v,i)=>+v-+times[i]>=20*3600000))return studioDailyLabels(start,end,xToPx,y);
+  return WeerlabDayNight.svg({start,end,x:xToPx(start),y:y-29,width:xToPx(end)-xToPx(start),large:true});
 }
 const ens6=(() => {
 'use strict';
@@ -329,12 +336,13 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
 
   // 4 + 5. Verticale hulplijnen (elke 6 uur) en hoofdlijnen (dagovergang 00 UTC)
   const stepMs = (G.minorVertical.everyHours || 6) * HOUR_MS;
-  const firstStep = Math.ceil(startMs/stepMs) * stepMs;
+  const firstStep = Math.ceil(startMs/HOUR_MS) * HOUR_MS;
   let major = '';
-  for (let timeMs=firstStep; timeMs<=endMs; timeMs+=stepMs) {
+  for (let timeMs=firstStep; timeMs<=endMs; timeMs+=HOUR_MS) {
+    if(WeerlabDayNight.local(timeMs).hour%6!==0)continue;
     const px = xToPx(timeMs).toFixed(1);
     const line = kind => `<line x1="${px}" y1="${oy+PM.t}" x2="${px}" y2="${oy+PM.t+PLOT_H}" ${PT.svgGrid(kind, U)}/>`;
-    if (new Date(timeMs).getUTCHours() === 0) major += line('majorVertical');
+    if (WeerlabDayNight.local(timeMs).hour === 0) major += line('majorVertical');
     else s += line('minorVertical');
   }
   s += major;
@@ -431,7 +439,7 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
   // 12. Grafiekrand
   s += `<rect x="${ox+PM.l}" y="${oy+PM.t}" width="${PLOT_W}" height="${PLOT_H}" fill="none" ${PT.svgGrid('border', U)}/>`;
 
-  s += studioDayLabels(startMs, endMs, xToPx, oy+PM.t+PLOT_H+29);
+  s += studioDayLabels(startMs, endMs, xToPx, oy+PM.t+PLOT_H+29,times);
   s += `<text x="${ox+PM.l}" y="${oy+37}" font-size="33" font-weight="700" fill="${TY.title}">${title}</text>`;
   s += `<text x="${ox+PM.l+PLOT_W}" y="${oy+68}" font-size="19" text-anchor="end" fill="${TY.metadata}">${station}${datumTxt ? " · "+datumTxt : ""} · ${sourceLabel || "ENS-run"} ${runLabel}</text>`;
 
@@ -501,7 +509,7 @@ function buildPageSvg(model) {
     const oy = PAGE_HEADER_H + PAGE_MARGIN_X + r*(PANEL_H+PANEL_GAP);
     s += model.renderPanel ? model.renderPanel(i, ox, oy) : buildPanelSvg({ ox, oy, station: model.station, datumTxt: model.datumTxt, runLabel: model.runLabel, footLeft: model.footLeft, footRight: model.footRight, nDays: model.nDays, times: model.times, operationalControl: model.operationalControl, ...model.panels[i] });
   }
-  s += `<text x="${PAGE_W/2}" y="${PAGE_H-15}" font-size="16" text-anchor="middle" fill="#777" font-style="italic">© Weerlab.nl · ECMWF IFS-ENS · UTC-modeltijden · A4 landscape</text>`;
+  s += `<text x="${PAGE_W/2}" y="${PAGE_H-15}" font-size="16" text-anchor="middle" fill="#777" font-style="italic">© Weerlab.nl · ECMWF IFS-ENS · kloktijd NL: dag 06–18, nacht 18–06 · A4 landscape</text>`;
   s += `</svg>`;
   return s;
 }
@@ -1074,7 +1082,7 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p10, p25, p50, p75,
 
   s += `<rect x="${ox+PM.l}" y="${oy+PM.t}" width="${PLOT_W}" height="${PLOT_H}" fill="none" stroke="${C_AXIS}" stroke-width="1.2"/>`;
 
-  s += studioDayLabels(domainStart, domainEnd, timeToPx, oy+PM.t+PLOT_H+29);
+  s += studioDayLabels(domainStart, domainEnd, timeToPx, oy+PM.t+PLOT_H+29,times);
   s += `<text x="${ox+PM.l}" y="${oy+37}" font-size="33" font-weight="700" fill="#192433">${title}</text>`;
   s += `<text x="${ox+PM.l+PLOT_W}" y="${oy+68}" font-size="19" text-anchor="end" fill="#4a5766">${station} · ${datumTxt} · ENS-run ${runLabel}</text>`;
 
@@ -1132,7 +1140,7 @@ function buildPageSvg(model) {
     const oy = PAGE_HEADER_H + PAGE_MARGIN_X + r*(PANEL_H+PANEL_GAP);
     s += model.renderPanel ? model.renderPanel(i, ox, oy) : buildPanelSvg({ ox, oy, station: model.station, datumTxt: model.datumTxt, runLabel: model.runLabel, footLeft: model.footLeft, footRight: model.footRight, nDays: model.nDays, times: model.times, ...model.panels[i] });
   }
-  s += `<text x="${PAGE_W/2}" y="${PAGE_H-15}" font-size="16" text-anchor="middle" fill="#777" font-style="italic">© Weerlab.nl · ECMWF IFS-ENS${model.hasHres ? ' + exacte IFS HRES' : ''} · modeltijden · A4 landscape</text>`;
+  s += `<text x="${PAGE_W/2}" y="${PAGE_H-15}" font-size="16" text-anchor="middle" fill="#777" font-style="italic">© Weerlab.nl · ECMWF IFS-ENS${model.hasHres ? ' + exacte IFS HRES' : ''} · kloktijd NL: dag 06–18, nacht 18–06 · A4 landscape</text>`;
   s += `</svg>`;
   return s;
 }

@@ -408,13 +408,13 @@ select, input[type=date], input[type=text] {
 </script>
 <link rel="stylesheet" href="pluim-presentatie.css?v=20261117-pluimmenu">
 <script src="pluim-presentatie.js?v=20261021-shared-location" defer></script>
-<style>.daynight-key{display:none!important}</style>
-<script src="pluim-dag-nacht.js?v=20261004-all1"></script>
+
+<script src="pluim-dag-nacht.js?v=20261225-clock6"></script>
 <script src="pluim_ens6_nav.js?v=20261219-pluimnaam" defer></script>
 <link rel="stylesheet" href="pluim-workstation.css?v=20261021-1">
 <script src="harmoneps-data.js?v=20260910" defer></script>
 <script src="pluim-workstation-data.js?v=20261027-native-only" defer></script>
-<script src="pluim-workstation.js?v=20261219-pluimnaam" defer></script>
+<script src="pluim-workstation.js?v=20261225-clock6" defer></script>
 </head>
 <body>
 
@@ -821,22 +821,7 @@ const tijdEvenredigeAsPlugin = {
   },
 };
 Chart.register(tijdEvenredigeAsPlugin);
-Chart.register({id:'weerlabDagNachtBalk',beforeUpdate(chart){
-  const ts=chartTimestamps[chart.canvas.id],scale=chart.options.scales?.x;
-  if(!scale||!Array.isArray(ts)||ts.length<2)return;
-  scale.ticks.display=false;scale.afterFit=s=>{s.height=32;};
-},afterDraw(chart){
-  const ts=chartTimestamps[chart.canvas.id],scale=chart.scales.x;
-  if(!scale||!Array.isArray(ts)||ts.length<2)return;
-  const start=new Date(ts[0]).getTime(),end=new Date(ts.at(-1)).getTime();if(!(end>start))return;
-  const ctx=chart.ctx,rows=WeerlabDayNight.bands(start,end),x=t=>scale.left+(t-start)/(end-start)*scale.width,y=chart.chartArea.bottom;
-  const days=[];for(const b of rows){const last=days.at(-1);if(last&&last.local.key===b.local.key)last.end=b.end;else days.push({...b});}
-  ctx.save();ctx.textAlign='center';ctx.font='600 11px Arial';ctx.fillStyle='#303842';
-  let last=-Infinity;
-  for(const d of days){const xx=x((d.start+d.end)/2);if(xx-last<41||x(d.end)-x(d.start)<15)continue;last=xx;
-    ctx.fillText(d.local.weekday+' '+Number(d.local.date.slice(0,2)),xx,y+20);}
-  ctx.restore();
-}});
+Chart.register(WeerlabDayNight.chartPlugin(chart=>chartTimestamps[chart.canvas.id]));
 
 // ── Nacht-overlay voor bewolking-charts ──
 // Gebruikt echte zonsop/-onder; tekent een extra donkere laag over nachtbanden

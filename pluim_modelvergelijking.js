@@ -61,12 +61,7 @@ function panel(r,field,domain,scale,ox,oy,index){
   const hour=DN.local(t).hour;if(hour%6||t<=domain[0])continue;
   s+=`<path d="M${x(t)},${top}V${top+ph}" stroke="${hour===0?'#919ca7':'#e5e9ec'}" stroke-width="${hour===0?'1':'.55'}"/>`;
  }
- const days=[];
- for(const b of DN.bands(...domain)){const previous=days.at(-1);if(previous?.local.key===b.local.key)previous.end=b.end;else days.push({...b});}
- for(const d of days){
-  if(x(d.end)-x(d.start)<25)continue;
-  s+=`<text x="${x((d.start+d.end)/2)}" y="${top+ph+20}" text-anchor="middle" font-size="12" fill="#303842">${esc(d.local.weekday)} ${Number(d.local.date.slice(0,2))}</text>`;
- }
+ s+=DN.svg({start:domain[0],end:domain[1],x:left,y:top+ph,width:pw});
  if(has){
   s+=`<defs><clipPath id="clip${index}"><rect x="${left}" y="${top}" width="${pw}" height="${ph}"/></clipPath></defs><g clip-path="url(#clip${index})">`;
   if(cloud){

@@ -116,6 +116,7 @@
 
 <script src="pluim_run_switcher_e15aa66195fa.js" data-required="temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m"></script>
 <script src="pluim-theme.js?v=20261212"></script>
+<script src="pluim-dag-nacht.js?v=20261225-clock6"></script>
 <script src="pluim_math.js?v=20260808-expertpluim"></script>
 <script src="pluim-top3-plaats.js?v=20261122-top1"></script>
 <script>
@@ -684,7 +685,7 @@ const COLS=2, ROWS=3;
 const PANEL_W = (PAGE_W - 2*PAGE_MARGIN_X - (COLS-1)*PANEL_GAP) / COLS;
 const GRID_H = PAGE_H - PAGE_HEADER_H - PAGE_FOOTER_H - 2*PAGE_MARGIN_X;
 const PANEL_H = (GRID_H - (ROWS-1)*PANEL_GAP) / ROWS;
-const PM = { l: 74, r: 84, t: 118, b: 70 };
+const PM = { l: 74, r: 84, t: 118, b: 83 };
 const U = PT.unitFor(PAGE_W);  // SVG-eenheden per CSS-pixel bij normale desktopweergave
 const PLOT_W = PANEL_W - PM.l - PM.r;
 const PLOT_H = PANEL_H - PM.t - PM.b;
@@ -845,12 +846,7 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
   // 12. Grafiekrand
   const bottom = oy + plotTop + plotHeight;
   s += `<rect x="${ox+PM.l}" y="${oy+plotTop}" width="${PLOT_W}" height="${plotHeight}" fill="none" ${PT.svgGrid('border', U)}/>`;
-  for (const d of dayLabels) {
-    const x0 = xToPx(d.start), x1 = xToPx(d.end);
-    if (x1-x0 < (compact ? 67 : 39)) continue;
-    const date = d.day === '1' && !compact ? `${d.day} ${d.month}` : d.day;
-    s += `<text class="plot-day-label" x="${((x0+x1)/2).toFixed(1)}" y="${bottom+29}" font-size="${compact?30:23}" text-anchor="middle" fill="${TY.labels}">${d.weekday} ${date}</text>`;
-  }
+  s += WeerlabDayNight.svg({start:startMs,end:endMs,x:ox+PM.l,y:bottom,width:PLOT_W,large:true});
 
   s += `<text x="${ox+PM.l}" y="${oy+37}" font-size="${compact?43:33}" font-weight="700" fill="${TY.title}">${title}</text>`;
   s += `<text x="${ox+PM.l+PLOT_W}" y="${oy+68}" font-size="${compact?24:19}" text-anchor="end" fill="${TY.metadata}">${station} · ${datumTxt} · ENS-run ${runLabel}</text>`;

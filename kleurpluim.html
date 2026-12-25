@@ -554,6 +554,7 @@ body.embedded .download-btn {
 <link rel="stylesheet" href="weerbewaking_workspace.css?v=20260910-v1">
 <link rel="stylesheet" href="kleurpluim.css?v=20260910-v2">
 <script src="kleurpluim-ui.js?v=20260910-v2"></script>
+<script src="pluim-dag-nacht.js?v=20261225-clock6"></script>
 <script src="weerbewaking_return.js?v=20260910-v2" defer></script>
 <link rel="stylesheet" href="pluim-presentatie.css?v=20261014-nav">
 <script src="pluim-presentatie.js?v=20261014-nav" defer></script>
@@ -1171,36 +1172,9 @@ function highlightBoundsForTimes(ts, startIso, endIso, xF, leftEdge, rightEdge) 
   return { left, right };
 }
 
-// Exacte 06/18 UTC-grenzen, ook tussen de latere 6-uursmodelstappen.
-function dayNightSegments(start, end) {
-  const hour = 3600000, segments = [];
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return segments;
-  for (let t = start; t < end;) {
-    const h = new Date(t).getUTCHours();
-    const day = h >= 6 && h < 18;
-    const next = Math.min(end, (Math.floor(t / hour) + 1) * hour);
-    const last = segments[segments.length - 1];
-    if (last && last.day === day) last.end = next;
-    else segments.push({ start: t, end: next, day });
-    t = next;
-  }
-  return segments;
+function drawDayNightAxis(svg,start,end,left,width,bottom){
+  svg.insertAdjacentHTML('beforeend',WeerlabDayNight.svg({start,end,x:left,y:bottom,width}));
 }
-
-function drawDayNightAxis(svg, start, end, left, width, bottom) {
-  const xAt = time => left + (time - start) / (end - start) * width;
-  const group = mk(svg, 'g', { 'aria-label': 'Dag en nacht in UTC' });
-  for (const segment of dayNightSegments(start, end)) {
-    const rect = mk(group, 'rect', {
-      class: 'axis-daynight-band', 'data-period': segment.day ? 'day' : 'night',
-      x: xAt(segment.start).toFixed(2), y: bottom + 3,
-      width: (xAt(segment.end) - xAt(segment.start)).toFixed(2), height: 3,
-      fill: segment.day ? '#dc2626' : '#1d4ed8',
-    });
-    mk(rect, 'title', {}, segment.day ? 'Dag 06:00–18:00 UTC' : 'Nacht 18:00–06:00 UTC');
-  }
-}
-
 function drawNightBands(bg, ts, xF, top, IH, IW, leftEdge) {
   let nightStart = null;
   for (let i = 0; i <= ts.length; i++) {
@@ -2203,7 +2177,7 @@ function drawChart(svg, times, stats, cfg, opts = {}) {
   updateSummary(st, cfg, opts.summaryEl);
   updateLegend(cfg, opts.legendEl);
   const legendEl = opts.legendEl || document.getElementById('legenda');
-  if (legendEl) legendEl.insertAdjacentHTML('beforeend', '<div class="leg-item"><div class="leg-ln" style="background:#dc2626"></div>Dag 06–18 UTC</div><div class="leg-item"><div class="leg-ln" style="background:#1d4ed8"></div>Nacht 18–06 UTC</div>');
+  if (legendEl) legendEl.insertAdjacentHTML('beforeend', '<div class="leg-item">'+WeerlabDayNight.key+'</div>');
   if (Object.prototype.hasOwnProperty.call(opts, 'thunderCardEl')) {
     renderThunderCard(st, cfg, opts.thunderCardEl);
   }
@@ -2545,55 +2519,6 @@ function drawChart(svg, times, stats, cfg, opts = {}) {
   }
 
   drawDayNightAxis(svg, timeStart, timeEnd, M.left, IW, M.top + IH);
-
-  const dagSet = new Set();
-  let dagIndex = 0;
-  for (let i = 0; i < ts.length; i++) {
-    const t = new Date(ts[i]);
-    const dagKey = `${t.getUTCFullYear()}-${t.getUTCMonth()}-${t.getUTCDate()}`;
-    if(t.toISOString().slice(0,10)>selectedRange().endIso)continue;
-    if (dagSet.has(dagKey)) continue;
-    dagSet.add(dagKey);
-    let bestIdx = i, bestDist = Infinity;
-    for (let j = i; j < Math.min(i + 24, ts.length); j++) {
-      const candidate = new Date(ts[j]);
-      if(candidate.toISOString().slice(0,10)!==t.toISOString().slice(0,10))break;
-      const d = Math.abs(candidate.getUTCHours() - 12);
-      if (d < bestDist) { bestDist = d; bestIdx = j; }
-    }
-    const xx = xF(bestIdx);
-    const dag = new Date(ts[bestIdx]);
-    mk(svg, 'line', { x1: xx.toFixed(1), y1: M.top + IH, x2: xx.toFixed(1), y2: M.top + IH + 6, stroke: 'rgba(255,255,255,0.4)', 'stroke-width': 1.2 });
-    mk(svg, 'text', {
-      x: xx.toFixed(1), y: (M.top + IH + 40).toFixed(1),
-      'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800,
-      'font-family': 'Inter, sans-serif', fill: '#254158',
-      style: 'text-shadow:none',
-    }, DOW_NL[dag.getUTCDay()]);
-    if (true) {
-      mk(svg, 'text', {
-        x: xx.toFixed(1), y: (M.top + IH + 56).toFixed(1),
-        'text-anchor': 'middle', 'font-size': 11.5, 'font-weight': 800,
-        'font-family': 'Inter, sans-serif', fill: '#52697c',
-        style: 'text-shadow:none',
-      }, `${dag.getUTCDate()} ${MAAND_NL[dag.getUTCMonth()]}`);
-    }
-    dagIndex++;
-  }
-  for (let i = 1; i < ts.length; i++) {
-    const t = new Date(ts[i]);
-    const h = t.getUTCHours();
-    if (h === 0 || h === 12) {
-      const xx = xF(i);
-      mk(svg, 'line', { x1: xx.toFixed(1), y1: (M.top + IH).toFixed(1), x2: xx.toFixed(1), y2: (M.top + IH + 5).toFixed(1), stroke: 'rgba(255,255,255,0.45)', 'stroke-width': 1 });
-      mk(svg, 'text', {
-        x: xx.toFixed(1), y: (M.top + IH + 22).toFixed(1),
-        'text-anchor': 'middle', 'font-size': 9, 'font-weight': 600,
-        'font-family': 'Inter, sans-serif', fill: '#64798a',
-        style: 'text-shadow:none',
-      }, h === 0 ? '0h' : '12h');
-    }
-  }
 
   if (cfg.medianMarkerDays > 0 && cfg.render !== 'bars' && cfg.render !== 'stacked') {
     drawMedianMarkers(svg, {

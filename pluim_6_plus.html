@@ -145,6 +145,7 @@
 <div class="chart-tooltip" id="chartTooltip" role="status" aria-live="polite"></div>
 
 <script src="pluim-theme.js?v=20261212"></script>
+<script src="pluim-dag-nacht.js?v=20261225-clock6"></script>
 <script src="pluim_math.js?v=20260808-pluim-audit"></script>
 <script src="pluim_cloud_probability.js?v=20260919-cloud-probability"></script>
 <script src="pluim_ens6_runs.browser.js?v=20260923-pluimnav"></script>
@@ -591,7 +592,7 @@ const COLS=2, ROWS=3;
 const PANEL_W = (PAGE_W - 2*PAGE_MARGIN_X - (COLS-1)*PANEL_GAP) / COLS;
 const GRID_H = PAGE_H - PAGE_HEADER_H - PAGE_FOOTER_H - 2*PAGE_MARGIN_X;
 const PANEL_H = (GRID_H - (ROWS-1)*PANEL_GAP) / ROWS;
-const PM = { l: 80, r: 80, t: 116, b: 72 };
+const PM = { l: 80, r: 80, t: 116, b: 85 };
 const escapeSvgAttribute = value => String(value)
   .replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
@@ -777,20 +778,7 @@ function buildPanelSvg({ox, oy, panelW=PANEL_W, panelH=PANEL_H, title, ensemble,
   }
   s += `<rect x="${ox+PM.l}" y="${oy+PM.t}" width="${plotW}" height="${plotH}" fill="none" ${PT.svgGrid('border', U)}/>`;
 
-  const dayGroups=[];
-  for(const band of timeBands){
-    const last=dayGroups.at(-1);
-    if(last && last.key===band.dateKey)last.end=band.end;
-    else dayGroups.push({key:band.dateKey,local:band.local,start:band.start,end:band.end});
-  }
-  let lastDayLabelX=-Infinity;
-  for(const group of dayGroups){
-    const labelX=(timeToPx(group.start)+timeToPx(group.end))/2;
-    if(labelX-lastDayLabelX<70 || timeToPx(group.end)-timeToPx(group.start)<36)continue;
-    lastDayLabelX=labelX;
-    const ly=oy+PM.t+plotH+29;
-    s += `<text class="axis-day-label" data-panel-index="${panelIndex}" x="${labelX.toFixed(1)}" y="${ly}" font-size="23" text-anchor="middle" fill="${C_AXIS}">${group.local.weekday} ${group.local.day}</text>`;
-  }
+  s += WeerlabDayNight.svg({start:domainStart,end:domainEnd,x:ox+PM.l,y:oy+PM.t+plotH,width:plotW,large:true,panelIndex});
 
   s += `<text x="${ox+PM.l}" y="${oy+37}" font-size="33" font-weight="700" fill="#192433">${title}</text>`;
   s += `<text x="${ox+PM.l+plotW}" y="${oy+67}" font-size="19" text-anchor="end" fill="#4a5766">${station} · ${datumTxt} · modelrun ${runLabel}</text>`;
@@ -844,7 +832,7 @@ function buildPageSvg(model) {
   s += `<text x="${PAGE_W/2}" y="60" font-size="42" font-weight="700" text-anchor="middle" fill="#1a1a1a">ECMWF uitgebreid — ${model.station}</text>`;
   s += `<text x="${PAGE_W/2}" y="92" font-size="22" text-anchor="middle" fill="#555">ECMWF IFS-ENS · ${model.nMembers} berekeningen · ${model.panelStatus} · ${model.hresStatus} · ${model.datumTxt} (run ${model.runLabel})${model.coverageLabel ? ` · ${model.coverageLabel}` : ''}</text>`;
 
-  s += `<text x="${PAGE_W/2}" y="125" font-size="22" font-weight="600" text-anchor="middle"><tspan fill="#dc2626">Rood: dag 06:00–18:00</tspan><tspan fill="#1d4ed8"> · Blauw: nacht 18:00–06:00</tspan><tspan fill="#344054"> · Nederlandse tijd (zomer-/wintertijd)</tspan></text>`;
+  s += `<text x="${PAGE_W/2}" y="125" font-size="22" font-weight="600" text-anchor="middle"><tspan fill="#344054">Lichtgrijs: dag 06–18 uur · blauwgrijs: nacht 18–06 uur · Nederlandse kloktijd</tspan></text>`;
 
   for (let i=0; i<model.panels.length; i++) {
     const r = Math.floor(i/COLS), c = i%COLS;
