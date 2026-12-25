@@ -61,7 +61,7 @@ test('9. locatie-onafhankelijke berekening verandert bronwaarden niet', () => {
 });
 
 test('10. schaduwgevende bewolking combineert laag en midden met overlapcorrectie', () => {
-  const combined = cloud.combineShadowMembers([[50, 0, null]], [[50, 100, 40]]);
+  const combined = cloud.combineShadowMembers([[50, 0, null]], [[50, 100, 40]], [[80, 100, 60]]);
   assert.equal(combined[0][0], 75);
   assert.equal(combined[0][1], 100);
   assert.equal(combined[0][2], null);
@@ -70,4 +70,24 @@ test('10. schaduwgevende bewolking combineert laag en midden met overlapcorrecti
 test('getoonde percentages tellen ook na afronding exact op tot 100,0%', () => {
   const result = cloud.probabilityStack([[0], [0], [20], [40], [60], [80], [80]]);
   assert.equal(sum(result.percentagesByTime[0]), 100);
+});
+
+
+test('schaduwschatting begrensd door totale bewolking van hetzelfde lid/tijdstip', () => {
+  const values=cloud.combineShadowMembers([[50,50,80,40]], [[50,50,50,30]], [[60,null,70,100]])[0];
+  assert.deepEqual(values.slice(0,3),[60,null,null]);
+  assert(Math.abs(values[3]-58)<1e-8);
+});
+test('uitsluitend genummerde ECMWF-kansleden; ontbrekend lid blijft op eigen index', () => {
+  const hourly = {cloud_cover:[100],cloud_cover_member01:[0],cloud_cover_member50:[40]};
+  const matrix = cloud.ecmwfPfMembers(hourly,'cloud_cover');
+  assert.equal(matrix.length,50);
+  assert.deepEqual(matrix[1],[]);
+  assert.deepEqual(cloud.probabilityStack(matrix).percentagesByTime[0],[50,0,50,0,0]);
+  assert.equal(cloud.probabilityStack(matrix).validCounts[0],2);
+});
+test('hele ongeldige kolom blijft null; strings, booleans en out-of-range worden niet nul', () => {
+  const result = cloud.probabilityStack([[null],[''],[true],[-1],[101]]);
+  assert.equal(result.validCounts[0],0);
+  assert.deepEqual(result.percentagesByTime[0],[null,null,null,null,null]);
 });

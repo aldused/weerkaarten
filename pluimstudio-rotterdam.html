@@ -54,6 +54,7 @@
 <script src="weerlab-native-only.js?v=20261129-pluim"></script>
 <script src="pluim-theme.js?v=20261212"></script>
 <script src="pluim-dag-nacht.js?v=20261225-clock6"></script>
+<script src="pluim_cloud_probability.js?v=20261225-pf50"></script>
 <script src="pluim_math.js?v=20260808-expertpluim"></script>
 <script src="pluim_mist.js"></script>
 <script src="pluim_winter.js?v=studio-extremen"></script>
@@ -470,7 +471,7 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
       } else {
         s += `<line x1="${lx}" y1="${legY}" x2="${lx+swW}" y2="${legY}" stroke="${c.color}" stroke-width="${(c.w||2)}"${c.dash ? ` stroke-dasharray="${c.dash}"` : ''}/>`;
       }
-      s += `<text x="${lx+swW+10}" y="${legY+6}" font-size="19" fill="${TY.labels}">${it.txt}</text>`;
+      s += `<text x="${lx+swW+10}" y="${legY+6}" font-size="19" fill="${TY.labels}">${String(it.txt).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</text>`;
       lx += widths[i] + gap;
       return;
     }
@@ -481,7 +482,7 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p50, mean, yMin, yM
     s += `<g data-reeks="${it.kind}" style="cursor:pointer" opacity="${aan ? 1 : 0.3}">`
       + `<rect x="${lx-4}" y="${legY-14}" width="${widths[i]+8}" height="26" fill="#fff" fill-opacity="0"/>`
       + `<line x1="${lx}" y1="${legY}" x2="${lx+swW}" y2="${legY}" ${swatch}${op}/>`
-      + `<text x="${lx+swW+10}" y="${legY+6}" font-size="19" fill="${TY.labels}"${aan ? '' : ' text-decoration="line-through"'}>${it.txt}</text></g>`;
+      + `<text x="${lx+swW+10}" y="${legY+6}" font-size="19" fill="${TY.labels}"${aan ? '' : ' text-decoration="line-through"'}>${String(it.txt).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</text></g>`;
     lx += widths[i] + gap;
   });
   mos.forEach((m, j) => {
@@ -845,23 +846,8 @@ function circQuantile(arrs, q) {
   return out;
 }
 
-const CLOUD_CATS = [
-  {label:'Onbewolkt',     lo:0,  hi:12,  color:'#f5e642'},
-  {label:'Licht bewolkt', lo:12, hi:37,  color:'#dcd28c'},
-  {label:'Half bewolkt',  lo:37, hi:62,  color:'#a09464'},
-  {label:'Zwaar bewolkt', lo:62, hi:87,  color:'#828296'},
-  {label:'Geheel bewolkt',lo:87, hi:101, color:'#373746'},
-];
 function cloudStackSeries(members) {
-  const N = members[0].length;
-  return CLOUD_CATS.map(c => {
-    const vals = new Array(N);
-    for (let t=0; t<N; t++) {
-      const col = members.map(m => m[t]).filter(v => v!=null && !isNaN(v));
-      vals[t] = col.length ? col.filter(v => v>=c.lo && v<c.hi).length/col.length*100 : 0;
-    }
-    return { label:c.label, color:c.color, values:vals };
-  });
+  return WeerlabCloudProbability.probabilityStack(members).series;
 }
 
 const WINDDIR_SECTORS = ['N','NO','O','ZO','Z','ZW','W','NW'];
@@ -1118,7 +1104,7 @@ function buildPanelSvg({ox, oy, title, ensemble, ctrl, hres, p10, p25, p50, p75,
       s += `<line x1="${cxL}" y1="${legY}" x2="${cxL+50}" y2="${legY}" stroke="${it.color}" stroke-width="3"/>`;
     }
     const txtX = it.swatch === 'block' ? cxL+28 : cxL+58;
-    s += `<text x="${txtX}" y="${legY+6}" font-size="${it.swatch==='block'?16:19}" fill="#222">${it.txt}</text>`;
+    s += `<text x="${txtX}" y="${legY+6}" font-size="${it.swatch==='block'?16:19}" fill="#222">${String(it.txt).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</text>`;
   });
 
   const footY = oy + PANEL_H - 18;
@@ -1227,7 +1213,8 @@ function buildModel(ens, hres, verifiedRunStartMs, verifiedDataEndMs) {
     const value = series[index];
     return Number.isFinite(value) ? value : null;
   }));
-  const cloudUse = trimMatrix(cloudMembers);
+  const cloudUse = trimMatrix(WeerlabCloudProbability.ecmwfPfMatrix(cloudMembers))
+    .map(row => row.map(WeerlabCloudProbability.finiteCloud));
   const wdirUse = trimMatrix(wdirMembers);
   const capeUse = capeMembers ? trimMatrix(capeMembers) : null;
   const t850Use = t850Members ? trimMatrix(t850Members) : null;
@@ -1293,7 +1280,7 @@ function buildModel(ens, hres, verifiedRunStartMs, verifiedDataEndMs) {
 
   const panels = [
     { title:"Bewolking (%) — fanplot", ...cloudP, hres:cloudHres, fanColor:'#5a7ba8', xMode:'model', yMin:0, yMax:100, valueFmt:v=>Math.round(v) },
-    { title:"Bewolking — kans per categorie", stacked:cloudStack, xMode:'model', yMin:0, yMax:100, valueFmt:v=>Math.round(v) },
+    { title:"Totale bewolking — kans per categorie (50 PF)", stacked:cloudStack, xMode:'model', yMin:0, yMax:100, valueFmt:v=>Math.round(v) },
     { title:"Windrichting — kans per sector", stacked:wdirStack, xMode:'model', yMin:0, yMax:100, valueFmt:v=>Math.round(v) },
   ];
   if (capeP) {

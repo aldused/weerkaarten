@@ -27,13 +27,7 @@
   const CARD_PAD = 18;
   const CHART_SRC_W = 820;
   const CHART_SRC_H = 290;
-  const CLOUD_CATS = [
-    { label: 'Onbewolkt', lo: 0, hi: 12, color: '#f5e642' },
-    { label: 'Licht bewolkt', lo: 12, hi: 37, color: '#dcd28c' },
-    { label: 'Half bewolkt', lo: 37, hi: 62, color: '#a09464' },
-    { label: 'Zwaar bewolkt', lo: 62, hi: 87, color: '#828296' },
-    { label: 'Geheel bewolkt', lo: 87, hi: 101, color: '#373746' },
-  ];
+  const CLOUD_CATS = globalThis.WeerlabCloudProbability.CLOUD_CATEGORIES;
 
   const OM_PROXY_BASE = (location.protocol === 'https:' && /(^|\.)weerlab\.nl$/.test(location.hostname))
     ? 'https://om.weerlab.nl/om'
@@ -489,7 +483,7 @@
       },
     },
     cloud: {
-      title: 'Zon/bewolkingspluim',
+      title: 'Totale bewolkingspluim',
       hourly: 'cloud_cover',
       unit: '%',
       decimals: 0,
@@ -497,19 +491,17 @@
       yMax: 100,
       yStep: 20,
       render: 'stacked',
-      statusSuffix: 'kans per bewolkingsklasse',
+      statusSuffix: 'kans per bewolkingsklasse · 50 PF',
       legendItems: CLOUD_CATS,
       stackItems: CLOUD_CATS,
       scale: [[0,'#eef2f4'],[100,'#eef2f4']],
       makeStats(times, members) {
+        const pf = globalThis.WeerlabCloudProbability.ecmwfPfMatrix(members);
+        const probabilities = globalThis.WeerlabCloudProbability.probabilityStack(pf);
         return times.map((t, i) => {
-          const cloudVals = members.map(m => Number.isFinite(m[i]) ? clamp(m[i], 0, 100) : null)
-            .filter(Number.isFinite);
+          const cloudVals = pf.map(m => globalThis.WeerlabCloudProbability.finiteCloud(m[i])).filter(Number.isFinite);
           const sunVals = cloudVals.map(v => 100 - v);
-          const stack = CLOUD_CATS.map(cat => {
-            if (!cloudVals.length) return 0;
-            return cloudVals.filter(v => v >= cat.lo && v < cat.hi).length / cloudVals.length * 100;
-          });
+          const stack = probabilities.percentagesByTime[i] || CLOUD_CATS.map(() => null);
           return {
             t,
             p10: percentiel(cloudVals, 10),
@@ -517,6 +509,7 @@
             p90: percentiel(cloudVals, 90),
             extra: {
               stack,
+              validCount: probabilities.validCounts[i] || 0,
               cloudP10: percentiel(cloudVals, 10),
               cloudP50: percentiel(cloudVals, 50),
               cloudP90: percentiel(cloudVals, 90),
@@ -527,6 +520,7 @@
       },
       summary(stats) {
         const vals = stats.filter(s => Number.isFinite(s.p50));
+        if (!vals.length) return ['Geen geldige bewolkingsdata beschikbaar'];
         const sun = vals.reduce((a,b) => b.extra.sunP50 > a.extra.sunP50 ? b : a, vals[0]);
         const cloud = vals.reduce((a,b) => b.extra.cloudP50 > a.extra.cloudP50 ? b : a, vals[0]);
         const spread = vals.reduce((a,b) => (b.extra.cloudP90-b.extra.cloudP10) > (a.extra.cloudP90-a.extra.cloudP10) ? b : a, vals[0]);
@@ -1034,22 +1028,22 @@
 
     if (cfg.render === 'stacked') {
       const stackItems = cfg.stackItems || cfg.legendItems || [];
-      for (let catIdx = 0; catIdx < stackItems.length; catIdx++) {
-        const topPts = [];
-        const botPts = [];
-        st.forEach((s, i) => {
-          const stack = s.extra?.stack;
-          if (!Array.isArray(stack)) return;
-          const base = clamp(stack.slice(0, catIdx).reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0), 0, 100);
-          const top = clamp(base + (Number.isFinite(stack[catIdx]) ? stack[catIdx] : 0), 0, 100);
-          topPts.push([xF(i), yPercentF(top)]);
-          botPts.push([xF(i), yPercentF(base)]);
+      st.forEach((s, i) => {
+        const stack = s.extra?.stack;
+        if (!Array.isArray(stack) || !stack.every(Number.isFinite)) return;
+        const left = i === 0 ? x + m.left : (xF(i - 1) + xF(i)) / 2;
+        const right = i === st.length - 1 ? x + m.left + iw : (xF(i) + xF(i + 1)) / 2;
+        let base = 0;
+        stack.forEach((pct, catIdx) => {
+          if (pct > 0) {
+            ctx.fillStyle = stackItems[catIdx]?.color || '#dfe5de';
+            ctx.globalAlpha = 0.95;
+            ctx.fillRect(left, yPercentF(base + pct), right-left, yPercentF(base)-yPercentF(base + pct));
+            ctx.globalAlpha = 1;
+          }
+          base += pct;
         });
-        ctx.fillStyle = stackItems[catIdx]?.color || '#dfe5de';
-        ctx.globalAlpha = 0.95;
-        drawBand(ctx, topPts, botPts);
-        ctx.globalAlpha = 1;
-      }
+      });
       ctx.strokeStyle = 'rgba(255,255,255,0.46)';
       ctx.lineWidth = 1;
       for (let i = 1; i < ts.length; i++) {
@@ -1526,7 +1520,7 @@
         });
         rangedHourly.time = times;
         const stats = cfg.makeStats ? cfg.makeStats(times, members, rangedHourly) : makeDefaultStats(times, members);
-        models.push({ param, cfg, times: chartTimesForStats(times, stats), stats, keys: members.length, runMeta });
+        models.push({ param, cfg, times: chartTimesForStats(times, stats), stats, keys: param === 'cloud' ? members.length - 1 : members.length, runMeta });
       } catch (error) {
         unavailable.push({ param, title: cfg.title, reason: error.message });
       }

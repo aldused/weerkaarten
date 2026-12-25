@@ -138,16 +138,16 @@
 </div>
 <details class="method">
   <summary>Berekening bewolkingskansen en gebruikte lagen</summary>
-  <p><strong>Totale bewolking</strong> gebruikt de totale bedekkingsgraad per ECMWF IFS-ENS-lid. <strong>Schaduwgevende bewolking</strong> combineert de geladen lage en middelbare bewolking per lid als <code>100 × [1 − (1−laag/100) × (1−midden/100)]</code>. Dit is een random-overlapbenadering; hoge bewolking en sluierbewolking tellen niet mee. De rechtstreekse ECMWF-aanvoer levert de eigen lage en middelbare modelbewolking. Oudere archieven kunnen anders afgeleide lagen bevatten. Ontbrekende lagen blijven als “Niet beschikbaar” aangegeven.</p>
-  <p>De klassen zijn centraal vastgelegd als 0–&lt;20, 20–&lt;40, 40–&lt;60, 60–&lt;80 en 80–100%. Exact 20% valt dus in “Licht bewolkt”. Alleen geldige leden tellen mee; een ontbrekende waarde wordt nooit 0%. Als laag of midden ontbreekt, is schaduwgevende bewolking voor dat lid en tijdstip niet beschikbaar.</p>
-  <p>Vroege runs bevatten niet altijd wolkenlagen. Zodra de reguliere bron dezelfde modelrun levert, kan het archief die lagen aanvullen. Alleen exact overeenkomende brontijdstippen worden gebruikt, zonder interpolatie. Het schaduwdiagram kan daardoor minder tijdstappen hebben dan totale bewolking; de tooltip vermeldt het werkelijke tijdstip en aantal geldige leden. Ontbrekende historische lagen worden niet uit een nieuwere run aangevuld.</p>
+  <p><strong>Totale bewolking</strong> gebruikt de totale bedekkingsgraad per ECMWF IFS-ENS-lid. <strong>Schaduwgevende bewolking</strong> combineert de geladen lage en middelbare bewolking per lid als <code>100 × [1 − (1−laag/100) × (1−midden/100)]</code>. De schatting wordt voor hetzelfde lid en tijdstip begrensd door de totale bewolking: <code>min(totaal, schaduwschatting)</code>. IFS gebruikt zelf een andere verticale overlapbenadering. Dit blijft een benadering voor lage en middelbare bewolking, geen zonneschijn- of stralingsverwachting; hoge bewolking is niet rechtstreeks opgenomen. De rechtstreekse ECMWF-aanvoer levert de eigen lage en middelbare modelbewolking. Oudere archieven kunnen anders afgeleide lagen bevatten. Ontbrekende lagen blijven als “Niet beschikbaar” aangegeven.</p>
+  <p>De klassen zijn centraal vastgelegd als 0–&lt;20, 20–&lt;40, 40–&lt;60, 60–&lt;80 en 80–100%. Exact 20% valt dus in “Licht bewolkt”. Alleen de 50 verstoorde kansleden (01–50) tellen mee, niet de operationele/controlereeks. Ongeldige of ontbrekende waarden tellen niet mee en worden nooit 0%. Bij laag, midden of totaal ontbrekend is de schaduwschatting voor dat lid en tijdstip niet beschikbaar.</p>
+  <p>Vroege runs bevatten niet altijd wolkenlagen. Zodra de reguliere bron dezelfde modelrun levert, kan het archief die lagen aanvullen. Alleen exact overeenkomende brontijdstippen worden gekoppeld; ontbrekende kolommen blijven leeg. De rechtstreekse bron kan per lid uurlijkse tussenwaarden bevatten, berekend tussen de oorspronkelijke modelstappen (3 of 6 uur); de kansen worden op de aangeleverde lidwaarden berekend, niet achteraf geïnterpoleerd. De tooltip vermeldt het tijdstip en aantal geldige kansleden. Ontbrekende historische lagen worden niet uit een nieuwere run aangevuld.</p>
 </details>
 <div class="chart-tooltip" id="chartTooltip" role="status" aria-live="polite"></div>
 
 <script src="pluim-theme.js?v=20261212"></script>
 <script src="pluim-dag-nacht.js?v=20261225-clock6"></script>
 <script src="pluim_math.js?v=20260808-pluim-audit"></script>
-<script src="pluim_cloud_probability.js?v=20260919-cloud-probability"></script>
+<script src="pluim_cloud_probability.js?v=20261225-pf50"></script>
 <script src="pluim_ens6_runs.browser.js?v=20260923-pluimnav"></script>
 <script>
 const {RunController, runId, runToken, runLabel, panelCount, PANEL_TOTAL} = WeerlabEns6Runs;
@@ -308,20 +308,10 @@ function boundedMembersOf(hourly, key, startIndex, cutoffLength) {
     .map(series => fillNaN(series.slice(startIndex, startIndex + cutoffLength)));
 }
 function pairedLayerMembers(hourly, lowKey, midKey, startIndex, cutoffLength) {
-  const low = [];
-  const mid = [];
-  const memberKeys = [
-    '',
-    ...Array.from({ length: 50 }, (_, index) => `_member${String(index + 1).padStart(2, '0')}`),
-  ];
-  for (const suffix of memberKeys) {
-    const lowValues = hourly?.[lowKey + suffix];
-    const midValues = hourly?.[midKey + suffix];
-    if (!Array.isArray(lowValues) || !Array.isArray(midValues)) continue;
-    low.push(fillNaN(lowValues.slice(startIndex, startIndex + cutoffLength)));
-    mid.push(fillNaN(midValues.slice(startIndex, startIndex + cutoffLength)));
-  }
-  return { low, mid };
+  const fields = [lowKey, midKey, 'cloud_cover'].map(key =>
+    WeerlabCloudProbability.ecmwfPfMembers(hourly, key)
+      .map(row => row.slice(startIndex, startIndex + cutoffLength)));
+  return { low: fields[0], mid: fields[1], total: fields[2] };
 }
 function trimTrailingMissing(matrix) {
   if (!matrix.length) return matrix;
@@ -345,8 +335,8 @@ function requireMemberMatrix(matrix, label, expectedCount = 51) {
   return matrix;
 }
 function availableMemberMatrix(hourly, key, startIndex, cutoffLength, label) {
-  const matrix = boundedMembersOf(hourly, key, startIndex, cutoffLength)
-    .filter(series => Array.isArray(series));
+  const matrix = WeerlabCloudProbability.ecmwfPfMembers(hourly, key)
+    .map(row => row.slice(startIndex, startIndex + cutoffLength));
   if (!matrix.length || !matrix.some(series => series.some(Number.isFinite))) {
     throw new Error(`Geen geldige ${label}ensembledata beschikbaar.`);
   }
@@ -816,7 +806,7 @@ function buildPanelSvg({ox, oy, panelW=PANEL_W, panelH=PANEL_H, title, ensemble,
       s += `<line x1="${cxL}" y1="${legY}" x2="${cxL+50}" y2="${legY}" stroke="${it.color}" stroke-width="3"/>`;
     }
     const txtX = it.swatch === 'block' ? cxL+28 : cxL+58;
-    s += `<text x="${txtX}" y="${legY+6}" font-size="${it.swatch==='block'?16:19}" fill="#222">${it.txt}</text>`;
+    s += `<text x="${txtX}" y="${legY+6}" font-size="${it.swatch==='block'?16:19}" fill="#222">${escapeSvgAttribute(it.txt)}</text>`;
   });
 
   const footY = oy + panelH - 18;
@@ -1162,8 +1152,9 @@ function buildModel(ens, hres, verifiedRunStartMs, verifiedDataEndMs) {
   const cloudUse = trimMatrix(cloudMembers);
   const shadowLowUse = shadowLayers.low.length ? trimMatrix(shadowLayers.low) : null;
   const shadowMidUse = shadowLayers.mid.length ? trimMatrix(shadowLayers.mid) : null;
+  const shadowTotalUse = trimMatrix(shadowLayers.total);
   const shadowUse = shadowLowUse && shadowMidUse
-    ? WeerlabCloudProbability.combineShadowMembers(shadowLowUse, shadowMidUse)
+    ? WeerlabCloudProbability.combineShadowMembers(shadowLowUse, shadowMidUse, shadowTotalUse)
     : null;
   const wdirUse = trimMatrix(wdirMembers);
   // Sneeuw als cumulatieve som per lid: Open-Meteo levert native
@@ -1241,15 +1232,10 @@ function buildModel(ens, hres, verifiedRunStartMs, verifiedDataEndMs) {
   const shadowStack = shadowUse && shadowUse.some(member => member.some(Number.isFinite))
     ? WeerlabCloudProbability.probabilityStack(shadowUse)
     : null;
-  // Early runs have finer native times than the later cloud-layer source.
-  // Render only actual paired observations, never invented/interpolated bars.
-  const shadowIndexes = shadowStack ? shadowStack.validCounts.flatMap((count,index)=>count>0?[index]:[]) : [];
-  const shadowTimes = shadowIndexes.map(index=>useTimes[index]);
-  const shadowNativeStack = shadowStack && {
-    series:shadowStack.series.map(series=>({...series,values:shadowIndexes.map(index=>series.values[index])})),
-    validCounts:shadowIndexes.map(index=>shadowStack.validCounts[index]),
-    percentagesByTime:shadowIndexes.map(index=>shadowStack.percentagesByTime[index]),
-  };
+  // Keep the common time axis. Missing layer columns remain empty, not
+  // stretched into adjacent times or filled with invented probabilities.
+  const shadowTimes = useTimes;
+  const shadowNativeStack = shadowStack;
   const wdirStack  = windDirStackSeries(wdirUse);
 
   const panels = [

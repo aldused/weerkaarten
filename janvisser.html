@@ -14,6 +14,9 @@
     font-family: "DM Sans", system-ui, sans-serif; padding: 20px;
   }
   .wrap { max-width: 1480px; margin: 0 auto; }
+  .daynight-key { color: #e8e8e8 !important; }
+  .daynight-key span { color: #344054 !important; }
+  #chart-cl + .legend-box { flex-wrap: wrap; }
   h1 { font-size: 20px; margin: 0 0 4px; font-weight: 700; }
   .sub { font-size: 12px; color: var(--muted); margin-bottom: 18px; }
   .sub code { background: #1b1f25; padding: 1px 6px; border-radius: 4px; font-size: 11px; }
@@ -171,11 +174,12 @@
       <button class="dl-btn" id="dl-cl" data-svg="chart-cl" data-fn="bewolking">⬇ PNG</button>
       <svg viewBox="0 0 1180 420" preserveAspectRatio="xMidYMid meet" id="chart-cl"></svg>
       <div class="legend-box">
-        <div class="item"><span class="sw bar" style="background:#fff200"></span>Onbewolkt</div>
-        <div class="item"><span class="sw bar" style="background:#dcd87a"></span>Licht bewolkt</div>
-        <div class="item"><span class="sw bar" style="background:#8b8745"></span>Half bewolkt</div>
-        <div class="item"><span class="sw bar" style="background:#b0b3c5"></span>Zwaar bewolkt</div>
-        <div class="item"><span class="sw bar" style="background:#2c2e3e"></span>Geheel bewolkt</div>
+        <div class="item"><span class="sw bar" style="background:#ffe500"></span>Vrijwel onbewolkt (0–&lt;20%)</div>
+        <div class="item"><span class="sw bar" style="background:#fff19a"></span>Licht (20–&lt;40%)</div>
+        <div class="item"><span class="sw bar" style="background:#c9bd67"></span>Half (40–&lt;60%)</div>
+        <div class="item"><span class="sw bar" style="background:#b9c1ca"></span>Zwaar (60–&lt;80%)</div>
+        <div class="item"><span class="sw bar" style="background:#596574"></span>Geheel (80–100%)</div>
+        <div class="item" title="Klassen 0–&lt;20, 20–&lt;40, 40–&lt;60, 60–&lt;80, 80–100% bedekking.">50 verstoorde leden · bij uurlijkse aanvoer tussenwaarden per lid</div>
       </div>
     </div>
   </div>
@@ -183,6 +187,7 @@
 
 <script src="pluim-theme.js?v=20261212"></script>
 <script src="pluim-dag-nacht.js?v=20261225-clock6"></script>
+<script src="pluim_cloud_probability.js?v=20261225-pf50"></script>
 <script>const PT = window.WeerlabPluimTheme, TH = PT.theme;</script>
 <script src="pluim_run_switcher_7547452ecdc3.js" data-required="temperature_2m,precipitation,cloud_cover"></script>
 <script>
@@ -1283,45 +1288,25 @@ function drawPrecipChart(svgId, stationName, binsCurr, binsPrev, runStart, label
   drawBars(binsCurr, '#1a7d2b',  (barW / 2 + gap));
 }
 
-/* Bewolkings-categorieën (okta-gebaseerd) + kleuren — identiek aan pluim_6_plus */
-const CLOUD_CATS = [
-  { key: 'onbewolkt',    label: 'Onbewolkt',     lo:  0, hi:  12, color: '#f5e642' },
-  { key: 'licht',        label: 'Licht bewolkt', lo: 12, hi:  37, color: '#dcd28c' },
-  { key: 'half',         label: 'Half bewolkt',  lo: 37, hi:  62, color: '#a09464' },
-  { key: 'zwaar',        label: 'Zwaar bewolkt', lo: 62, hi:  87, color: '#828296' },
-  { key: 'geheel',       label: 'Geheel bewolkt',lo: 87, hi: 101, color: '#373746' },
-];
+/* Dezelfde vijf klassen als 6+, 50 verstoorde ECMWF-kansleden. */
+const CLOUD_CATS = WeerlabCloudProbability.CLOUD_CATEGORIES;
 
-/* Per uur: fractie ensemble-leden per categorie (som = 100%) */
+/* Alle geldigheidstijden behouden, ongeldige/lege kolom blijft null. */
 function compute1hCloudCategories(ensData) {
-  const h = ensData.hourly;
-  if (!h.cloud_cover) return [];
-  const times = h.time.map(t => new Date(t + 'Z'));
-  const memberKeys = Object.keys(h).filter(k =>
-    k === 'cloud_cover' || k.startsWith('cloud_cover_member'));
-  if (!memberKeys.length) return [];
-  const out = [];
-  for (let i = 0; i < times.length; i++) {
-    const vals = [];
-    for (const mk of memberKeys) {
-      const v = h[mk][i];
-      if (v == null || !isFinite(v)) continue;
-      vals.push(v);
-    }
-    if (!vals.length) continue;
-    const pct = CLOUD_CATS.map(c =>
-      vals.filter(v => v >= c.lo && v < c.hi).length / vals.length * 100
-    );
-    out.push({ t: times[i], pct });
-  }
-  return out;
+  const h = ensData?.hourly || {};
+  const times = (h.time || []).map(t => new Date(/[zZ]|[+-]\d\d:\d\d$/.test(t) ? t : t + 'Z'));
+  const matrix = WeerlabCloudProbability.ecmwfPfMembers(h, 'cloud_cover');
+  const stack = WeerlabCloudProbability.probabilityStack(matrix);
+  return times.slice(0, stack.validCounts.length).map((t, i) => ({
+    t, pct: stack.percentagesByTime[i], validCount: stack.validCounts[i],
+  })).filter(p => Number.isFinite(+p.t));
 }
 
-/* Stacked bewolkings-kanspluim per uur (okta-cats) — pluim6plus-stijl */
+/* Gestapelde totale bewolkingskans; uurwaarden kunnen uit per-lid interpolatie komen. */
 function drawCloudChart(svgId, stationName, cloudPts, runStart) {
   const svg = document.getElementById(svgId);
   svg.innerHTML = '';
-  if (!cloudPts.length) {
+  if (!cloudPts.length || !cloudPts.some(p => p.validCount > 0)) {
     mkEl(svg, 'text', { x: CHART_W / 2, y: CHART_H / 2, 'text-anchor': 'middle',
       'font-size': FONT_TITLE, fill: '#a31414' }, 'Geen bewolkingsdata');
     return;
@@ -1330,11 +1315,13 @@ function drawCloudChart(svgId, stationName, cloudPts, runStart) {
   const M = { top: 54, right: 58, bottom: 74, left: 58 };
   const IW = W - M.left - M.right, IH = H - M.top - M.bottom;
 
-  const tStart = new Date(Date.UTC(cloudPts[0].t.getUTCFullYear(),
-    cloudPts[0].t.getUTCMonth(), cloudPts[0].t.getUTCDate(), 0));
-  const lastT = cloudPts[cloudPts.length - 1].t;
-  const tEnd = new Date(Date.UTC(lastT.getUTCFullYear(),
-    lastT.getUTCMonth(), lastT.getUTCDate(), 0));
+  const positiveSteps = cloudPts.slice(1).map((point, index) => point.t - cloudPts[index].t)
+    .filter(step => step > 0).sort((a, b) => a - b);
+  const fallbackStep = positiveSteps[Math.floor(positiveSteps.length / 2)] || 3 * 3600 * 1000;
+  const firstStep = cloudPts[1] ? cloudPts[1].t - cloudPts[0].t : fallbackStep;
+  const lastStep = cloudPts.length > 1 ? cloudPts.at(-1).t - cloudPts.at(-2).t : fallbackStep;
+  const tStart = new Date(+cloudPts[0].t - firstStep / 2);
+  const tEnd = new Date(+cloudPts.at(-1).t + lastStep / 2);
   const tSpan = tEnd - tStart;
   const x = t => M.left + ((t.getTime() - tStart.getTime()) / tSpan) * IW;
   const y = pct => M.top + (1 - pct / 100) * IH;
@@ -1342,40 +1329,26 @@ function drawCloudChart(svgId, stationName, cloudPts, runStart) {
   // Witte achtergrond plot
   mkEl(svg, 'rect', { x: 0, y: 0, width: W, height: H, fill: '#ffffff' });
 
-  // alternerende dag-strepen (zelfde als drawNormalePluim)
-  for (let dMs = tStart.getTime(); dMs < tEnd.getTime(); dMs += 24 * 3600 * 1000) {
-    const dStart = new Date(dMs);
-    const dNext = new Date(dMs + 24 * 3600 * 1000);
-    const day = Math.round((dMs - tStart.getTime()) / (24 * 3600 * 1000));
-    if (day % 2 === 0) {
-      mkEl(svg, 'rect', {
-        x: x(dStart), y: M.top, width: x(dNext) - x(dStart), height: IH,
-        fill: '#eef0f2',
-      });
-    }
-  }
-
-  // Eén kolom per native modelstap (1, 3 of later 6 uur), zonder gaten.
-  const positiveSteps = cloudPts.slice(1).map((point, index) => point.t - cloudPts[index].t)
-    .filter(step => step > 0).sort((a, b) => a - b);
-  const fallbackStep = positiveSteps[Math.floor(positiveSteps.length / 2)] || 3 * 3600 * 1000;
+  // Center each bar on the model validity; no extra interpolation of
+  // probabilities and no exclusion of the last available partial day.
   for (let pointIndex = 0; pointIndex < cloudPts.length; pointIndex++) {
-    const p = cloudPts[pointIndex];
-    if (p.t >= tEnd) break;
-    const xx = x(p.t);
-    const nextTime = cloudPts[pointIndex + 1]?.t || new Date(p.t.getTime() + fallbackStep);
-    const colW = Math.max(0.5, x(new Date(Math.min(nextTime.getTime(), tEnd.getTime()))) - xx);
+    const p = cloudPts[pointIndex], current = +p.t;
+    const previous = cloudPts[pointIndex - 1] ? +cloudPts[pointIndex - 1].t : current - firstStep;
+    const next = cloudPts[pointIndex + 1] ? +cloudPts[pointIndex + 1].t : current + lastStep;
+    const xx = x(new Date((previous + current) / 2));
+    const colW = Math.max(0.5, x(new Date((current + next) / 2)) - xx);
+    const group = mkEl(svg, 'g', {'data-cloud-time':p.t.toISOString(), 'data-valid-members':p.validCount});
+    mkEl(group, 'title', {}, WeerlabCloudProbability.formatLocalDateTime(p.t) + ' · ' + p.validCount + ' van 50 geldige kansleden');
+    if (!p.validCount) continue;
     let cumPct = 0;
     for (let c = 0; c < CLOUD_CATS.length; c++) {
       const pct = p.pct[c];
-      if (pct <= 0.01) { cumPct += pct; continue; }
+      if (!Number.isFinite(pct) || pct <= 0) continue;
       const yTop = y(cumPct + pct);
       const yBot = y(cumPct);
-      mkEl(svg, 'rect', {
-        x: xx.toFixed(2), y: yTop.toFixed(2),
-        width: (colW + 0.5).toFixed(2),
-        height: Math.max(0.5, yBot - yTop).toFixed(2),
-        fill: CLOUD_CATS[c].color,
+      mkEl(group, 'rect', {
+        x: xx.toFixed(2), y: yTop.toFixed(2), width: colW.toFixed(2),
+        height: (yBot - yTop).toFixed(2), fill: CLOUD_CATS[c].color,
       });
       cumPct += pct;
     }
@@ -1433,7 +1406,7 @@ function drawCloudChart(svgId, stationName, cloudPts, runStart) {
     x: W / 2, y: 22,
     'text-anchor': 'middle', 'font-size': FONT_TITLE,
     'font-weight': 600, fill: '#1a3a6d',
-  }, 'Bewolking — kans per categorie');
+  }, 'Totale bewolking — kans per categorie (50 PF)');
   const subRun = DOW_NL_FULL[runStart.getUTCDay()] + ' ' + runStart.getUTCDate()
     + ' ' + MON_NL[runStart.getUTCMonth()] + ' ' + runStart.getUTCFullYear()
     + ' (Versie ' + DOW_NL[runStart.getUTCDay()] + ' '

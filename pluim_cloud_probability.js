@@ -7,16 +7,16 @@
 
   const TIME_ZONE = 'Europe/Amsterdam';
   const CLOUD_CATEGORIES = Object.freeze([
-    Object.freeze({ id: 'clear', label: 'Onbewolkt', min: 0, max: 20, color: '#ffe500' }),
-    Object.freeze({ id: 'light', label: 'Licht bewolkt', min: 20, max: 40, color: '#fff19a' }),
-    Object.freeze({ id: 'half', label: 'Half bewolkt', min: 40, max: 60, color: '#c9bd67' }),
-    Object.freeze({ id: 'heavy', label: 'Zwaar bewolkt', min: 60, max: 80, color: '#b9c1ca' }),
-    Object.freeze({ id: 'overcast', label: 'Geheel bewolkt', min: 80, max: 100, color: '#596574' }),
+    Object.freeze({ id: 'clear', label: 'Vrijwel onbewolkt (0–<20%)', min: 0, max: 20, color: '#ffe500' }),
+    Object.freeze({ id: 'light', label: 'Licht (20–<40%)', min: 20, max: 40, color: '#fff19a' }),
+    Object.freeze({ id: 'half', label: 'Half (40–<60%)', min: 40, max: 60, color: '#c9bd67' }),
+    Object.freeze({ id: 'heavy', label: 'Zwaar (60–<80%)', min: 60, max: 80, color: '#b9c1ca' }),
+    Object.freeze({ id: 'overcast', label: 'Geheel (80–100%)', min: 80, max: 100, color: '#596574' }),
   ]);
 
   function finiteCloud(value) {
-    if (value == null || value === '') return null;
-    const number = Number(value);
+    if (typeof value !== 'number') return null;
+    const number = value;
     return Number.isFinite(number) && number >= 0 && number <= 100 ? number : null;
   }
 
@@ -81,24 +81,44 @@
   // Low en mid zijn laagfracties. Optellen zou overlap dubbel tellen; max() zou
   // de tweede laag juist geheel negeren. De complement-productbenadering neemt
   // willekeurige overlap aan: 1 - (1 - low) * (1 - mid).
-  function combineShadowMembers(lowMembers, midMembers) {
+  function combineShadowMembers(lowMembers, midMembers, totalMembers) {
     const low = Array.isArray(lowMembers) ? lowMembers : [];
     const mid = Array.isArray(midMembers) ? midMembers : [];
-    const count = Math.min(low.length, mid.length);
+    const total = Array.isArray(totalMembers) ? totalMembers : [];
+    const count = Math.min(low.length, mid.length, total.length);
     const combined = [];
     for (let memberIndex = 0; memberIndex < count; memberIndex++) {
-      const length = Math.max(low[memberIndex]?.length || 0, mid[memberIndex]?.length || 0);
+      const length = Math.max(low[memberIndex]?.length || 0, mid[memberIndex]?.length || 0, total[memberIndex]?.length || 0);
       const values = new Array(length);
       for (let timeIndex = 0; timeIndex < length; timeIndex++) {
         const lowValue = finiteCloud(low[memberIndex]?.[timeIndex]);
         const midValue = finiteCloud(mid[memberIndex]?.[timeIndex]);
-        values[timeIndex] = Number.isFinite(lowValue) && Number.isFinite(midValue)
-          ? 100 * (1 - (1 - lowValue / 100) * (1 - midValue / 100))
+        const totalValue = finiteCloud(total[memberIndex]?.[timeIndex]);
+        // IFS total cloud uses its own vertical-overlap model. A low+mid
+        // subset cannot exceed the total cloud fraction for the same member
+        // and time. Reject contradictory source layers rather than inventing.
+        values[timeIndex] = Number.isFinite(lowValue) && Number.isFinite(midValue) &&
+          Number.isFinite(totalValue) && totalValue >= Math.max(lowValue, midValue)
+          ? Math.min(totalValue, 100 * (1 - (1 - lowValue / 100) * (1 - midValue / 100)))
           : null;
       }
       combined.push(values);
     }
     return combined;
+  }
+
+  // The unnumbered ECMWF series is operational/control, not a PF draw.
+  // Keep the 50 fixed member identities even when a whole series is absent.
+  function ecmwfPfMembers(hourly, base) {
+    return Array.from({length:50}, (_, i) => {
+      const row = hourly?.[base + '_member' + String(i + 1).padStart(2, '0')];
+      return Array.isArray(row) ? row : [];
+    });
+  }
+
+  function ecmwfPfMatrix(matrix) {
+    if (!Array.isArray(matrix) || matrix.length !== 51) throw new Error('Verwacht operationele/controlreeks plus exact 50 ECMWF-kansleden');
+    return matrix.slice(1);
   }
 
   function localTimeParts(value) {
@@ -138,6 +158,8 @@
     cloudCategoryIndex,
     combineShadowMembers,
     finiteCloud,
+    ecmwfPfMembers,
+    ecmwfPfMatrix,
     formatLocalDateTime,
     localTimeParts,
     percentagesFromCounts,

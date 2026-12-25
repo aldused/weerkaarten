@@ -8,6 +8,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="pluim-theme.js?v=20261212"></script>
 <script src="pluim-dag-nacht.js?v=20261225-clock6"></script>
+<script src="pluim_cloud_probability.js?v=20261225-pf50"></script>
 <script>const PT = window.WeerlabPluimTheme, TH = PT.theme;</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-adapter-date-fns/3.0.0/chartjs-adapter-date-fns.bundle.min.js"></script>
 <style>
@@ -400,8 +401,8 @@ function renderTldrHarmonie(v, times, members, median, mean){
     const cloudHrs = members.flat().filter(x => x != null && x >= 80).length;
     const sunPct = allValues.length ? Math.round(sunHrs/allValues.length*100) : 0;
     const cloudPct = allValues.length ? Math.round(cloudHrs/allValues.length*100) : 0;
-    chips.push(chip('warm','☀️','Zonkans (≤30%)', `${sunPct}%`));
-    chips.push(chip('cool','☁️','Zwaar bewolkt (≥80%)', `${cloudPct}%`));
+    chips.push(chip('warm','☀️','Weinig bewolking (≤30%)', `${sunPct}%`));
+    chips.push(chip('cool','☁️','Geheel bewolkt (≥80%)', `${cloudPct}%`));
   } else {
     chips.push(chip('','📊','Mediaan', `${fmt1(medianMin)}–${fmt1(medianMax)}`));
   }
@@ -412,38 +413,29 @@ function renderTldrHarmonie(v, times, members, median, mean){
 // ── Bewolking als gestapelde kansen-staafjes (ECMWF-stijl) ──
 function renderHHCloud(times, labels, members){
   const N = times.length;
-  const CATS = [
-    ['Onbewolkt',     0, 12, 'rgba(245,230,66,0.85)'],
-    ['Licht bewolkt', 12, 37, 'rgba(220,210,140,0.75)'],
-    ['Half bewolkt',  37, 62, 'rgba(160,148,100,0.70)'],
-    ['Zwaar bewolkt', 62, 87, 'rgba(130,130,150,0.65)'],
-    ['Geheel bewolkt',87,101, 'rgba(55,55,70,0.80)'],
-  ];
-  // Per uur: % van de 6 members in elke bin
-  const datasets = CATS.map(([naam, lo, hi, kleur]) => ({
-    type:'bar', label:naam,
-    data: times.map((_,j) => {
-      const col = members.map(m => m[j]).filter(v => v != null);
-      if(!col.length) return 0;
-      return col.filter(v => v >= lo && v < hi).length / col.length * 100;
-    }),
-    backgroundColor:kleur, order:2, stack:'ens', barPercentage:1, categoryPercentage:1,
+  const probability = WeerlabCloudProbability.probabilityStack(members);
+  const datasets = probability.series.map(category => ({
+    type:'bar', label:category.label, data:times.map((_,j)=>category.values[j] ?? null),
+    backgroundColor:category.color, order:2, stack:'ens', barPercentage:1, categoryPercentage:1,
   }));
   // Mediaan-lijn over leden (witte lijn over de bars heen)
-  const ccMed = times.map((_,j) => _pct(members.map(m=>m[j]), 50));
+  const ccMed = times.map((_,j) => _pct(members.map(m=>WeerlabCloudProbability.finiteCloud(m[j])), 50));
   // Hoogste ensemblekans op één geldig tijdstip; geen vermenging van tijd en
   // leden tot een misleidend percentage van alle memberuren.
-  const maxChance = predicate => Math.max(0, ...times.map((_, index) => {
-    const values = members.map(member => member[index]).filter(Number.isFinite);
-    return values.length ? values.filter(predicate).length / values.length * 100 : 0;
-  }));
-  const sunPct = Math.round(maxChance(value => value <= 30));
-  const cloudPct = Math.round(maxChance(value => value >= 80));
+  const maxChance = predicate => {
+    const probabilities = times.map((_, index) => {
+      const values = members.map(member => WeerlabCloudProbability.finiteCloud(member[index])).filter(Number.isFinite);
+      return values.length ? values.filter(predicate).length / values.length * 100 : null;
+    }).filter(Number.isFinite);
+    return probabilities.length ? Math.round(Math.max(...probabilities)) + '%' : '—';
+  };
+  const sunPct = maxChance(value => value <= 30);
+  const cloudPct = maxChance(value => value >= 80);
   const el = document.getElementById('tldr-harmonie');
   if(el){
     el.innerHTML = [
-      `<span class="tldr-chip warm"><span class="ico">☀️</span><span><span class="lbl">Hoogste zonkans (≤30%)</span><span class="val">${sunPct}%</span></span></span>`,
-      `<span class="tldr-chip cool"><span class="ico">☁️</span><span><span class="lbl">Hoogste kans zwaar bewolkt (≥80%)</span><span class="val">${cloudPct}%</span></span></span>`,
+      `<span class="tldr-chip warm"><span class="ico">☀️</span><span><span class="lbl">Hoogste kans ≤30% bewolking</span><span class="val">${sunPct}</span></span></span>`,
+      `<span class="tldr-chip cool"><span class="ico">☁️</span><span><span class="lbl">Hoogste kans ≥80% bewolking</span><span class="val">${cloudPct}</span></span></span>`,
     ].join('');
     el.style.display = 'flex';
   }

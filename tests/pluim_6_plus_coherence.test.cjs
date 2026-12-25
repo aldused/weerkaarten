@@ -30,14 +30,17 @@ const cloudGaps=structuredClone(full);
 for(const [key,row] of Object.entries(cloudGaps.hourly))if(key.startsWith('cloud_cover_low')||key.startsWith('cloud_cover_mid'))row[1]=null;
 cloudGaps.hourly.cloud_cover_low_member17[2]=null;
 const shadow=context.buildModel(cloudGaps,null,start,Date.parse(times.at(-1))).panels[0];
-assert.deepEqual(Array.from(shadow.times,t=>t.toISOString()),[times[0],times[2],times[3]]);
-assert.deepEqual(Array.from(shadow.stacked.validCounts),[51,50,51]);
-for(const percentages of shadow.stacked.percentagesByTime)assert.equal(percentages.reduce((a,b)=>a+b,0),100);
+assert.deepEqual(Array.from(shadow.times,t=>t.toISOString()),times);
+assert.deepEqual(Array.from(shadow.stacked.validCounts),[50,0,49,50]);
+for(const [i,percentages] of shadow.stacked.percentagesByTime.entries()) {
+  if(i===1)assert(percentages.every(v=>v===null));
+  else assert.equal(percentages.reduce((a,b)=>a+b,0),100);
+}
 assert.match(source,/panel\?\.times \|\| activeModel\?\.times/,'tooltip uses the native cloud time axis');
 assert.match(source,/const legItems = unavailable \? \[\]/,'no fanplot legend for unavailable data');
 const sparse=structuredClone(core);sparse.hourly.cloud_cover_member17[2]=null;
 const sparseModel=context.buildModel(sparse,null,start,Date.parse(times.at(-1)));
-assert.equal(sparseModel.panels[1].stacked.validCounts[2],50);
+assert.equal(sparseModel.panels[1].stacked.validCounts[2],49);
 const partial=structuredClone(full);partial.hourly.temperature_850hPa_member17[2]=null;
 assert(context.buildModel(partial,null,start,Date.parse(times.at(-1))).panels[4].unavailable);
 const sparse850=structuredClone(full);

@@ -555,6 +555,7 @@ body.embedded .download-btn {
 <link rel="stylesheet" href="kleurpluim.css?v=20260910-v2">
 <script src="kleurpluim-ui.js?v=20260910-v2"></script>
 <script src="pluim-dag-nacht.js?v=20261225-clock6"></script>
+<script src="pluim_cloud_probability.js?v=20261225-pf50"></script>
 <script src="weerbewaking_return.js?v=20260910-v2" defer></script>
 <link rel="stylesheet" href="pluim-presentatie.css?v=20261014-nav">
 <script src="pluim-presentatie.js?v=20261014-nav" defer></script>
@@ -614,7 +615,7 @@ body.embedded .download-btn {
     <button class="param-btn" type="button" data-param="raincum">Neerslagsom</button>
     <button class="param-btn" type="button" data-param="wind">Wind</button>
     <button class="param-btn" type="button" data-param="gust">Windstoten</button>
-    <button class="param-btn" type="button" data-param="cloud">Zon/bewolking</button>
+    <button class="param-btn" type="button" data-param="cloud">Bewolking</button>
     <button class="param-btn" type="button" data-param="thunder">Onweer</button>
     <button class="param-btn" type="button" data-param="multi">8-pluim</button>
     <div class="download-actions" id="download-actions" hidden>
@@ -650,7 +651,7 @@ body.embedded .download-btn {
     </div>
   </div>
   <div id="multi-view" class="multi-view" hidden></div>
-  <div class="voet">&copy; Ed Aldus WM · Data: ECMWF Open Data · IFS ENS · native modelstappen</div>
+  <div class="voet">&copy; Ed Aldus WM · Data: ECMWF Open Data · IFS ENS · aangeleverde modeltijden</div>
 </div>
 
 <script src="pluim_run_switcher_e15aa66195fa.js?v=20261101-free-pluim" data-required="temperature_2m,precipitation,wind_speed_10m,cloud_cover,wind_gusts_10m"></script>
@@ -669,13 +670,7 @@ const ROTTERDAM = { lat: 51.9244, lon: 4.4777, naam: 'Rotterdam' };
 const MAX_FORECAST_DAYS = 15;
 const SOURCE_FORECAST_DAYS = MAX_FORECAST_DAYS + 1;
 const MS_DAY = 24 * 60 * 60 * 1000;
-const CLOUD_CATS = [
-  { label: 'Onbewolkt', lo: 0, hi: 12, color: '#f5e642' },
-  { label: 'Licht bewolkt', lo: 12, hi: 37, color: '#dcd28c' },
-  { label: 'Half bewolkt', lo: 37, hi: 62, color: '#a09464' },
-  { label: 'Zwaar bewolkt', lo: 62, hi: 87, color: '#828296' },
-  { label: 'Geheel bewolkt', lo: 87, hi: 101, color: '#373746' },
-];
+const CLOUD_CATS = WeerlabCloudProbability.CLOUD_CATEGORIES;
 const SPATIAL_SAMPLE_OFFSETS_KM = [
   [0, 0],
   [10, 0], [-10, 0], [0, 10], [0, -10],
@@ -1603,7 +1598,7 @@ const PARAMS = {
     },
   },
   cloud: {
-    title: 'Zon/bewolkingspluim',
+    title: 'Totale bewolkingspluim',
     hourly: 'cloud_cover',
     prefix: 'cloud_cover_member',
     unit: '%',
@@ -1612,19 +1607,17 @@ const PARAMS = {
     yMax: 100,
     yStep: 20,
     render: 'stacked',
-    statusSuffix: 'kans per bewolkingsklasse',
+    statusSuffix: 'kans per klasse · 50 PF · bij uurdata tussenwaarden per lid',
     legendItems: CLOUD_CATS,
     stackItems: CLOUD_CATS,
     scale: [[0,'#eef2f4'],[100,'#eef2f4']],
     makeStats(times, members) {
+      const pf = WeerlabCloudProbability.ecmwfPfMatrix(members);
+      const probabilities = WeerlabCloudProbability.probabilityStack(pf);
       return times.map((t, i) => {
-        const cloudVals = members.map(m => Number.isFinite(m[i]) ? Math.max(0, Math.min(100, m[i])) : null)
-          .filter(Number.isFinite);
+        const cloudVals = pf.map(m => WeerlabCloudProbability.finiteCloud(m[i])).filter(Number.isFinite);
         const sunVals = cloudVals.map(v => 100 - v);
-        const stack = CLOUD_CATS.map(cat => {
-          if (!cloudVals.length) return 0;
-          return cloudVals.filter(v => v >= cat.lo && v < cat.hi).length / cloudVals.length * 100;
-        });
+        const stack = probabilities.percentagesByTime[i] || CLOUD_CATS.map(() => null);
         return {
           t,
           p10: percentiel(cloudVals, 10),
@@ -1632,6 +1625,7 @@ const PARAMS = {
           p90: percentiel(cloudVals, 90),
           extra: {
             stack,
+            validCount: probabilities.validCounts[i] || 0,
             cloudP10: percentiel(cloudVals, 10),
             cloudP50: percentiel(cloudVals, 50),
             cloudP90: percentiel(cloudVals, 90),
@@ -1644,6 +1638,7 @@ const PARAMS = {
     },
     summary(stats) {
       const vals = stats.filter(s => Number.isFinite(s.p50));
+      if (!vals.length) return ['Geen geldige bewolkingsdata beschikbaar'];
       const sun = vals.reduce((a,b) => b.extra.sunP50 > a.extra.sunP50 ? b : a, vals[0]);
       const cloud = vals.reduce((a,b) => b.extra.cloudP50 > a.extra.cloudP50 ? b : a, vals[0]);
       const spread = vals.reduce((a,b) => (b.extra.cloudP90-b.extra.cloudP10) > (a.extra.cloudP90-a.extra.cloudP10) ? b : a, vals[0]);
@@ -2259,20 +2254,18 @@ function drawChart(svg, times, stats, cfg, opts = {}) {
 
   if (cfg.render === 'stacked') {
     const stackItems = cfg.stackItems || cfg.legendItems || [];
-    for (let catIdx = 0; catIdx < stackItems.length; catIdx++) {
-      const topPts = [];
-      const botPts = [];
-      st.forEach((s, i) => {
-        const stack = s.extra?.stack;
-        if (!Array.isArray(stack)) return;
-        const base = Math.max(0, Math.min(100, stack.slice(0, catIdx).reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0)));
-        const top = Math.max(0, Math.min(100, base + (Number.isFinite(stack[catIdx]) ? stack[catIdx] : 0)));
-        topPts.push([xF(i), yPercentF(top)]);
-        botPts.push([xF(i), yPercentF(base)]);
+    st.forEach((s, i) => {
+      const stack = s.extra?.stack;
+      if (!Array.isArray(stack) || !stack.every(Number.isFinite)) return;
+      const left = i === 0 ? M.left : (xF(i - 1) + xF(i)) / 2;
+      const right = i === st.length - 1 ? M.left + IW : (xF(i) + xF(i + 1)) / 2;
+      let base = 0;
+      stack.forEach((pct, catIdx) => {
+        if (pct > 0) mk(bg, 'rect', { x:left, y:yPercentF(base + pct), width:right-left,
+          height:yPercentF(base)-yPercentF(base + pct), fill:stackItems[catIdx]?.color || '#dfe5de', opacity:0.95 });
+        base += pct;
       });
-      const d = linearAreaPath(topPts, botPts);
-      if (d) mk(bg, 'path', { d, fill: stackItems[catIdx]?.color || '#dfe5de', opacity: 0.95, stroke: 'none' });
-    }
+    });
     for (let i = 1; i < ts.length; i++) {
       const t = new Date(ts[i]);
       if (t.getUTCHours() === 0) {
@@ -2594,7 +2587,7 @@ function boundHourlyToRunMeta(hourly, runMeta) {
 async function loadPointStatsForParam(param, cfg, runMeta, point = currentStation, force = false, edgeFresh = false) {
   const raw = await loadPointRawForParam(param, cfg, runMeta, point, force, edgeFresh);
   const stats = cfg.makeStats ? cfg.makeStats(raw.times, raw.members, raw.hourly) : makeDefaultStats(raw.times, raw.members);
-  return { times: chartTimesForStats(raw.times, stats), stats, keys: raw.keys, runMeta };
+  return { times: chartTimesForStats(raw.times, stats), stats, keys: param === 'cloud' ? raw.keys.slice(1) : raw.keys, runMeta };
 }
 
 async function loadPointRawForParam(param, cfg, runMeta, point = currentStation, force = false, edgeFresh = false) {
@@ -2752,7 +2745,7 @@ async function loadSpatialStatsForParam(param, cfg, runMeta, force = false, edge
     cfg,
     times: chartTimesForStats(times, stats),
     stats,
-    keys,
+    keys: param === 'cloud' ? keys.slice(1) : keys,
     spatialPoints: results.length,
     runMeta,
   };
@@ -2788,7 +2781,7 @@ async function loadStatsForParam(param, runMeta, force = false, edgeFresh = fals
 
 function statusTextForResult(result, memberLabel = 'ensemble-leden') {
   const spatial = result.spatialPoints > 1 ? ` · ${result.spatialPoints} unieke roosterpunten (10 km)` : '';
-  return `${plumeRunShort} · ${plumeCoverageShort} · ${result.keys.length} ${memberLabel}${spatial} · selectie ${selectedRangeDays()} dagen · native modelstappen · ${result.cfg.statusSuffix}`;
+  return `${plumeRunShort} · ${plumeCoverageShort} · ${result.keys.length} ${memberLabel}${spatial} · selectie ${selectedRangeDays()} dagen · aangeleverde modeltijden · ${result.cfg.statusSuffix}`;
 }
 
 function renderMultiShell() {
@@ -3279,7 +3272,7 @@ async function drawSinglePngBlob({ cfg, svg, chips, legends, status, thunderCard
 
   ctx.fillStyle = 'rgba(255,255,255,0.56)';
   ctx.font = '800 16px Inter, sans-serif';
-  ctx.fillText('Ed Aldus WM · Data: ECMWF Open Data · IFS ENS · native modelstappen', margin, H - 36);
+  ctx.fillText('Ed Aldus WM · Data: ECMWF Open Data · IFS ENS · aangeleverde modeltijden', margin, H - 36);
 
   return encodePng(canvas);
 }
@@ -3370,7 +3363,7 @@ async function drawMultiPng(cards,station){
 
     ctx.fillStyle = 'rgba(255,255,255,0.56)';
     ctx.font = '800 16px Inter, sans-serif';
-    ctx.fillText('Ed Aldus WM · Data: ECMWF Open Data · IFS ENS · native modelstappen', margin, H - 36);
+    ctx.fillText('Ed Aldus WM · Data: ECMWF Open Data · IFS ENS · aangeleverde modeltijden', margin, H - 36);
 
     return encodePng(canvas);
 }
@@ -3703,7 +3696,7 @@ function renderMultiResults(seq, results) {
   const failed = Number(results.failedCount) || 0;
   document.getElementById('laadstatus').textContent = failed
     ? `${plumeRunShort} · ${results.length} van 8 kleurpluimen exact geladen · ${failed} ontbreken in deze opgeslagen run`
-    : `${plumeRunShort} · ${plumeCoverageShort} · ${memberCount} ensemble-leden${spatialText} · selectie ${selectedRangeDays()} dagen · native modelstappen · 8-pluim onder elkaar`;
+    : `${plumeRunShort} · ${plumeCoverageShort} · ${memberCount} ensemble-leden${spatialText} · selectie ${selectedRangeDays()} dagen · aangeleverde modeltijden · 8-pluim onder elkaar`;
   setDownloadButtons({ mainDisabled: false, mainLabel: failed ? `Download ${results.length} beschikbare als ZIP` : 'Download PNG' });
 }
 
