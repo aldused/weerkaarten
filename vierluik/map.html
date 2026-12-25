@@ -232,8 +232,8 @@ import {visibilityMinima,visibilityLevels,visibilityColors,visibilityRanges} fro
 import {cloudBaseLevels,cloudBaseColors,heightLabels} from './cloud-base.js?v=20261122-nulgradenniveau-voet';
 import {borderLines} from './border-lines.js?v=20261122-bereik';
 import {boundaryLines} from './boundaries.js?v=20261122-bereik';
-import {zhProvinceLines} from './zh-province-lines.js?v=20261225';
-import {cloudColor,cloudRgbColor,cloudRgbLegend,cloudMixLegend} from './clouds.js?v=20261225-wolkenmix';
+import {nlProvinceLines} from './nl-province-lines.js?v=20261225';
+import {cloudColor,cloudRgbColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstColor,cloudLowFirstLegend,cloudLowFirstNote} from './clouds.js?v=20261225-wolken-lmh';
 import {rainWindow,differenceRain,rainSumLevels as totals,rainSumColors as totalColors} from './rain-sum.js';
 import {sunshinePerHour,sunshineWindow,sunshinePeriods,addSunshinePeriod,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261123-zonuren-geler';
 'use strict';
@@ -242,10 +242,10 @@ const bundle = JSON.parse($('bundle').textContent);
 $('bundle').remove();
 const {models, map:geo} = bundle;
 geo.borders=boundaryLines(borderLines);
-// The earlier simplified outline of Zuid-Holland (entry 8 in this bundle) did
-// not share identical segments with Zeeland, omitting the province boundary
-// across the Grevelingen. Replace only its shared lines with detailed ones.
-geo.provinces=[...boundaryLines(geo.provinces.filter((_,i)=>i!==8),true),...zhProvinceLines];
+// The first twelve old outlines are Dutch; independently simplified polygons
+// lose common segments when matched exactly. Use the complete, joined detailed
+// Dutch network; the Belgian provincial boundaries remain unchanged.
+geo.provinces=[...boundaryLines(geo.provinces.slice(12),true),...nlProvinceLines];
 const defaultModel='ecmwf';
 models.icond2ruc={label:'ICON-RUC',detail:'DWD · 2,2 km · 14 uur',runs:[]};
 models.arome={label:'AROME HD 1.3',detail:'Météo-France · 1,3 km',runs:[]};
@@ -264,7 +264,7 @@ const LIMITS = {west:grid.lon0, east:grid.lon0+grid.dx*(grid.w-1), north:grid.la
 const HOME = {lat:52.02, lon:5.25, zoom:1};
 const state = {...HOME, layer:'weather', unit:'kmh', idx:0, run:runs[0], frame:null, selected:null, playing:false};
 const comparison = {active:false, run:null, step:null, frame:null, loading:false, failed:false};
-const titles = {cloudBase:'Wolkenbasis',clouds:'Bewolking hoog/midden/laag',cloudRgb:'Wolkenlagen (RGB)',cloudHigh:'Hoge bewolking',cloudMiddle:'Middelbare bewolking',cloudLow:'Lage bewolking',vis:'Zicht',rate:'Neerslagintensiteit',radar:'Radarreflectiviteit',weather:'Significant weer', t2m:'Temperatuur op 2 m', windDir:'Windrichting',ws:'Wind op 10 m', gust:'Windstoten op 10 m',
+const titles = {cloudBase:'Wolkenbasis',clouds:'Bewolking hoog/midden/laag',cloudLowFirst:'Bewolking laag/midden/hoog',cloudRgb:'Wolkenlagen (RGB)',cloudHigh:'Hoge bewolking',cloudMiddle:'Middelbare bewolking',cloudLow:'Lage bewolking',vis:'Zicht',rate:'Neerslagintensiteit',radar:'Radarreflectiviteit',weather:'Significant weer', t2m:'Temperatuur op 2 m', windDir:'Windrichting',ws:'Wind op 10 m', gust:'Windstoten op 10 m',
   ptot:'Neerslagsom', sun:'Zonduur', t850:'Temperatuur op 850 hPa', t500:'Temperatuur op 500 hPa',
   sdep:'Sneeuwhoogte (cm)', frz:'0 °C-niveau',sunTotal:'Zonuren · dagsom', ptypeMap:'Neerslagtype',td2m:'Dauwpunttemperatuur op 2 m',windchill:'Gevoelstemperatuur · JAG/TI'};
 const temperatureLayers = ['t2m','td2m','windchill','t850','t500'];
@@ -593,12 +593,12 @@ function rasterValue(field,x,y,nearest){
 }
 function fieldForLayer(fields,layer){
   if(layer==='windDir')return fields?.u&&fields?.v?fields.u:null;
-  return fields?.[layer==='cloudRgb'?'clouds':layer];
+  return fields?.[['cloudRgb','cloudLowFirst'].includes(layer)?'clouds':layer];
 }
 function paintRaster(ctx,fields){
   if(!fields || state.layer==='windDir' || (state.layer!=='weather'&&!fieldForLayer(fields,state.layer)))return;
   const precipDetail=['radar','rate','weather'].includes(state.layer);
-  const cloudDetail=['cloudRgb','clouds','cloudHigh','cloudMiddle','cloudLow'].includes(state.layer);
+  const cloudDetail=['cloudRgb','clouds','cloudLowFirst','cloudHigh','cloudMiddle','cloudLow'].includes(state.layer);
   const highDetail=precipDetail||cloudDetail;
   const detail=highDetail?Math.min(dpr,1.45):.86;
   const rw=Math.min(highDetail?1550:850,Math.max(1,Math.round(width*detail))),rh=Math.min(highDetail?1500:890,Math.max(1,Math.round(height*detail)));
@@ -629,10 +629,11 @@ function paintRaster(ctx,fields){
         const cloud=clamp((rasterValue(fields.tcc,x,y,k)||0)/100,0,1);
         color=[80,88,103];alpha=Math.round(cloud*112);
       }
-    }else if(layer==='cloudRgb'||layer==='clouds'||layer==='cloudHigh'||layer==='cloudMiddle'||layer==='cloudLow'){
+    }else if(layer==='cloudRgb'||layer==='clouds'||layer==='cloudLowFirst'||layer==='cloudHigh'||layer==='cloudMiddle'||layer==='cloudLow'){
       const h=rasterValue(fields.cloudHigh,x,y,k),m=rasterValue(fields.cloudMiddle,x,y,k),l=rasterValue(fields.cloudLow,x,y,k);
       color=layer==='cloudRgb'
         ? cloudRgbColor(h,m,l)
+        : layer==='cloudLowFirst'?cloudLowFirstColor(h,m,l)
         : cloudColor(layer==='clouds'||layer==='cloudHigh'?h:0,layer==='clouds'||layer==='cloudMiddle'?m:0,layer==='clouds'||layer==='cloudLow'?l:0);
       if(!color)continue;alpha=255;
     }else if(layer==='radar'){
@@ -773,7 +774,7 @@ function mapHeightLabels(ctx,fields){
 }
 
 function cloudLabels(ctx,fields){
- const rgbLayer=state.layer==='cloudRgb';
+ const rgbLayer=state.layer==='cloudRgb',lowFirst=state.layer==='cloudLowFirst';
  const labelColors=['#1266a9',rgbLayer?'#126a38':'#956900','#a72135'];
  const font=Math.round(clamp(14+(width-420)/170,14,21)),marked=[];let count=0;
  ctx.font='750 '+font+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
@@ -782,7 +783,7 @@ function cloudLabels(ctx,fields){
   if(x<45||x>width-45||y<65||y>height-45||i<0||j<0||i>grid.w-1||j>grid.h-1||marked.some(([a,b])=>Math.abs(x-a)<font*4.8&&Math.abs(y-b)<font*4.1))continue;
   const values=[fields.cloudHigh,fields.cloudMiddle,fields.cloudLow].map(field=>bilinear(field,i,j));if(!values.every(Number.isFinite))continue;
   marked.push([x,y]);count++;
-  values.forEach((v,n)=>{const text=['H ','M ','L '][n]+num(v)+'%',yy=y+(n-1)*font*1.15;ctx.strokeStyle='#fffffff2';ctx.lineWidth=4;ctx.strokeText(text,x,yy);ctx.fillStyle=labelColors[n];ctx.fillText(text,x,yy);});
+  (lowFirst?[2,1,0]:[0,1,2]).forEach((n,row)=>{const text=['H ','M ','L '][n]+num(values[n])+'%',yy=y+(row-1)*font*1.15;ctx.strokeStyle='#fffffff2';ctx.lineWidth=4;ctx.strokeText(text,x,yy);ctx.fillStyle=labelColors[n];ctx.fillText(text,x,yy);});
  }
  ctx.canvas.dataset.valueCount=String(count);ctx.canvas.setAttribute('aria-label','Weerkaart '+titles[state.layer]+'. '+count+' lokale waarden zonder plaatsnamen. H hoog blauw, M midden '+(rgbLayer?'groen':'geel')+', L laag rood, elk als bedekkingspercentage.');
 }
@@ -791,7 +792,7 @@ function cityLabels(ctx,fields){
   const canvas=ctx.canvas;canvas.dataset.valueCount='0';
   if(state.layer==='windDir'||!$('values').checked||!fields){canvas.setAttribute('aria-label','Weerkaart '+titles[state.layer]+'. '+(!$('values').checked?'Getallen verborgen.':'Kaart laden.'));return;}
   if(state.layer==='cloudBase'||state.layer==='frz'){mapHeightLabels(ctx,fields);return;}
-  if(state.layer==='clouds'||state.layer==='cloudRgb'){cloudLabels(ctx,fields);return;}
+  if(state.layer==='clouds'||state.layer==='cloudRgb'||state.layer==='cloudLowFirst'){cloudLabels(ctx,fields);return;}
   const composite=state.layer==='weather'||state.layer==='ptypeMap';
   const font=Math.round(clamp(16+(width-420)/140,16,26));
   const marked=[], spoken=[];
@@ -863,7 +864,7 @@ function render(ctx,fields){
   featureSet(ctx,'water',null,darkMap?'#a9c8e3cb':'#254d6ca8',.95);
   if(state.zoom>=1.05||width>490)featureSet(ctx,'rivers',null,darkMap?'#8fafd0b8':'#305c79a0',.85);
   if($('province').checked){
-    const cloudBoundary=['clouds','cloudRgb','cloudHigh','cloudMiddle','cloudLow','cloudBase'].includes(state.layer);
+    const cloudBoundary=['clouds','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow','cloudBase'].includes(state.layer);
     featureSet(ctx,'provinces',null,darkMap?'#142536ed':cloudBoundary?'#f8fcffed':'#f2faffc4',cloudBoundary?3:2.45);
     featureSet(ctx,'provinces',null,darkMap?'#d8e6f2ed':cloudBoundary?'#263f57':'#345470bd',cloudBoundary?1.4:1.05);
   }
@@ -875,7 +876,7 @@ function render(ctx,fields){
   if(temperatureLayers.includes(state.layer))contours(ctx,fields?.[state.layer],[0],'#29455b',1.1,[3,3]);
   if(['weather','ws','gust','windDir'].includes(state.layer))arrows(ctx,fields);
   cityLabels(ctx,fields);
-  const isCloudMap=['clouds','cloudRgb','cloudHigh','cloudMiddle','cloudLow','cloudBase'].includes(state.layer);
+  const isCloudMap=['clouds','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow','cloudBase'].includes(state.layer);
   if(!isCloudMap&&(state.layer==='windDir'||!$('values').checked)){
     const labels=['Rotterdam','Amsterdam','Groningen','Leeuwarden','Den Haag','Den Helder','Zwolle','Enschede','Utrecht','Arnhem','Eindhoven','Maastricht','Antwerpen','Brussel','Middelburg','Gent','Osnabrück','Münster','Bremen','Norwich'];
     const extraPlaces={'Den Haag':[4.30,52.08],'Osnabrück':[8.05,52.28],'Münster':[7.63,51.96],'Bremen':[8.80,53.08],'Norwich':[1.30,52.63]};
@@ -951,7 +952,7 @@ function updateLegend(){
   const {types,description} = precipitationLegend(state.run.modelKey,step,regional);
   $('legend-eyebrow').textContent=weather?'COMPOSIET':isWind?'OP 10 METER':
     ({radar:'MODELVERWACHTING',ptot:state.frame?.rainHours?state.frame.rainHours+' UUR VERWACHT':'SINDS DE MODELSTART',sun:'ZONNEDUUR',sunTotal:'ZONUREN',sdep:'SNEEUWDEK',frz:'BOVEN ZEENIVEAU',t850:'850 HPA',t500:'500 HPA',
-      cloudRgb:'HOOG · MIDDEN · LAAG',ptypeMap:'SOORT NEERSLAG',windchill:'WINDCHILL · JAG/TI'})[state.layer]||'OP 2 METER';
+      cloudRgb:'HOOG · MIDDEN · LAAG',cloudLowFirst:'LAAG · MIDDEN · HOOG',ptypeMap:'SOORT NEERSLAG',windchill:'WINDCHILL · JAG/TI'})[state.layer]||'OP 2 METER';
   $('units').hidden=true;$('direction-row').hidden=!(weather||isWind);
   $('pressure-row').hidden=!weather;$('fog-row').hidden=!weather;
   $('fog-text').textContent=regional?'Modelzicht onder 1 km':'Geschat zicht onder 1 km';
@@ -1019,6 +1020,11 @@ function updateLegend(){
     for(const [label,color] of cloudRgbLegend)scale.append(legendRow(label,color));
     target.append(scale);
     note('Rood is laag, groen is midden en blauw is hoog. Zwart is helder; wit is volledige bedekking in alle drie de lagen. De helderheid van dunne en gedeeltelijke wolkenvelden is versterkt (niet-lineaire kleurschaal); de afgelezen laagpercentages blijven ongewijzigd.');
+  }else if(state.layer==='cloudLowFirst'){
+    const scale=labelNode('div','','class-legend');
+    for(const [label,color] of cloudLowFirstLegend)scale.append(legendRow(label,color));
+    target.append(scale);
+    note(cloudLowFirstNote);
   }else if(['clouds','cloudHigh','cloudMiddle','cloudLow'].includes(state.layer)){
     for(const [name,key,values] of [['Hoog · blauw','cloudHigh',[100,0,0]],['Midden · geel','cloudMiddle',[0,100,0]],['Laag · rood','cloudLow',[0,0,100]]]){if(state.layer!=='clouds'&&state.layer!==key)continue;target.append(labelNode('div',name,'legend-sub'));legendScale(Array.from({length:11},(_,i)=>rgb(cloudColor(...values.map(v=>v*i/10)))),['0','20','40','60','80','100%']);}
     if(state.layer==='clouds'){
@@ -1120,7 +1126,11 @@ function valuesAt(lon,lat,f=state.frame){
     if(!Number.isFinite(v))return [];
     return state.layer==='t2m'?[temp,wind].filter(Boolean):[titles[state.layer]+': '+num(v,1)+' °C'];
   }
-  if(['clouds','cloudRgb','cloudHigh','cloudMiddle','cloudLow'].includes(state.layer))return [['Hoog (blauw)',f.cloudHigh],[state.layer==='cloudRgb'?'Midden (groen)':'Midden (geel)',f.cloudMiddle],['Laag (rood)',f.cloudLow]].map(([name,field])=>{const value=bilinear(field,x,y);return name+': '+(Number.isFinite(value)?num(value)+'%':'geen bronwaarde');});
+  if(['clouds','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow'].includes(state.layer)){
+    const rows=[['Hoog (blauw)',f.cloudHigh],[state.layer==='cloudRgb'?'Midden (groen)':'Midden (geel)',f.cloudMiddle],['Laag (rood)',f.cloudLow]];
+    if(state.layer==='cloudLowFirst')rows.reverse();
+    return rows.map(([name,field])=>{const value=bilinear(field,x,y);return name+': '+(Number.isFinite(value)?num(value)+'%':'geen bronwaarde');});
+  }
   if(state.layer==='cloudBase'){const labels=heightLabels(f.cloudBase?.[i],f.cloudBaseKind==='ceiling');return labels?['Wolkenbasis: '+labels.join(' · ')+' boven de grond',f.cloudBaseKind==='ceiling'?'Ceiling bij meer dan 50% laagbedekking':f.cloudBaseKind==='ukv_cbh'?'Basis vanaf 2,5 oktas':''].filter(Boolean):['Geen wolkenbasis gediagnosticeerd · mist niet uitgesloten.'];}
   if(state.layer==='vis')return [Number.isFinite(v)?'Zicht: '+visibilityText(v):'Geen zichtwaarde beschikbaar'];
   if(state.layer==='rate'){

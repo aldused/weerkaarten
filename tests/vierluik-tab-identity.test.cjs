@@ -13,7 +13,7 @@ function setup(){
 }
 test('Alle kaartlagen hebben herkenbare titel; temperatuur rood en neerslag blauw',()=>{
  const {api}=setup();
- for(const layer of ['weather','t2m','td2m','windchill','t850','t500','rate','radar','ptot','ptypeMap','ws','windDir','gust','cloudBase','clouds','cloudRgb','cloudHigh','cloudMiddle','cloudLow','sun','sunTotal','frz','sdep','vis'])assert(api.identity(layer),layer);
+ for(const layer of ['weather','t2m','td2m','windchill','t850','t500','rate','radar','ptot','ptypeMap','ws','windDir','gust','cloudBase','clouds','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow','sun','sunTotal','frz','sdep','vis'])assert(api.identity(layer),layer);
  assert.match(decodeURIComponent(api.identity('t2m').icon),/#c62828/);
  assert.match(decodeURIComponent(api.identity('rate').icon),/#1768ca/);
  assert.equal(api.identity('ptot',12).title,'Neerslagsom · 12 uur · Vierluik · Weerlab');

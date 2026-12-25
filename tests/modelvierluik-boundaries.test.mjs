@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {boundaryLines} from '../vierluik/boundaries.js';
 import {borderLines} from '../vierluik/border-lines.js';
-import {zhProvinceLines} from '../vierluik/zh-province-lines.js';
+import {nlProvinceLines,nlProvincePairs} from '../vierluik/nl-province-lines.js';
 const id=([a,b])=>[a.map(v=>Math.round(v*1e5)).join(','),b.map(v=>Math.round(v*1e5)).join(',')].sort().join('|');
 test('Omgekeerde dubbele grenssegmenten worden één lijn, zonder andere grenzen te verliezen',()=>{
  const features=[{type:'LineString',coordinates:[[0,0],[1,1],[2,2]]},{type:'LineString',coordinates:[[1,1],[0,0],[0,1]]}];
@@ -18,14 +18,22 @@ test('Werkelijke Beneluxkaart houdt alleen interne provinciegrenzen over en teke
  assert.ok(provinces.length>500);assert.ok(provinces.every(edge=>counts.get(id(edge)).size>1));assert.equal(new Set(borders.map(id)).size,borders.length);
 });
 
-test('Zuid-Holland krijgt vijf gedetailleerde binnengrenzen, ook door de Grevelingen',()=>{
+test('Alle 23 grensparen van de twaalf Nederlandse provincies zijn aanwezig en sluiten aan',()=>{
  const html=readFileSync(new URL('../vierluik/map.html',import.meta.url),'utf8');
- const geo=JSON.parse(html.match(/<script id="bundle" type="application\/json">(.*?)<\/script>/s)[1]).map;
- const old=geo.provinces[8], points=old.coordinates.flat();
- assert.ok(points.some(p=>p[0]<4&&p[1]<51.8));assert.ok(points.some(p=>p[0]>4.9)&&points.some(p=>p[1]>52.3));
- const lines=zhProvinceLines[0].coordinates;
- assert.equal(lines.length,5);
- assert.ok(lines.every(line=>line.length>8&&line.every(([x,y])=>x>=3.77&&x<=5.04&&y>=51.64&&y<=52.34)));
- assert.ok(lines.some(line=>line.some(([x,y])=>x<3.83&&y>51.76&&y<51.80)&&line.some(([x,y])=>x>4.22&&y<51.67)));
- assert.match(html,/boundaryLines\(geo.provinces.filter\(\(_,i\)=>i!==8\),true\),\.\.\.zhProvinceLines/);
+ const lines=nlProvinceLines[0].coordinates;
+ assert.equal(lines.length,23);assert.equal(nlProvincePairs.length,23);
+ assert.equal(new Set(nlProvincePairs.flat()).size,12);
+ assert.equal(new Set(nlProvincePairs.map(p=>[...p].sort().join('|'))).size,23);
+ assert.ok(lines.every(line=>line.length>2&&line.every(([x,y])=>x>=3.7&&x<=7.3&&y>=51.2&&y<=53.6)));
+ const ends=new Map();
+ for(const line of lines)for(const p of [line[0],line.at(-1)]){const k=p.join(',');ends.set(k,(ends.get(k)||0)+1);}
+ assert.equal([...ends.values()].filter(n=>n===3).length,12);
+ assert.equal([...ends.values()].filter(n=>n===1).length,10);
+ assert.ok([...ends.values()].every(n=>n===1||n===3));
+ for(const pair of [['Drenthe','Groningen'],['Drenthe','Fryslân'],['Groningen','Fryslân'],['Overijssel','Drenthe'],['Overijssel','Fryslân'],['Flevoland','Fryslân'],['Zeeland','Zuid-Holland']]){
+  const i=nlProvincePairs.findIndex(p=>pair.every(n=>p.includes(n)));assert.ok(i>=0,pair.join('/'));assert.ok(lines[i].length>10);
+ }
+ const grevelingen=lines[nlProvincePairs.findIndex(p=>p.includes('Zeeland')&&p.includes('Zuid-Holland'))];
+ assert.ok(grevelingen.some(([x,y])=>x<3.83&&y>51.76&&y<51.80));assert.ok(grevelingen.some(([x,y])=>x>4.22&&y<51.67));
+ assert.match(html,/boundaryLines\(geo.provinces.slice\(12\),true\),\.\.\.nlProvinceLines/);
 });

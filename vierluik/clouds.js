@@ -27,3 +27,16 @@ export const cloudRgbLegend = [
   ['Laag + midden', 0, 100, 100], ['Midden + hoog', 100, 100, 0],
   ['Laag + hoog', 100, 0, 100], ['Alle lagen', 100, 100, 100]
 ].map(([label, ...covers]) => [label, 'rgb(' + cloudRgbColor(...covers).join(',') + ')']);
+
+// View from below: first paint the farthest (high) cloud layer, then middle,
+// then the nearest (low). Model cover is used only as alpha for this rendering;
+// the juxtaposition of actual clouds or total cover cannot be inferred.
+export function cloudLowFirstColor(high,middle,low){
+ if(![high,middle,low].every(v=>Number.isFinite(v)&&v>=0&&v<=100))return null;
+ const h=frac(high),m=frac(middle),l=frac(low),H=cloudColors.high,M=cloudColors.middle,L=cloudColors.low;
+ return clear.map((v,i)=>Math.round(((v*(1-h)+H[i]*h)*(1-m)+M[i]*m)*(1-l)+L[i]*l));
+}
+export const cloudLowFirstLegend=[
+ ['Helder',0,0,0],['Hoog',100,0,0],['Midden voorop',100,100,0],['Laag voorop',100,100,100]
+].map(([label,...values])=>[label,'rgb('+cloudLowFirstColor(...values).join(',')+')']);
+export const cloudLowFirstNote='Kijk van onderaf: lage bewolking (rood) heeft voorrang, dan midden (geel), dan hoog (blauw). Volledige lage bedekking maskeert de hogere lagen; bij gedeeltelijke bedekking mengen de kleuren. Dit is een kleurweergave van de drie afzonderlijke modelpercentages, geen berekening van het zicht of de totale bewolking. L/M/H-getallen blijven de echte bronpercentages.';

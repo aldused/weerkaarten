@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cloudTime,cloudCatalog,preferHighResolutionCloud} from '../vierluik/cloud-catalog.js';
-import {cloudColor,cloudRgbColor,cloudMixLegend} from '../vierluik/clouds.js';
+import {cloudColor,cloudRgbColor,cloudMixLegend,cloudLowFirstColor,cloudLowFirstLegend} from '../vierluik/clouds.js';
 test('Lokale wolkentijden worden CET/CEST en expliciete bronoffsets correct in UTC vertaald',()=>{
  assert.equal(new Date(cloudTime('2026-11-21T16:00')).toISOString(),'2026-11-21T15:00:00.000Z');
  assert.equal(new Date(cloudTime('2026-07-21T16:00')).toISOString(),'2026-07-21T14:00:00.000Z');
@@ -80,4 +80,18 @@ test('RGB houdt elke bronlaag in zijn eigen kanaal en verhoogt contrast bij lage
  assert.deepEqual(cloudRgbColor(100,0,0),[0,0,255]);assert.deepEqual(cloudRgbColor(0,100,0),[0,255,0]);assert.deepEqual(cloudRgbColor(0,0,100),[255,0,0]);
  const rgb=cloudRgbColor(10,25,50);assert.ok(rgb[0]>rgb[1]&&rgb[1]>rgb[2]&&rgb[2]>Math.round(255*Math.pow(.1,.85)));
  assert.equal(cloudRgbColor(0,NaN,0),null);
+});
+
+test('L/M/H kijkt van onderaf met lage wolken voorop, zonder bronpercentages te wijzigen',()=>{
+ const low=cloudColor(0,0,100),mid=cloudColor(0,100,0),high=cloudColor(100,0,0),clear=cloudColor(0,0,0);
+ assert.deepEqual(cloudLowFirstColor(100,100,100),low);
+ assert.deepEqual(cloudLowFirstColor(100,100,0),mid);
+ assert.deepEqual(cloudLowFirstColor(100,0,0),high);
+ assert.deepEqual(cloudLowFirstColor(0,0,0),clear);
+ assert.deepEqual(cloudLowFirstColor(100,0,50),high.map((v,i)=>Math.round((v+low[i])/2)));
+ assert.deepEqual(cloudLowFirstColor(100,50,50),high.map((v,i)=>Math.round((v+mid[i])/4+low[i]/2)));
+ assert.notDeepEqual(cloudLowFirstColor(100,100,100),cloudColor(100,100,100));
+ assert.equal(cloudLowFirstColor(100,NaN,100),null);
+ assert.equal(cloudLowFirstColor(100,0,101),null);
+ assert.deepEqual(cloudLowFirstLegend.map(([_,rgb])=>rgb),[clear,high,mid,low].map(c=>'rgb('+c.join(',')+')'));
 });
