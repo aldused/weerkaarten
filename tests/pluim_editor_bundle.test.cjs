@@ -89,8 +89,8 @@ assert.match(national, /runHour\+" UTC"\+\(runDate\?" · "\+runDate/, 'landelijk
 assert.match(national, /w=1320/, 'landelijke editor: pluim past niet volledig binnen het 1440px-canvas');
 assert.match(national, /top=k\+200,panelHeight=165,gap=282/, 'landelijke editor: panelen gebruiken de beschikbare hoogte niet goed');
 assert.match(national, /height:o\+108,rx:20/, 'landelijke editor: datumstrook valt nog buiten de paneelrand');
-assert.match(national, /y:P\+o\+22,textAnchor:"middle"/, 'landelijke editor: dagnaam staat nog op de grafiekrand');
-assert.match(national, /y:P\+o\+40,textAnchor:"middle"/, 'landelijke editor: datum heeft onvoldoende ruimte onder de dagnaam');
+assert.match(national, /y:bottom\+23,textAnchor:/, 'landelijke editor: 6-uurskloktijden ontbreken onder de grafiek');
+assert.match(national, /y:bottom\+36,textAnchor:/, 'landelijke editor: datum heeft onvoldoende ruimte onder de kloktijden');
 assert.match(national, /month:"short"/, 'landelijke editor: maand ontbreekt bij de datumlabels');
 assert.match(national, /y:P-54,width:210,height:54/, 'landelijke editor: temperatuurlegenda staat nog over de pluimband');
 assert.match(national, /!\["plume","knmi"\]\.includes\(Vg\)&&tn\.length>0/, 'landelijke editor: recente symbolen blijven zichtbaar bij pluim of KNMI-metingen');

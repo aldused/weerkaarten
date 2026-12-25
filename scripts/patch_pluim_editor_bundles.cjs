@@ -1098,6 +1098,7 @@ for (const config of bundles) {
   source = patchNationalSymbolCatalogToggle(source, config);
   source = patchRegionalSimpleMenu(source, config);
 
+  source = require("./patch_editor_plume_clock.cjs").patchEditorPlumeClock(source, config.national);
   fs.writeFileSync(config.path, source);
   process.stdout.write(`gepatcht: ${config.path}\n`);
 }
