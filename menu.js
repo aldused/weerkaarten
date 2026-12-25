@@ -859,8 +859,11 @@
         const url=new URL(frame.src,location.href),tab=new URLSearchParams(route.split('?')[1]||'').get('tab');
         if(tab==='overzicht')url.hash='overzicht';frame.src=url.href;
       }
-      if(state.product?.id==='pluimstudio'&&new URLSearchParams(route.split('?')[1]||'').get('tab')==='kansenpluim'){
-        const url=new URL(frame.src,location.href);url.searchParams.set('tab','kansenpluim');frame.src=url.href;
+      if(state.product?.id==='pluimstudio'){
+        const tab=new URLSearchParams(route.split('?')[1]||'').get('tab');
+        if(['ecmwf','kansenpluim'].includes(tab)){
+          const url=new URL(frame.src,location.href);url.searchParams.set('tab',tab);frame.src=url.href;
+        }
       }
       if(state.product?.id==='kansenpluim'){
         const url=new URL(frame.src,location.href), params=new URLSearchParams(route.split('?')[1]);
