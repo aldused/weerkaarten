@@ -85,12 +85,56 @@ function tekenThumbs() {
     box.appendChild(knop);
   }
 }
+function tekenTeksten() {
+  const box = $('berichten'), c = S.concept;
+  box.replaceChildren();
+  c.teksten ||= {};
+  for (const f of frames()) {
+    const frame = c.basis.frames[f], voorstel = K.bericht(frame, waarden(f));
+    const vak = el('div', 'sk-bericht'), balk = el('div', 'sk-export');
+    const invoer = el('textarea'), kopieer = el('button','sk-knop primair','Kopieer tekst');
+    const herstel = el('button','sk-knop stil','Gebruik voorstel');
+    const info = el('span','sk-noot');
+    info.setAttribute('role','status');
+    invoer.setAttribute('aria-label', 'Weertekst ' + f);
+    invoer.rows = 5;
+    invoer.placeholder = 'Vul de ontbrekende kaartwaarden aan of schrijf zelf een tekst.';
+    invoer.value = c.teksten[f]?.tekst ?? voorstel;
+    function toonStatus() {
+      const eigen = c.teksten[f];
+      herstel.hidden = !eigen || !voorstel;
+      kopieer.disabled = !invoer.value.trim();
+      info.textContent = eigen ? (eigen.bron === voorstel ? 'Eigen tekst' : 'Verwachting gewijzigd. Controleer je tekst.') :
+        !voorstel ? 'Kaart onvolledig' : frame.verloop?.some(Boolean) ? 'Kaart en uurverwachting' : 'Kaartwaarden';
+    }
+    invoer.onfocus = pauzeer;
+    invoer.oninput = () => {
+      if (invoer.value === voorstel) delete c.teksten[f];
+      else c.teksten[f] = { tekst: invoer.value, bron: voorstel };
+      bewaarWerk(); toonStatus();
+    };
+    herstel.onclick = () => { invoer.value = voorstel; invoer.oninput(); };
+    kopieer.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(invoer.value);
+        info.textContent = 'Tekst gekopieerd';
+      } catch {
+        invoer.focus(); invoer.select();
+        info.textContent = document.execCommand?.('copy') ? 'Tekst gekopieerd' : 'Tekst geselecteerd. Gebruik ⌘C of Ctrl+C.';
+      }
+    };
+    toonStatus();
+    balk.append(el('strong', '', frame.titel), kopieer, herstel, info);
+    vak.append(balk, invoer); box.append(vak);
+  }
+}
+
 function tekenAlles() {
   if (!S.concept || !S.geo) return;
   if (!frames().includes(S.frame)) S.frame = 'vandaag';
   const F = K.FORMATEN[S.concept.inst.formaat];
   $('canvasWrap').style.aspectRatio = F.w + ' / ' + F.h;
-  tekenThumbs(); tekenPreview(); tekenEditor(); tekenBediening(); tekenMeldingen();
+  tekenTeksten(); tekenThumbs(); tekenPreview(); tekenEditor(); tekenBediening(); tekenMeldingen();
 }
 function toonFrame(f) { S.frame = f; tekenPreview(); tekenEditor(); }
 
@@ -245,13 +289,15 @@ function tekenMeldingen() {
 }
 
 // ── Gegevens ───────────────────────────────────────────────────────────────
-async function json(url) { const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) throw Error('HTTP ' + r.status); return r.json(); }
+async function json(url, opties) { const r = await fetch(url, { ...opties, cache: 'no-cache' }); if (!r.ok) throw Error('HTTP ' + r.status); return r.json(); }
 async function haalLive() {
   const t = Date.now();
-  const [tx, nacht, wind, dwd] = await Promise.allSettled([json(WGT + 'wgt_tx_dagen.json?t=' + t), json(WGT + 'wgt_nachten.json?t=' + t), json(WGT + 'wgt_wind.json?t=' + t), json(DATA + 'mosmix_nl.json?t=' + t)]);
+  const [tx, nacht, wind, dwd, uren] = await Promise.allSettled([json(WGT + 'wgt_tx_dagen.json?t=' + t), json(WGT + 'wgt_nachten.json?t=' + t), json(WGT + 'wgt_wind.json?t=' + t), json(DATA + 'mosmix_nl.json?t=' + t), json(DATA + 'mosmix_uurlijks_nl.json?t=' + t, { signal: AbortSignal.timeout?.(5000) })]);
   const w = x => x.status === 'fulfilled' ? x.value : null, fouten = {};
   for (const [k, x] of [['tx', tx], ['nacht', nacht], ['wind', wind], ['dwd', dwd]]) if (x.status !== 'fulfilled') fouten[k] = x.reason.message;
-  return K.bouwBasis({ tx: w(tx), nacht: w(nacht), wind: w(wind), dwd: w(dwd), fouten }, nu());
+  const basis = K.bouwBasis({ tx: w(tx), nacht: w(nacht), wind: w(wind), dwd: w(dwd), fouten }, nu());
+  K.dagdelen(basis, w(uren), nu());
+  return basis;
 }
 async function ververs() {
   try { S.live = await haalLive(); } catch (e) { status('MOS/MIX ophalen mislukt: ' + e.message); return; }
@@ -395,7 +441,7 @@ function koppel() {
   for (const veld of ['titel', 'ondertitel']) $(veld).addEventListener('input', e => {
     const f = S.frame, std = S.concept.basis.frames[f][veld], t = S.concept.titels;
     if (e.target.value === std) { if (t[f]) { delete t[f][veld]; if (!Object.keys(t[f]).length) delete t[f]; } } else { t[f] = t[f] || {}; t[f][veld] = e.target.value; }
-    bewaarWerk(); tekenThumbs(); tekenPreview(); $(veld).classList.toggle('aangepast', !!(t[f] && t[f][veld] != null));
+    bewaarWerk(); tekenTeksten(); tekenThumbs(); tekenPreview(); $(veld).classList.toggle('aangepast', !!(t[f] && t[f][veld] != null));
     const n = aantalAangepast(f); $('aantalAangepast').textContent = n ? n + (n === 1 ? ' waarde' : ' waarden') + ' handmatig aangepast' : 'Alles volgens MOS/MIX'; $('herstelKaart').disabled = !n;
   });
   $('herstelKaart').addEventListener('click', () => { delete S.concept.overrides[S.frame]; delete S.concept.titels[S.frame]; gewijzigd(); status('Kaart ' + S.concept.basis.frames[S.frame].titel + ' hersteld naar MOS/MIX'); });
@@ -421,6 +467,7 @@ async function init() {
   // Werkversie van vandaag gaat verder waar je was, mét de uitgifte waarop de wijzigingen zijn gemaakt.
   if (werk && werk.basis && werk.basis.datum === S.live.datum && werk.inst) S.concept = werk;
   else S.concept = nieuwConcept(S.live, werk && werk.inst);
+  if (S.concept.basis.uitgifte.key === S.live.uitgifte.key) S.concept.basis = kopie(S.live);
   await laadLogo();
   tekenAlles(); plan();
 }
