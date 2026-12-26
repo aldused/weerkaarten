@@ -89,15 +89,18 @@ function tekenTeksten() {
   const box = $('berichten'), c = S.concept;
   box.replaceChildren();
   c.teksten ||= {};
-  for (const f of frames()) {
-    const frame = c.basis.frames[f], voorstel = K.bericht(frame, waarden(f));
+  for (const f of ['samen', ...frames()]) {
+    const samen = f === 'samen';
+    const briefing = c.basis.briefing;
+    const frame = samen ? {titel:'Vandaag, vannacht en morgen'} : c.basis.frames[f];
+    const voorstel = samen ? K.doorlopend(c.basis.frames, waarden, briefing) : K.bericht(frame, waarden(f));
     const vak = el('div', 'sk-bericht'), balk = el('div', 'sk-export');
-    const invoer = el('textarea'), kopieer = el('button','sk-knop primair','Kopieer tekst');
+    const invoer = el('textarea'), kopieer = el('button','sk-knop primair',samen ? 'Kopieer heel bericht' : 'Kopieer tekst');
     const herstel = el('button','sk-knop stil','Gebruik voorstel');
     const info = el('span','sk-noot');
     info.setAttribute('role','status');
-    invoer.setAttribute('aria-label', 'Weertekst ' + f);
-    invoer.rows = 5;
+    invoer.setAttribute('aria-label', samen ? 'Doorlopend weerbericht' : 'Weertekst ' + f);
+    invoer.rows = samen ? 10 : 5;
     invoer.placeholder = 'Vul de ontbrekende kaartwaarden aan of schrijf zelf een tekst.';
     invoer.value = c.teksten[f]?.tekst ?? voorstel;
     function toonStatus() {
@@ -105,7 +108,7 @@ function tekenTeksten() {
       herstel.hidden = !eigen || !voorstel;
       kopieer.disabled = !invoer.value.trim();
       info.textContent = eigen ? (eigen.bron === voorstel ? 'Eigen tekst' : 'Verwachting gewijzigd. Controleer je tekst.') :
-        !voorstel ? 'Kaart onvolledig' : frame.verloop?.some(Boolean) ? 'Kaart en uurverwachting' : 'Kaartwaarden';
+        !voorstel ? 'Kaart onvolledig' : samen ? (briefing ? 'Weerbriefing ' + briefing.tijd + ' · kaart' : 'Op basis van de kaarten') : frame.verloop?.some(Boolean) ? 'Kaart en uurverwachting' : 'Kaartwaarden';
     }
     invoer.onfocus = pauzeer;
     invoer.oninput = () => {
@@ -292,10 +295,13 @@ function tekenMeldingen() {
 async function json(url, opties) { const r = await fetch(url, { ...opties, cache: 'no-cache' }); if (!r.ok) throw Error('HTTP ' + r.status); return r.json(); }
 async function haalLive() {
   const t = Date.now();
+  const briefing = fetch('weerbriefing.html', { cache:'no-cache', signal:AbortSignal.timeout?.(4000) })
+    .then(r => r.ok ? r.text() : '').then(html => K.leesBriefing(new DOMParser().parseFromString(html, 'text/html'), nu())).catch(() => null);
   const [tx, nacht, wind, dwd, uren] = await Promise.allSettled([json(WGT + 'wgt_tx_dagen.json?t=' + t), json(WGT + 'wgt_nachten.json?t=' + t), json(WGT + 'wgt_wind.json?t=' + t), json(DATA + 'mosmix_nl.json?t=' + t), json(DATA + 'mosmix_uurlijks_nl.json?t=' + t, { signal: AbortSignal.timeout?.(5000) })]);
   const w = x => x.status === 'fulfilled' ? x.value : null, fouten = {};
   for (const [k, x] of [['tx', tx], ['nacht', nacht], ['wind', wind], ['dwd', dwd]]) if (x.status !== 'fulfilled') fouten[k] = x.reason.message;
   const basis = K.bouwBasis({ tx: w(tx), nacht: w(nacht), wind: w(wind), dwd: w(dwd), fouten }, nu());
+  basis.briefing = await briefing;
   K.dagdelen(basis, w(uren), nu());
   return basis;
 }

@@ -72,7 +72,7 @@
     return frame.titel + ' ' + zin(s) + (waar.length <= 2 ? ' ' + waar.map(plaats).join(' en ') : '') + '.';
   }
 
-  function bericht(frame, waarden) {
+  function onderdelen(frame, waarden) {
     const rijen = K.LOCATIES.map(l => ({...l,...waarden[l.id]}));
     if (rijen.some(r => r.ontbreekt.length)) return '';
     const temp = [...rijen].sort((a,b) => a.temp - b.temp);
@@ -93,7 +93,79 @@
       (sterk > land && land <= 4 && sterk >= 5
         ? 'is landinwaarts ' + kracht[land] + ' en haalt aan zee windkracht ' + sterk
         : 'haalt plaatselijk windkracht ' + sterk) + '.';
-    return lucht(frame, rijen) + ' ' + t + bereik + '. ' + wind;
+    const kort = (min.temp === max.temp ? '' : getal(min.temp) + ' tot ') + graden(max.temp);
+    return {lucht: lucht(frame,rijen), temperatuur:t + bereik + '.', wind, dir, sterk, min, max, kort, rijen};
+  }
+  // Alleen de drie relevante koppen uit een recente briefing van dezelfde kalenderdag.
+  function leesBriefing(doc, nu) {
+    const kop = doc.querySelector('h1')?.textContent || '';
+    const datum = K.fmtDag(K.localDay(nu), {day:'numeric', month:'long', year:'numeric'});
+    const tijd = kop.match(/(\d{1,2})[.:](\d\d) uur/);
+    if (!kop.includes(datum) || !tijd) return null;
+    const leeftijd = (K.localUur(nu) - Number(tijd[1])) * 60 + new Date(nu).getMinutes() - Number(tijd[2]);
+    if (leeftijd < 0 || leeftijd > 120) return null;
+    const delen = {};
+    let f;
+    for (const n of doc.querySelectorAll('h2,h3,p')) {
+      const tekst = n.textContent.trim();
+      if (n.tagName !== 'P') {
+        f = /^Vandaag\b/i.test(tekst) ? 'vandaag' : /^(Vanavond en )?vannacht\b/i.test(tekst) ? 'vannacht' : /^Morgen\b/i.test(tekst) ? 'morgen' : null;
+      } else if (f) delen[f] = (delen[f] || '') + ' ' + tekst;
+    }
+    if (!K.FRAMES.every(k => delen[k])) return null;
+    const beeld = k => delen[k].split(/Weerbeeld:\s*/i)[1] || '';
+    return {
+      tijd: tijd[0],
+      motregen: /af en toe motregen/i.test(beeld('vandaag')),
+      westOost: /regen in het westen, later ook in het oosten/i.test(beeld('vannacht')),
+      opklaringen: /achter het front brede opklaringen/i.test(beeld('vannacht')),
+      draai: /zuidwestenwind (ruimt|draait) naar west\b/i.test(delen.vannacht),
+      westZon: /opklaringen, vooral in het westen/i.test(beeld('morgen')),
+      noordBui: /in het noorden (nog )?een enkele bui/i.test(beeld('morgen')),
+      meerWolken: /later neemt de bewolking weer toe/i.test(beeld('morgen'))
+    };
+  }
+
+  function doorlopend(frames, waarden, briefing) {
+    const delen = K.FRAMES.map(f => onderdelen(frames[f], waarden(f)));
+    if (delen.some(d => !d)) return '';
+    const [dag,nacht,morgen] = delen;
+    const b = briefing || {};
+    const simpel = d => d.rijen.every(r => !r.aangepast?.sym &&
+      ['bewolkt','half-bewolkt','licht-bewolkt','zonnig','buien','regen','lichte-regen'].includes(r.sym));
+    const zinnen = [];
+    const zelfde = (x,y) => x.lucht.replace(/^(Vandaag|Vannacht|Morgen) /,'') === y.lucht.replace(/^(Vandaag|Vannacht|Morgen) /,'');
+    const door = !b.westOost && !b.motregen && zelfde(dag,nacht) && dag.lucht.startsWith('Vandaag ') && nacht.lucht.startsWith('Vannacht ');
+    zinnen.push(simpel(dag) && b.motregen && dag.rijen.some(r => r.sym === 'lichte-regen')
+      ? 'Vandaag is het overwegend bewolkt en valt er af en toe wat motregen.'
+      : door ? dag.lucht.replace('Vandaag ', 'Vandaag en vannacht ') : dag.lucht);
+    if (dag.temperatuur.startsWith('Het wordt ') && dag.wind.startsWith('De ')) {
+      zinnen.push(dag.temperatuur.slice(0,-1) + ' en de ' + dag.wind.slice(3));
+    } else zinnen.push(dag.temperatuur, dag.wind);
+    if (simpel(nacht) && b.westOost && nacht.rijen.some(r => /regen|buien/.test(r.sym))) {
+      zinnen.push('Vanavond trekt een regengebied van west naar oost over het land.');
+      zinnen.push(b.opklaringen ? 'Daarachter klaart het vannacht flink op.' : nacht.lucht);
+    } else if (!door) zinnen.push(nacht.lucht);
+    const draai = b.draai && dag.dir === 'ZW' && !nacht.rijen.some(r => r.aangepast?.richting);
+    if (draai) zinnen.push('De wind draait naar het westen.');
+    if (nacht.sterk >= 6 && nacht.sterk > dag.sterk) zinnen.push('Vannacht neemt de wind toe tot plaatselijk windkracht ' + nacht.sterk + '.');
+    const minimum = nacht.min.temp === nacht.max.temp ? 'rond ' + nacht.kort : 'tussen ' + nacht.kort.replace(' tot ', ' en ');
+    zinnen.push('De minima liggen ' + minimum + '.');
+    if (simpel(morgen) && b.westZon && b.meerWolken) {
+      zinnen.push('Morgenochtend laat de zon zich vooral in het westen zien.' +
+        (b.noordBui ? ' In het noorden kan nog een bui vallen.' : '') + ' Later neemt de bewolking weer toe.');
+    } else if (zelfde(dag,morgen) && morgen.lucht.startsWith('Morgen ')) {
+      zinnen.push(door ? 'Ook morgen verandert er weinig.' : 'Morgen is het weerbeeld vergelijkbaar met dat van vandaag.');
+    } else zinnen.push(morgen.lucht.replace(/^In de ochtend /,'Morgenochtend ').replace(/^In de middag /,'Morgenmiddag '));
+    if (morgen.sterk >= 6 && morgen.sterk > nacht.sterk) zinnen.push('Morgen trekt de wind aan tot plaatselijk windkracht ' + morgen.sterk + '.');
+    zinnen.push(morgen.kort === dag.kort ? 'Het wordt ongeveer even warm als vandaag.' : 'Het wordt ' + morgen.kort + '.');
+    return zinnen.join(' ');
+  }
+  K.leesBriefing = leesBriefing;
+  K.doorlopend = doorlopend;
+  function bericht(frame, waarden) {
+    const d = onderdelen(frame, waarden);
+    return d ? [d.lucht,d.temperatuur,d.wind].join(' ') : '';
   }
   K.dagdelen = dagdelen;
   K.bericht = bericht;
