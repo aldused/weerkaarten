@@ -91,7 +91,8 @@ function tekenTeksten() {
   c.teksten ||= {};
   for (const f of ['samen', ...frames()]) {
     const samen = f === 'samen';
-    const briefing = c.basis.briefing;
+    // De redactionele briefing ververst onafhankelijk van de gekozen modeluitgifte.
+    const briefing = c.basis.datum === S.live?.datum ? S.live.briefing : null;
     const frame = samen ? {titel:'Vandaag, vannacht en morgen'} : c.basis.frames[f];
     const voorstel = samen ? K.doorlopend(c.basis.frames, waarden, briefing) : K.bericht(frame, waarden(f));
     const vak = el('div', 'sk-bericht'), balk = el('div', 'sk-export');
@@ -306,8 +307,20 @@ async function haalLive() {
   return basis;
 }
 async function ververs() {
+  const vorige = S.live?.briefing;
   try { S.live = await haalLive(); } catch (e) { status('MOS/MIX ophalen mislukt: ' + e.message); return; }
-  if (S.concept) tekenMeldingen();
+  if (S.concept) {
+    tekenMeldingen();
+    if (JSON.stringify(vorige) !== JSON.stringify(S.live.briefing)) {
+      // Eigen tekst blijft bij het concept, ook wanneer de bron verandert.
+      if (!$('berichten').contains(document.activeElement)) tekenTeksten();
+      else $('berichten').addEventListener('focusout', function bijVertrek(e) {
+        if (this.contains(e.relatedTarget)) return;
+        this.removeEventListener('focusout', bijVertrek);
+        tekenTeksten();
+      });
+    }
+  }
 }
 function startNieuw() {
   if (!S.live) return;
