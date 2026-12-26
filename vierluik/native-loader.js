@@ -8,7 +8,7 @@ const rangeHeaders=createFrameCache(32768,64,()=>256,async ({url,info,meta},sign
 });
 const nativeUrl=file=>new URL(file,'https://harmonie-data.weerlab.nl/').href;
 // Each map owns its cache. A full-resolution H46 cloud run is about 100 MiB decoded.
-const wholeFiles=createFrameCache(112*1024**2,1,entry=>entry.buffer.byteLength,async ({url,info,meta},signal,priority)=>{
+const wholeFiles=createFrameCache(112*1024**2,2,entry=>entry.buffer.byteLength,async ({url,info,meta},signal,priority)=>{
  const response=await fetch(url,{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(info.highResolution?30000:12000)]),priority});
  if(!response.ok||cleanEtag(response.headers.get('ETag'))!==cleanEtag(info.etag)){
   await response.body?.cancel();throw Error('Modelrun is gewijzigd');
@@ -65,9 +65,9 @@ function wetBulb(t,dew){
  return t*Math.atan(.151977*Math.sqrt(rh+8.313659))+Math.atan(t+rh)-Math.atan(rh-1.676331)+.00391838*rh**1.5*Math.atan(.023101*rh)-4.686035;
 }
 export async function loadNativeFrame(step,run,target,signal,priority){
- const names=run.native.singleField?[run.native.singleField]:['temp','dauwpunt','wind','windstoten','bewolking','neerslag','cumul','druk','zicht','cloud_total','sneeuwhoogte'];
+ const names=run.native.fields|| (run.native.singleField?[run.native.singleField]:['temp','dauwpunt','wind','windstoten','bewolking','neerslag','cumul','druk','zicht','cloud_total','sneeuwhoogte']);
  const values=await Promise.all(names.map(name=>field(name,step,run,target,name==='windstoten',signal,priority))),raw=Object.fromEntries(names.map((name,i)=>[name,values[i]]));
- const f={nativeSource:true,regional:true,gustPeriod:step.gustPeriod};
+ const f={nativeSource:true,regional:true,gustPeriod:step.gustPeriod,windArrowsStandard:!!run.native.windArrowsStandard};
  for(const [source,dest] of [['temp','t2m'],['dauwpunt','td2m'],['neerslag','rain'],['cumul','ptot'],['zicht','vis'],['cloud_total','tcc'],['sneeuwhoogte','sdep']])if(raw[source])f[dest]=raw[source][0];
  if(raw.radar){f.radar=raw.radar[0];f.radarKind=run.native.meta.parameters.radar.radarKind;}
  if(raw.wolkenbasis){const info=run.native.meta.parameters.wolkenbasis,data=cloudBaseData(raw.wolkenbasis[0],info);f.cloudBase=data.values;f.cloudBaseStatus=data.status;f.cloudBaseKind=info.kind;}

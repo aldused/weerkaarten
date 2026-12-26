@@ -1,7 +1,7 @@
 const NATIVE_MODELS={arome:{prefix:'arome-native',stem:'arome_native',label:'AROME HD 1.3'},ukv:{prefix:'ukv-native',stem:'ukv_native',label:'UKMO UKV 2 km'},
  gfs:{prefix:'gfs-native',stem:'gfs_native',liveRegional:true},
  iconeu:{prefix:'icon-eu-native',stem:'icon_eu_native',liveRegional:true}};
-export async function nativeCatalog(key,signal){
+export async function nativeCatalog(key,signal,mode='standard'){
  const config=NATIVE_MODELS[key];
  const response=await fetch('https://harmonie-data.weerlab.nl/'+config.stem+'_canvas_meta.json',{headers:{Accept:'application/json'},cache:'no-store',signal});
  if(!response.ok)throw Error('Native modelindex niet beschikbaar');
@@ -24,5 +24,7 @@ export async function nativeCatalog(key,signal){
   const time=Date.parse(valid),lead=(time-stamp)/3600000;if(!Number.isInteger(lead)||lead<0||time<=last)throw Error('Ongeldige native geldigheid');last=time;
   return {lead,valid:new Date(time).toISOString(),nativeIndex:index,keys:['t2m','ws'],asset:key+'-'+id+'-'+hash+index.toString(16).padStart(4,'0')+'.json',gustPeriod:key==='gfs'?undefined:1};
  });
- return {schema:1,key,updated:String(version),grid:{lon0:1.7,lat0:54.3,dx:.025,dy:-.025,w:269,h:221},runs:[{id,time:new Date(stamp).toISOString(),enc:{},regional:true,steps,native:{key,version,meta:{grid:g,parameters,times:meta.tijden,source:meta.source,attribution:meta.attribution,temperatureHeight:meta.parameters.temp.height_m||2}}}]};
+ const windMode=mode==='wind'||mode==='gust',field=mode==='gust'?'windstoten':'wind',wg=parameters[field]?.grid||g;
+ const grid=windMode&&wg.n_lat*wg.n_lon<=400000?{lon0:wg.lon_min,lat0:wg.lat_max,dx:(wg.lon_max-wg.lon_min)/(wg.n_lon-1),dy:-(wg.lat_max-wg.lat_min)/(wg.n_lat-1),w:wg.n_lon,h:wg.n_lat,nativeWind:true}:{lon0:1.7,lat0:54.3,dx:.025,dy:-.025,w:269,h:221,...(windMode?{windFallback:true}:{})};
+ return {schema:1,key,updated:String(version)+(windMode?'-'+mode:''),grid,runs:[{id,time:new Date(stamp).toISOString(),enc:{},regional:true,steps,native:{key,version,...(windMode?{fields:mode==='gust'?['wind','windstoten']:['wind']}:{}) ,meta:{grid:g,parameters,times:meta.tijden,source:meta.source,attribution:meta.attribution,temperatureHeight:meta.parameters.temp.height_m||2}}}]};
 }

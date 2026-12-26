@@ -1,5 +1,6 @@
-import {nativeCatalog} from './native-catalog.js?v=20261125-gfs-iconeu';
+import {nativeCatalog} from './native-catalog.js?v=20261226-winddetail';
 import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261225-wolkendetail';
+import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261226-winddetail';
 const nativeModels=new Set(['arome','ukv','gfs','iconeu']);
 const models=new Set(['harmonie','harmonie46','icond2','icond2ruc','ecmwf',...nativeModels]);
 export async function readCatalog(key,mode='standard',signal){
@@ -9,8 +10,16 @@ export async function readCatalog(key,mode='standard',signal){
    try{return await radarCatalog(key,signal);}
    catch(error){if(signal?.aborted)throw error;}
  }
- if(nativeModels.has(key))return nativeCatalog(key,signal);
+ if(nativeModels.has(key))return nativeCatalog(key,signal,mode);
  const response=await fetch('https://data.weerlab.nl/modelkaarten-benelux/'+key+'/runs.json',{cache:'no-store',signal});
  if(!response.ok)throw Error('Modelserver tijdelijk niet bereikbaar');
- return response.json();
+ const standard=await response.json();
+ if(mode==='wind'||mode==='gust'){
+  if(hasWindRaster(key)){
+   try{return await windCatalog(key,mode,standard,signal);}
+   catch(error){if(signal?.aborted)throw error;}
+  }
+  return regularWindFeed(standard);
+ }
+ return standard;
 }
