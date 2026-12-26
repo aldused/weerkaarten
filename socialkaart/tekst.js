@@ -139,9 +139,7 @@
     zinnen.push(simpel(dag) && b.motregen && dag.rijen.some(r => r.sym === 'lichte-regen')
       ? 'Vandaag is het overwegend bewolkt en valt er af en toe wat motregen.'
       : door ? dag.lucht.replace('Vandaag ', 'Vandaag en vannacht ') : dag.lucht);
-    if (dag.temperatuur.startsWith('Het wordt ') && dag.wind.startsWith('De ')) {
-      zinnen.push(dag.temperatuur.slice(0,-1) + ' en de ' + dag.wind.slice(3));
-    } else zinnen.push(dag.temperatuur, dag.wind);
+    zinnen.push(dag.temperatuur, dag.wind);
     if (simpel(nacht) && b.westOost && nacht.rijen.some(r => /regen|buien/.test(r.sym))) {
       zinnen.push('Vanavond trekt een regengebied van west naar oost over het land.');
       zinnen.push(b.opklaringen ? 'Daarachter klaart het vannacht flink op.' : nacht.lucht);
@@ -150,7 +148,7 @@
     if (draai) zinnen.push('De wind draait naar het westen.');
     if (nacht.sterk >= 6 && nacht.sterk > dag.sterk) zinnen.push('Vannacht neemt de wind toe tot plaatselijk windkracht ' + nacht.sterk + '.');
     const minimum = nacht.min.temp === nacht.max.temp ? 'rond ' + nacht.kort : 'tussen ' + nacht.kort.replace(' tot ', ' en ');
-    zinnen.push('De minima liggen ' + minimum + '.');
+    zinnen.push('De temperatuur ' + (nacht.max.temp < dag.min.temp ? 'daalt tot ' : 'ligt ') + minimum + '.');
     if (simpel(morgen) && b.westZon && b.meerWolken) {
       zinnen.push('Morgenochtend laat de zon zich vooral in het westen zien.' +
         (b.noordBui ? ' In het noorden kan nog een bui vallen.' : '') + ' Later neemt de bewolking weer toe.');
@@ -158,7 +156,7 @@
       zinnen.push(door ? 'Ook morgen verandert er weinig.' : 'Morgen is het weerbeeld vergelijkbaar met dat van vandaag.');
     } else zinnen.push(morgen.lucht.replace(/^In de ochtend /,'Morgenochtend ').replace(/^In de middag /,'Morgenmiddag '));
     if (morgen.sterk >= 6 && morgen.sterk > nacht.sterk) zinnen.push('Morgen trekt de wind aan tot plaatselijk windkracht ' + morgen.sterk + '.');
-    zinnen.push(morgen.kort === dag.kort ? 'Het wordt ongeveer even warm als vandaag.' : 'Het wordt ' + morgen.kort + '.');
+    zinnen.push(morgen.kort === dag.kort ? 'Het wordt ongeveer even warm als vandaag.' : 'De maxima liggen ' + (morgen.min.temp === morgen.max.temp ? 'rond ' + morgen.kort : 'tussen ' + morgen.kort.replace(' tot ', ' en ')) + '.');
     return zinnen.join(' ');
   }
   K.leesBriefing = leesBriefing;
