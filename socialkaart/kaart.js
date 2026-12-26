@@ -7,6 +7,7 @@
   const K = root.SocialKern;
   const LON_C = 5.29, LAT_C = 52.15, COS = Math.cos(LAT_C * Math.PI / 180);
   const FONT = '"DM Sans", system-ui, sans-serif';
+  const COPYRIGHT = '© Ed Aldus';
 
   // k = pixels per breedtegraad; cx/cy = plek van het midden van Nederland; paneel = titelkolom (alleen 16:9).
   const LAYOUT = {
@@ -120,18 +121,21 @@
   function symbool(ctx, T, sym, nacht, x, y, maat) {
     ctx.save(); ctx.translate(x, y); ctx.scale(maat / 100, maat / 100);
     const hemel = (cx, cy, r) => nacht ? maan(ctx, T, cx, cy, r * 1.25) : zon(ctx, T, cx, cy, r);
+    // 's Nachts kijkt bij elk wolkensymbool een kleine maan achter de wolk vandaan, zodat het een nachtsymbool is.
+    // Kleiner en verder weggestopt dan bij half bewolkt, zodat het onderscheid in bewolking blijft.
+    const nachtmaan = (cx, cy) => { if (nacht) maan(ctx, T, cx, cy, 15); };
     if (sym === 'zonnig') hemel(50, 50, 24);
     else if (sym === 'licht-bewolkt') { hemel(42, 40, 21); wolk(ctx, T, 66, 70, 50); }
     else if (sym === 'half-bewolkt') { hemel(34, 32, 18); wolk(ctx, T, 56, 60, 74); }
-    else if (sym === 'bewolkt') { wolk(ctx, T, 40, 38, 52, true); wolk(ctx, T, 54, 58, 80); }
+    else if (sym === 'bewolkt') { nachtmaan(84, 22); wolk(ctx, T, 40, 38, 52, true); wolk(ctx, T, 54, 58, 80); }
     else if (sym === 'mist') {
-      wolk(ctx, T, 52, 40, 72);
+      nachtmaan(22, 16); wolk(ctx, T, 52, 40, 72);
       ctx.strokeStyle = T.mist; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath();
       for (const [i, yy] of [72, 84, 96].entries()) { ctx.moveTo(i === 1 ? 24 : 14, yy); ctx.lineTo(i === 1 ? 90 : 80, yy); }
       ctx.stroke();
     } else if (NEERSLAG[sym]) {
       const n = NEERSLAG[sym];
-      if (n.hemel) { hemel(30, 22, 16); wolk(ctx, T, 56, 44, 72); } else wolk(ctx, T, 52, 40, 80, n.donker);
+      if (n.hemel) { hemel(30, 22, 16); wolk(ctx, T, 56, 44, 72); } else { nachtmaan(20, 15); wolk(ctx, T, 52, 40, 80, n.donker); }
       for (const [dx, yy, w] of n.d || []) druppel(ctx, T, 50 + dx, yy, w);
       for (const [dx, yy, w] of n.v || []) vlok(ctx, T, 50 + dx, yy, w);
       if (n.flits) flits(ctx, T);
@@ -250,6 +254,14 @@
       } else {
         ctx.strokeStyle = nacht ? T.buur : T.buur; ctx.lineWidth = 5; ctx.strokeText('Bron: ' + o.bron, L.voet.x, L.voet.y); ctx.fillText('Bron: ' + o.bron, L.voet.x, L.voet.y);
       }
+    }
+    // Copyright: vast op elke kaart, zelfde stijl als de bronregel.
+    {
+      const maat = L.paneel ? 21 : 23 * s + 2;
+      ctx.font = '500 ' + maat + 'px ' + FONT; ctx.fillStyle = L.paneel ? T.zacht : T.tekst;
+      if (L.paneel) { ctx.textAlign = 'left'; ctx.fillText(COPYRIGHT, L.voet.x, L.voet.y - (o.bron ? 62 : 0)); }
+      else { ctx.textAlign = 'right'; ctx.strokeStyle = T.buur; ctx.lineWidth = 5; ctx.strokeText(COPYRIGHT, F.w - L.voet.x, L.voet.y); ctx.fillText(COPYRIGHT, F.w - L.voet.x, L.voet.y); }
+      ctx.textAlign = 'left';
     }
     const logo = o.logo || { modus: 'geen' };
     if (logo.modus === 'beeld' && logo.img && logo.img.width) {
