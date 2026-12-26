@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weerkaart voor socials · Weerlab</title>
+<link rel="icon" href="weerlab_logo.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="weerlab_design_tokens.css">
+<link rel="stylesheet" href="socialkaart/socialkaart.css?v=20261226-2">
+<script>
+try{const t=localStorage.getItem("weerlab_theme");document.documentElement.dataset.theme=(t==="dark"||t==="light")?t:(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");}catch(e){}
+</script>
+<!-- export: mp4-muxer (H.264 MP4) + gifenc (GIF), dezelfde bibliotheken als de bliksemkaart -->
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.min.js"></script>
+<script type="module">
+  import { GIFEncoder, quantize, applyPalette } from "https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js";
+  window.gifenc = { GIFEncoder, quantize, applyPalette };
+</script>
+</head>
+<body>
+<header class="sk-top">
+  <div class="sk-kop">
+    <h1>Weerkaart voor socials</h1>
+    <p id="uitgifte" role="status">Speciale MOS/MIX laden…</p>
+  </div>
+  <div class="sk-acties">
+    <label class="sk-concepten">Concept
+      <select id="concepten" aria-label="Opgeslagen concept openen"><option value="">Opgeslagen concepten…</option></select>
+    </label>
+    <button type="button" id="conceptWis" class="sk-knop stil" hidden>Verwijder</button>
+    <button type="button" id="conceptNieuw" class="sk-knop stil">Nieuw van MOS/MIX</button>
+    <button type="button" id="conceptOpslaan" class="sk-knop primair">Concept opslaan</button>
+  </div>
+</header>
+
+<div id="meldingen" class="sk-meldingen" aria-live="polite"></div>
+
+<main class="sk-main">
+  <section class="sk-links" aria-label="Voorbeeld">
+    <div class="sk-balk">
+      <div class="sk-seg" role="group" aria-label="Reeks" id="reeks">
+        <button type="button" data-reeks="1" aria-pressed="false">Alleen vandaag</button>
+        <button type="button" data-reeks="2" aria-pressed="false">Vandaag en vannacht</button>
+        <button type="button" data-reeks="3" aria-pressed="true">Vandaag, vannacht en morgen</button>
+      </div>
+      <div class="sk-seg" role="group" aria-label="Formaat" id="formaat">
+        <button type="button" data-formaat="4x5" aria-pressed="true">4:5 <small>1080 × 1350 · Facebook-feed</small></button>
+        <button type="button" data-formaat="1x1" aria-pressed="false">1:1 <small>1080 × 1080 · Facebook en X</small></button>
+        <button type="button" data-formaat="16x9" aria-pressed="false">16:9 <small>1600 × 900 · X liggend</small></button>
+      </div>
+    </div>
+
+    <div class="sk-preview" id="previewVak">
+      <div class="sk-canvaswrap" id="canvasWrap">
+        <canvas id="preview" width="1080" height="1350" aria-label="Voorbeeld van de weerkaart"></canvas>
+        <div class="sk-hit" id="hit"></div>
+      </div>
+    </div>
+
+    <div class="sk-speler">
+      <button type="button" id="speel" class="sk-knop" aria-pressed="true">❚❚ Pauze</button>
+      <button type="button" id="vorige" class="sk-knop stil" aria-label="Vorig beeld">←</button>
+      <button type="button" id="volgende" class="sk-knop stil" aria-label="Volgend beeld">→</button>
+      <span id="teller" class="sk-teller"></span>
+      <label class="sk-duur">Tijd per beeld
+        <input type="number" id="duur" min="0.5" max="10" step="0.5" value="2.5"> s
+      </label>
+    </div>
+    <div class="sk-thumbs" id="thumbs" role="tablist" aria-label="Beelden"></div>
+
+    <div class="sk-export">
+      <button type="button" id="dlGif" class="sk-knop primair">Download GIF</button>
+      <button type="button" id="dlMp4" class="sk-knop primair">Download MP4</button>
+      <button type="button" id="dlPng" class="sk-knop primair">Download PNG</button>
+      <button type="button" id="dlPngs" class="sk-knop">Alle beelden als PNG</button>
+      <span id="exportStatus" class="sk-status" role="status"></span>
+    </div>
+    <p class="sk-noot" id="exportNoot"></p>
+  </section>
+
+  <section class="sk-rechts" aria-label="Bewerken">
+    <div class="sk-paneel">
+      <h2>Beeld <span id="frameNaam"></span></h2>
+      <div class="sk-rij2">
+        <label>Titel <input type="text" id="titel" maxlength="24"></label>
+        <label>Ondertitel <input type="text" id="ondertitel" maxlength="40"></label>
+      </div>
+      <p class="sk-noot" id="frameUitleg"></p>
+      <div class="sk-tabelwrap">
+        <table class="sk-tabel" id="tabel">
+          <thead><tr><th>Plaats</th><th>Symbool</th><th>Temp.</th><th>Wind uit</th><th>Kracht</th><th>Positie</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="sk-rij">
+        <button type="button" id="herstelKaart" class="sk-knop">Herstel MOS/MIX · deze kaart</button>
+        <span id="aantalAangepast" class="sk-status"></span>
+      </div>
+    </div>
+
+    <div class="sk-paneel">
+      <h2>Opmaak</h2>
+      <label class="sk-check"><input type="checkbox" id="namen" checked> Plaatsnamen op de kaart</label>
+      <div class="sk-rij">
+        <span>Logo</span>
+        <div class="sk-seg klein" role="group" aria-label="Logo" id="logoModus">
+          <button type="button" data-logo="geen" aria-pressed="false">Geen</button>
+          <button type="button" data-logo="woordmerk" aria-pressed="true">weerlab.nl</button>
+          <button type="button" data-logo="beeld" aria-pressed="false">Eigen logo</button>
+        </div>
+        <input type="file" id="logoBestand" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>
+        <button type="button" id="logoKies" class="sk-knop stil">Bestand kiezen…</button>
+      </div>
+      <p class="sk-noot">Posities, plaatsnamen en logo gelden voor alle beelden en formaten, zodat de kaart tijdens de animatie niet verspringt.</p>
+    </div>
+
+    <details class="sk-paneel">
+      <summary>Waar komen de waarden vandaan?</summary>
+      <ul class="sk-bron">
+        <li><b>Maximum</b> (Vandaag, Morgen): TX-MOS, dagmaximum 2 m van de 5 km-cel van het station.</li>
+        <li><b>Minimum</b> (Vannacht): TN-nacht-MOS, nacht 18:00–09:00 die vandaag begint.</li>
+        <li><b>Wind</b>: Wind-MOS, gemiddelde wind op 10 m per dagdeel. Overdag het hoogste van ochtend en middag (06–18 uur), ’s nachts het hoogste van avond en nacht (18–06 uur). De pijl wijst waar de wind heen waait.</li>
+        <li><b>Symbool</b>: weerbeeld uit DWD MOSMIX, zelfde regels als de kaart Weerbeeld. Voor de nacht telt de neerslag van 18–06 UTC; bewolking, buien, mist en onweer zijn dagwaarden.</li>
+      </ul>
+    </details>
+  </section>
+</main>
+
+<div id="slot" class="sk-slot" hidden>
+  <form class="sk-slot-kaart" id="slotForm">
+    <h1>Weerkaart voor socials</h1>
+    <p>Deze pagina is afgeschermd. Voer het wachtwoord in.</p>
+    <input id="slotInvoer" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Wachtwoord" required>
+    <button class="sk-knop primair" type="submit">Openen</button>
+    <div id="slotFout" role="alert"></div>
+  </form>
+</div>
+<script>
+// Afscherming (wachtwoord als SHA-256, geldig per tabblad), zelfde opzet als neerslagaccumulatie.html.
+// De editor-scripts laden pas na het juiste wachtwoord. Weghalen = SLOT_HASH op "" zetten.
+(function () {
+  var SLOT_HASH = "57ca03e23b4dba860a2c71cb56c95c8effab1aa725d74445cbc481b3d98045a8";
+  var SLEUTEL = "socialkaart_ok";
+  var SCRIPTS = ["socialkaart/kern.js?v=20261226-2", "socialkaart/kaart.js?v=20261226-2", "socialkaart/app.js?v=20261226-2"];
+  function start() {
+    document.getElementById("slot").hidden = true;
+    document.documentElement.classList.remove("sk-dicht");
+    (function volgende(i) {
+      if (i >= SCRIPTS.length) return;
+      var el = document.createElement("script"); el.src = SCRIPTS[i];
+      el.onload = function () { volgende(i + 1); };
+      document.body.appendChild(el);
+    })(0);
+  }
+  var ok = !SLOT_HASH;
+  try { ok = ok || sessionStorage.getItem(SLEUTEL) === "1"; } catch (e) {}
+  if (ok) { start(); return; }
+  document.documentElement.classList.add("sk-dicht");
+  document.getElementById("slot").hidden = false;
+  document.getElementById("slotInvoer").focus();
+  document.getElementById("slotForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var v = document.getElementById("slotInvoer").value.trim().toLowerCase();   // telefoons maken er vaak een hoofdletter van
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)).then(function (buf) {
+      var h = Array.from(new Uint8Array(buf), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+      if (h === SLOT_HASH) { try { sessionStorage.setItem(SLEUTEL, "1"); } catch (e) {} start(); }
+      else { document.getElementById("slotFout").textContent = "Onjuist wachtwoord."; document.getElementById("slotInvoer").value = ""; }
+    });
+  });
+})();
+</script>
+</body>
+</html>
