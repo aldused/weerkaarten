@@ -1,0 +1,43 @@
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {scalarCatalog,scalarGrid,regularScalarFeed} from '../vierluik/scalar-catalog.js';
+import {temperatureScales,temperatureColor,temperatureLegend,sunLevels,sunColors,snowLevels,snowColors,band,discreteRasterLayer} from '../vierluik/scalar-colors.js';
+const g=(n_lat=195,n_lon=186)=>({lat_min:49,lat_max:56.002,lon_min:.522,lon_max:11.281,n_lat,n_lon});
+const run='2026-12-26T02:00:00Z',times=['2026-12-26T04:00','2026-12-26T05:00'];
+const standard=(key='harmonie',time=run)=>({schema:1,key,grid:{w:269,h:221,dx:.025,dy:-.025,lon0:1.7,lat0:54.3},runs:[{id:time.slice(0,13).replace(/[-T]/g,''),time,steps:[{lead:1,valid:'2026-12-26T03:00:00Z'},{lead:2,valid:'2026-12-26T04:00:00Z'}]}]});
+const response=(body,ok=true)=>({ok,headers:{get:n=>n==='ETag'?'"sample"':null},json:async()=>body});
+function fixture(key='harmonie',flags={}){
+ const stem=key==='ecmwf'?'ecmwf_native':key,id=standard(key).runs[0].id;
+ const make=(name,n=1,high=false)=>({file:(key==='ecmwf'?'ecmwf-native/'+id+'/':'')+stem+(high?'_native_':'_data_')+name+'.bin',components:n,grid:high?g(390,372):g()});
+ const meta={run_utc:run,tijden:times,grid:g(),parameters:{temp:make('temp'),temp_hr:make('temp',1,true),wind:make('wind',2),wind_hr:make('wind',2,true),dauwpunt:make('dauwpunt'),zicht:make('zicht'),zicht_hr:make('zicht',1,true),temperature_850hPa:make('temperature_850hPa'),snow_depth:make('snow_depth'),zon:make('zon')}};
+ let reads=0;
+ const opt={preferHR:true,fetcher:async(url,{method}={})=>method==='HEAD'?response(null,!flags.missing?.some(n=>url.includes(n))):response(++reads>1&&flags.changed?{...meta,bijgewerkt:'other'}:meta)};
+ return {meta,opt};
+}
+test('native temperatuur en zicht kiezen uitsluitend geverifieerd HR-rooster',async()=>{
+ const {opt}=fixture();const f=await scalarCatalog('harmonie','t2m',standard(),undefined,opt);
+ assert.equal(f.grid.w,372);assert.equal(f.grid.h,390);assert.deepEqual(f.runs[0].native.fields,['temp']);assert.equal(f.runs[0].steps[0].nativeIndex,0);
+ const v=await scalarCatalog('harmonie','vis',standard(),undefined,fixture().opt);assert.equal(v.grid.h,390);
+});
+test('afgeleide gevoelstemperatuur gebruikt één werkelijk gemeenschappelijk rooster',async()=>{
+ const f=await scalarCatalog('harmonie','windchill',standard(),undefined,fixture('harmonie',{missing:['native_wind.bin']}).opt);
+ assert.equal(f.grid.h,195);assert.deepEqual(f.runs[0].native.fields,['temp','wind']);assert.equal(f.runs[0].native.meta.parameters.temp.highResolution,false);
+});
+test('geen HR op databesparing, en geen stille run-mismatch of veranderde bron',async()=>{
+ const f=await scalarCatalog('harmonie','td2m',standard(),undefined,{...fixture().opt,preferHR:false});
+ assert.equal(f.grid.h,195);
+ const a=fixture();a.meta.run_utc='2026-12-26T01:00Z';await assert.rejects(scalarCatalog('harmonie','t2m',standard(),undefined,a.opt),/modelrun/);
+ await assert.rejects(scalarCatalog('harmonie','t2m',standard(),undefined,fixture('harmonie',{changed:true}).opt),/wijzigt/);
+ assert.equal(regularScalarFeed(standard()).grid.scalarFallback,true);
+});
+test('sneeuwdikte en temperatuur 850 zijn aparte, echte bronvelden; zonduur per uur', async()=>{
+ const a=fixture('ecmwf');const f=await scalarCatalog('ecmwf','sdep',standard('ecmwf'),undefined,a.opt);assert.deepEqual(f.runs[0].native.fields,['snow_depth']);
+ const z=await scalarCatalog('icond2','sunTotal',standard('icond2'),undefined,fixture('icond2').opt);assert.equal(z.runs[0].steps[0].sunHours,1);assert.equal(z.runs[0].steps[0].sunEstimated,false);
+});
+test('gedeelde detaillegenda’s hebben geldige kleuren en meerdere klassen rond nul',()=>{
+ for(const layer of Object.keys(temperatureScales)){assert.equal(temperatureScales[layer].step,.5);assert.ok(temperatureLegend(layer).colors.length>100);assert.equal(temperatureColor(layer,NaN),null);}
+ assert.notDeepEqual(temperatureColor('t2m',-.1),temperatureColor('t2m',.1));
+ assert.equal(sunLevels.length,sunColors.length);assert.equal(snowLevels.length,snowColors.length);assert.equal(band(snowLevels,.3),2);assert.equal(band(sunLevels,NaN),-1);
+ assert.equal(discreteRasterLayer('vis'),true);assert.equal(discreteRasterLayer('t2m'),false);
+});

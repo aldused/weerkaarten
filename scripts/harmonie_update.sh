@@ -450,7 +450,8 @@ with tempfile.TemporaryDirectory(prefix='harmonie_') as tmpdir:
     # naar bins die nog van de vorige run zijn of nog niet bestaan.
     bestanden = ['harmonie_overlay.png', 'harmonie_data_lsm.bin',
                  'wolken_native_bewolking.bin',
-                 'harmonie_native_wind.bin', 'harmonie_native_windstoten.bin']
+                 'harmonie_native_wind.bin', 'harmonie_native_windstoten.bin',
+                 'harmonie_native_temp.bin', 'harmonie_native_zicht.bin', 'harmonie_native_wolkenbasis.bin']
     for f2 in sorted(os.listdir('.')):
         if f2.startswith('harmonie_data_') and f2.endswith('.bin'):
             bestanden.append(f2)

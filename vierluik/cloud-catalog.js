@@ -61,8 +61,9 @@ async function singleFieldCatalog(key,field,signal){
  if(key==='icond2ruc'&&meta.model!=='ICON-D2-RUC')throw Error('Geen ICON-RUC-bron');
  const parentRun=Date.parse(meta.run_utc),g=meta.grid;
  let info=meta.parameters?.[field],highResolution=false;
- const hr=field==='bewolking'&&meta.parameters?.bewolking_hr;
- if(hr&&preferHighResolutionCloud()&&hr.file===CLOUD_HR_FILES[key]&&hr.components===3&&exactCloudGrid(hr.grid)){
+ const hr=meta.parameters?.[field+'_hr'];
+ const hrName=field==='bewolking'?CLOUD_HR_FILES[key]:base&&['harmonie','harmonie46'].includes(key)?key+'_native_wolkenbasis.bin':null;
+ if(hr&&hrName&&preferHighResolutionCloud()&&hr.file===hrName&&hr.components===(base?1:3)&&exactCloudGrid(hr.grid)){
   try{
    const header=await fetch('https://harmonie-data.weerlab.nl/'+hr.file,{method:'HEAD',cache:'no-store',signal});
    if(header.ok&&header.headers.get('ETag')){info=hr;highResolution=true;}
@@ -92,7 +93,7 @@ async function singleFieldCatalog(key,field,signal){
  let prior=-Infinity;
  const allSteps=meta.tijden.map((valid,index)=>{const t=cloudTime(valid),lead=(t-run)/3600000;if(!Number.isInteger(lead)||lead<0||t<=prior)throw Error('Wolkenuren lopen niet op');prior=t;return {lead,valid:new Date(t).toISOString(),nativeIndex:index,keys:[radar?'radar':base?'cloudBase':total?'tcc':'clouds'],asset:key+'-'+id+'-'+hash+index.toString(16).padStart(4,'0')+'.json'};});
  const end=Date.parse(info?.valid_until),steps=Number.isFinite(end)?allSteps.filter(s=>Date.parse(s.valid)<=end):allSteps;
- const exact=field==='bewolking'||radar||total?exactCloudGrid(info?.grid||g):null;
+ const exact=field==='bewolking'||radar||total||base&&info?exactCloudGrid(info?.grid||g):null;
  if(radar&&exact){delete exact.nativeCloud;exact.nativeRain=true;}
  const target=exact||{lon0:1.7,lat0:54.3,dx:.025,dy:-.025,w:269,h:221};
  return {schema:1,key,updated:field+'-'+hash,grid:target,runs:[{id,time:new Date(run).toISOString(),enc:{},regional:true,steps,native:{key,version:hash,singleField:field,wholeFile:!!info&&!info.file.includes('/'),meta:{grid:g,parameters:parameter?{[field]:parameter}:{},times:allSteps.map(s=>s.valid),source:meta.source,attribution:meta.attribution}}}]};
