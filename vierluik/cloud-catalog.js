@@ -46,15 +46,15 @@ export function cloudTime(value){
  throw Error('Lokale wolkentijd bestaat niet');
 }
 export function cloudCatalog(key,field='bewolking',signal){
- if(!['bewolking','wolkenbasis'].includes(field))throw Error('Onbekend wolkenveld');
+ if(!['bewolking','wolkenbasis','cloud_total'].includes(field)||field==='cloud_total'&&key!=='ecmwf')throw Error('Onbekend wolkenveld');
  return singleFieldCatalog(key,field,signal);
 }
 export function radarCatalog(key,signal){
  return singleFieldCatalog(key,'radar',signal);
 }
 async function singleFieldCatalog(key,field,signal){
- const config=CLOUD_SOURCES[key],base=field==='wolkenbasis',radar=field==='radar';
- const filePattern=radar?RADAR_FILES[key]:base?CLOUD_BASE_FILES[key]:config?.file;
+ const config=CLOUD_SOURCES[key],base=field==='wolkenbasis',radar=field==='radar',total=field==='cloud_total';
+ const filePattern=radar?RADAR_FILES[key]:base?CLOUD_BASE_FILES[key]:total?/^ecmwf-native\/\d{10}\/ecmwf_native_data_cloud_total\.bin$/:config?.file;
  if(!config||(radar&&!filePattern))throw Error('Onbekende modelbron');
  const read=async()=>{const r=await fetch('https://harmonie-data.weerlab.nl/'+config.meta,{headers:{Accept:'application/json'},cache:'no-store',signal});if(!r.ok)throw Error('Wolkenindex niet beschikbaar');return r.json();};
  const meta=await read();
@@ -72,7 +72,7 @@ async function singleFieldCatalog(key,field,signal){
  if(!Number.isFinite(run)||!Number.isFinite(parentRun)||!g||g.n_lat<2||g.n_lon<2||g.n_lat*g.n_lon>1000000||!Array.isArray(meta.tijden)||!meta.tijden.length||meta.tijden.length>400)throw Error('Ongeldige wolkenbron');
  const age=Date.now()-parentRun;
  if(config.liveRegional&&(age< -3600000||age>24*3600000))throw Error('Modelrun is verouderd');
- if((!info&&!base)||(info&&(info.components!==(base||radar?1:3)||!(highResolution||filePattern?.test(info.file)))))throw Error('Ongeldig modelbestand');
+ if((!info&&!base)||(info&&(info.components!==(base||radar||total?1:3)||!(highResolution||filePattern?.test(info.file)))))throw Error('Ongeldig modelbestand');
  const radarKind=!radar?undefined:key==='icond2'&&/\bdbz_cmax\b/i.test(info.label)?'column':
    info.source_method==='instantaneous_rain_marshall_palmer_v1'?'instant':undefined;
  if(radar&&!radarKind)throw Error('Onbekende radarbron');
@@ -90,9 +90,9 @@ async function singleFieldCatalog(key,field,signal){
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(version));
  const hash=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,16);
  let prior=-Infinity;
- const allSteps=meta.tijden.map((valid,index)=>{const t=cloudTime(valid),lead=(t-run)/3600000;if(!Number.isInteger(lead)||lead<0||t<=prior)throw Error('Wolkenuren lopen niet op');prior=t;return {lead,valid:new Date(t).toISOString(),nativeIndex:index,keys:[radar?'radar':base?'cloudBase':'clouds'],asset:key+'-'+id+'-'+hash+index.toString(16).padStart(4,'0')+'.json'};});
+ const allSteps=meta.tijden.map((valid,index)=>{const t=cloudTime(valid),lead=(t-run)/3600000;if(!Number.isInteger(lead)||lead<0||t<=prior)throw Error('Wolkenuren lopen niet op');prior=t;return {lead,valid:new Date(t).toISOString(),nativeIndex:index,keys:[radar?'radar':base?'cloudBase':total?'tcc':'clouds'],asset:key+'-'+id+'-'+hash+index.toString(16).padStart(4,'0')+'.json'};});
  const end=Date.parse(info?.valid_until),steps=Number.isFinite(end)?allSteps.filter(s=>Date.parse(s.valid)<=end):allSteps;
- const exact=field==='bewolking'||radar?exactCloudGrid(info?.grid||g):null;
+ const exact=field==='bewolking'||radar||total?exactCloudGrid(info?.grid||g):null;
  if(radar&&exact){delete exact.nativeCloud;exact.nativeRain=true;}
  const target=exact||{lon0:1.7,lat0:54.3,dx:.025,dy:-.025,w:269,h:221};
  return {schema:1,key,updated:field+'-'+hash,grid:target,runs:[{id,time:new Date(run).toISOString(),enc:{},regional:true,steps,native:{key,version:hash,singleField:field,wholeFile:!!info&&!info.file.includes('/'),meta:{grid:g,parameters:parameter?{[field]:parameter}:{},times:allSteps.map(s=>s.valid),source:meta.source,attribution:meta.attribution}}}]};

@@ -2,15 +2,15 @@ import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261123-zonuren-geler';
 import {elevationLabels,freezingLevels,freezingColors} from './height-levels.js';
-import {readCatalog} from './data-source.js?v=20261226-regen';
+import {readCatalog} from './data-source.js?v=20261226-significant';
 import {moveCard,normalizeCardOrder} from './card-order.js';
 import {visibilityColors,visibilityTicks} from './visibility-labels.js?v=20261209-kaartwaarden';
-import {rainRateColors,rainRateTicks,weatherCloudColors,fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261226-regen';
+import {rainRateColors,rainRateTicks,fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261226-regen';
 import {radarColors,radarTicks,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261209-vierluik';
 import {cloudBaseLevels,cloudBaseColors,heightLabels} from './cloud-base.js?v=20261122-nulgradenniveau-voet';
 import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote} from './clouds.js?v=20261225-wolken-lmh';
 import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261128-uurbestanden';
-import {precipitationColors,precipitationShades,significantColorType} from './precipitation-type.js?v=20261214-blauwe-neerslag';
+import {precipitationColors,significantColorType} from './precipitation-type.js?v=20261214-blauwe-neerslag';
 'use strict';
 const $ = id => document.getElementById(id);
 const iconPaths = {
@@ -48,8 +48,9 @@ const definitions = {...Object.fromEntries(cards.map(c=>[c.model,{...c}])),
 const cloudRamp=which=>Array.from({length:11},(_,i)=>'rgb('+cloudColor(...[0,1,2].map(n=>n===which?i*10:0)).join(',')+')');
 const isCloudLayer=layer=>['clouds','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow'].includes(layer);
 const isWindLayer=layer=>['ws','windDir','gust'].includes(layer);
+import {significantTicks,significantCloudColors,significantShades} from './significant-detail.js?v=20261226-significant';
 const isRainLayer=layer=>['rate','radar','ptot'].includes(layer);
-const catalogModeFor=layer=>layer==='rate'?'rain':layer==='ptot'?'rainSum':layer==='gust'?'gust':isWindLayer(layer)?'wind':layer==='radar'?'radar':layer==='cloudBase'?'cloudbase':isCloudLayer(layer)?'clouds':'standard';
+const catalogModeFor=layer=>layer==='weather'?'significant':layer==='rate'?'rain':layer==='ptot'?'rainSum':layer==='gust'?'gust':isWindLayer(layer)?'wind':layer==='radar'?'radar':layer==='cloudBase'?'cloudbase':isCloudLayer(layer)?'clouds':'standard';
 import {meanWindColors,meanWindTicks,gustColors,gustTicks} from './wind-colors.js?v=20261226-winddetail';
 import {rainSumLevels,rainSumColors,rainSumTicks} from './rain-sum.js?v=20261226-regen';
 const layers={cloudBase:'Wolkenbasis',clouds:'Bewolking H/M/L',cloudLowFirst:'Bewolking L/M/H',cloudRgb:'Wolkenlagen (RGB)',cloudHigh:'Hoge bewolking',cloudMiddle:'Middelbare bewolking',cloudLow:'Lage bewolking',vis:'Zicht',td2m:'Dauwpunt',windchill:'Gevoelstemperatuur',rate:'Neerslag',radar:'Modelradar',weather:'Significant weer',t2m:'Temperatuur',ws:'Windkracht',windDir:'Windrichting',gust:'Windstoten',ptot:'Neerslagsom',ptypeMap:'Neerslagtype',t850:'Temperatuur 850 hPa',t500:'Temperatuur 500 hPa',frz:'0 °C-niveau',sdep:'Sneeuwhoogte',sun:'Zonduur',sunTotal:'Zonuren · dagsom'};
@@ -213,8 +214,12 @@ function updatePresentedCard(index,selection,result){
  const d=definitions[selection.model],layer=selection.layer,run=new Date(selection.feed.runs[0].time);
  const card=$(`card-${index}`),time=card.querySelector('.card-time');
  card.style.setProperty('--model',d.color);card.querySelector('.model-mark').textContent=d.short;
- const resolution=card.querySelector('.resolution'),g=selection.feed.grid;
- if((isCloudLayer(layer)&&g?.nativeCloud)||(isWindLayer(layer)&&g?.nativeWind)||(isRainLayer(layer)&&g?.nativeRain)){
+ const resolution=card.querySelector('.resolution'),g=result.significantGrid||selection.feed.grid;
+ if(layer==='weather'&&result.significantRain){
+   const compact=x=>x.toFixed(1).replace('.',',').replace(/,0$/,'');
+   resolution.textContent=compact(g.dx*111.2*Math.cos(52*Math.PI/180))+'×'+compact(Math.abs(g.dy)*111.2)+' km'+(selection.model==='harmonie46'?' · exp.':'');
+   resolution.title='Werkelijk aangeleverd neerslagrooster; wolken en neerslagtype behouden eigen bronrooster.';
+ }else if(layer==='weather'&&selection.feed.significant){resolution.textContent='standaardraster';resolution.title='Fijner neerslagveld ontbreekt voor dezelfde run of dit uur.';}else if((isCloudLayer(layer)&&g?.nativeCloud)||(isWindLayer(layer)&&g?.nativeWind)||(isRainLayer(layer)&&g?.nativeRain)){
    const ns=Math.abs(g.dy)*111.2,ew=g.dx*111.2*Math.cos(52*Math.PI/180);
    const compact=x=>x.toFixed(1).replace('.',',').replace(/,0$/,'');
    resolution.textContent=compact(ew)+'×'+compact(ns)+' km'+(selection.model==='harmonie46'?' · exp.':'');
@@ -228,9 +233,9 @@ function updatePresentedCard(index,selection,result){
  const period=layer==='gust'?result.period:null,baseKind=layer==='cloudBase'?result.cloudBaseKind:null;
  card.querySelector('.map-label-text').textContent=layers[layer]+(baseKind==='ceiling'?' · ceiling >50%':
    layer==='radar'&&result.radarKind?' · '+radarSources[result.radarKind]:
-   baseKind==='ukv_cbh'?' · ≥2,5 oktas':layer==='rate'&&result.rainSourceHours>1?' · '+result.rainSourceHours+'-uursbron':period?` · ${period} uur`:layer==='sun'&&result.sunSourceHours>1?' · uurgemiddelde':layer==='ptot'&&result.rainEstimated?' · tijdvak geschat':'');
+   baseKind==='ukv_cbh'?' · ≥2,5 oktas':['weather','rate'].includes(layer)&&result.rainSourceHours>1?' · '+result.rainSourceHours+'-uursbron':period?` · ${period} uur`:layer==='sun'&&result.sunSourceHours>1?' · uurgemiddelde':layer==='ptot'&&result.rainEstimated?' · tijdvak geschat':'');
  card.querySelector('.layer-unit').textContent=layer==='ws'&&$('wind-style').value==='kmh'?'km/u':units[layer];
- card.dataset.sourceLabel=(layer==='ptot'&&result.rainEstimated)||layer==='radar'||layer==='rate'&&result.rainSourceHours>1||!!period||!!baseKind||layer==='sun'&&result.sunSourceHours>1?'yes':'no';
+ card.dataset.sourceLabel=(layer==='ptot'&&result.rainEstimated)||layer==='radar'||['weather','rate'].includes(layer)&&result.rainSourceHours>1||!!period||!!baseKind||layer==='sun'&&result.sunSourceHours>1?'yes':'no';
  card.querySelector('.lead-time').textContent=result.ready?`+${Math.round((selection.time-run)/HOUR)}u`:'';
  if(!card.classList.contains('focused'))card.querySelector('.card-expand').setAttribute('aria-label',`${d.name} vergroten`);
  time.classList.remove('loading');
@@ -363,7 +368,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261226-regen';
+const MAP_URL='map.html?v=20261226-significant';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -555,7 +560,7 @@ const precipLabels=[[1,'Regen'],[2,'Sneeuw'],[3,'Natte sneeuw'],[4,'Mix'],[5,'IJ
 const precipTypeLegend=(significant=false)=>'<div class="type-key">'+precipLabels.filter(([type])=>!significant||type!==8).map(([type,label])=>
   `<span><i class="swatch" style="--swatch:rgb(${precipitationColors[significant?significantColorType(type):type].join(',')})"></i>${significant&&type===1?'Regen / neerslag zonder type':label}</span>`
 ).join('')+'</div>';
-const rainIntensityColors=precipitationShades[1].map(color=>`rgb(${color.join(',')})`);
+const rainIntensityColors=significantShades[1].map(color=>`rgb(${color.join(',')})`);
 
 function renderLegend(){
  const layer=presented?.selections[0].layer||state.layer;
@@ -572,8 +577,8 @@ function renderLegend(){
  '<div class="type-key" title="Voorbeelden van volledige bedekking in de genoemde lagen">'+cloudMixLegend.map(([label,color])=>'<span><i class="swatch" style="--swatch:'+color+'"></i>'+label+'</span>').join('')+'</div>';break;
  case 'cloudHigh':case 'cloudMiddle':case 'cloudLow':html=scale(layers[layer]+' · bedekking',cloudRamp(({cloudHigh:0,cloudMiddle:1,cloudLow:2})[layer]),['0%','50%','100%']);break;
  case 'weather':
-   html=scale('Bewolking',weatherCloudColors,['0%','','50%','','100%'])+
-     scale('Neerslagintensiteit · mm/u',rainIntensityColors,['0,05','0,2','0,5','1','2','5','≥10'])+precipTypeLegend(true)+($('fog').checked?'<div class="type-key fog-key">'+fogSightLegend.map(([label,style])=>'<span><i class="swatch" style="--swatch:'+style+'"></i>'+label+'</span>').join('')+'</div>':'');
+   html=scale('Bewolking',significantCloudColors,['0%','','50%','','100%'])+
+     scale('Neerslagintensiteit · mm/u',rainIntensityColors,significantTicks)+precipTypeLegend(true)+($('fog').checked?'<div class="type-key fog-key">'+fogSightLegend.map(([label,style])=>'<span><i class="swatch" style="--swatch:'+style+'"></i>'+label+'</span>').join('')+'</div>':'');
    break;
  case 'ptypeMap':html=precipTypeLegend();break;
  case 'radar':html=scale('dBZ · gearceerd buiten raster',radarColors,radarTicks);break;
@@ -701,7 +706,7 @@ $('legend-info').onclick=()=>{
  if(layer==='ptot')return showInfo(layers.ptot,'<p>Kies 6, 12 of 24 uur: alle modellen tonen de verwachte som in hetzelfde tijdvak, eindigend op de geselecteerde tijd. Ontbreekt een deel van het tijdvak, dan blijft die kaart leeg. Bij een tussenstap kan de verdeling binnen het broninterval geschat zijn. Sneeuw telt mee als waterequivalent.</p><p>Bij Sinds modelstart kan de duur per model verschillen.</p>');
  if(layer==='cloudLowFirst')return showInfo(layers[layer],'<p>'+cloudLowFirstNote+'</p><div id="native-legend"></div>');
  if(layer==='windDir')return showInfo('Windrichting','<p>Pijlen tonen waar de lucht naartoe beweegt. Bij aanwijzen staat de meteorologische richting: waar de wind vandaan komt.</p>');
- return showInfo(layers[layer],'<p>Dezelfde kleur betekent op alle modelkaarten dezelfde waarde. Bij significant weer toont grijs de bewolking; de neerslagkleur geeft het type aan en de tint de intensiteit. De volledige type- en kleurschaal staat hieronder.</p><div id="native-legend"></div><p>Windstoten hebben de bronperiode van het model. Neerslagsommen beginnen bij de eigen modelstart. Zonduur wordt altijd getoond in minuten per uur (0–60). Bij een bronperiode van 3 of 6 uur staat er een uurgemiddelde; de bron geeft dan geen exacte verdeling per uur. Vergelijk deze sommen en maxima daarom met hun tijdvak in gedachten.</p>');
+ return showInfo(layers[layer],'<p>Dezelfde kleur betekent op alle modelkaarten dezelfde waarde. Bij significant weer is grijs de bewolking. De neerslag gebruikt waar beschikbaar het originele fijnere rooster uit dezelfde modelrun; de kleur volgt uitsluitend het oorspronkelijke neerslagtype, blauw omvat ook neerslag zonder bekende soort. De tint toont de intensiteit. Buiten het standaard wolkenrooster kan bewolking uit drie lagen zijn benaderd. Bij ECMWF is neerslag uit een meeruursvak een uurgemiddelde; de bronkleur volgt het type van datzelfde vak. Gearceerd is geen volledige bronwaarde. De volledige type- en kleurschaal staat hieronder.</p><div id="native-legend"></div><p>Windstoten hebben de bronperiode van het model. Neerslagsommen beginnen bij de eigen modelstart. Zonduur wordt altijd getoond in minuten per uur (0–60). Bij een bronperiode van 3 of 6 uur staat er een uurgemiddelde; de bron geeft dan geen exacte verdeling per uur. Vergelijk deze sommen en maxima daarom met hun tijdvak in gedachten.</p>');
 };
 // Neem de legenda en bronuitleg van de eerste kaart over.
 $('legend-info').addEventListener('click',()=>{
