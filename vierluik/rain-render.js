@@ -1,7 +1,7 @@
 // Closed classes shared by the map renderer and the comparison legend.
-export const rainRateLevels=[.05,.1,.2,.5,1,2,4,8,15,25,40,60];
-export const rainRateColors=['#9bd4ef','#70b8ec','#408fd4','#226dbc','#216ba0','#168773','#47aa58','#a6c64a','#f7d64e','#ff9d39','#eb5133','#cf378c'];
-export const rainRateTicks=['0,05','','0,2','','1','','4','','15','','40','≥60'];
+export const rainRateLevels=[.05,.1,.2,.3,.5,.75,1,1.5,2,3,4,6,8,12,15,20,25,40,60];
+export const rainRateColors=['#c2e9fa','#9bd7f7','#78c1f0','#56a9e3','#318dd2','#216abf','#244fa5','#226994','#18868c','#16977d','#39ab62','#73b94c','#afcc45','#d8d64b','#f4c841','#ffad37','#ee8032','#db4536','#bb2f82'];
+export const rainRateTicks=rainRateLevels.map((v,i)=>i===rainRateLevels.length-1?'≥60':[0,2,4,6,8,10,12,14,16].includes(i)?String(v).replace('.',','):'');
 export const weatherCloudColors=['#f6f4eb','#e4e3df','#d2d3d2','#bfbfc4','#adb4bb'];
 export const fogSightLegend=[
  ['Zicht 200 m–1 km','repeating-linear-gradient(135deg,#af6e22 0 2px,#e7ddd0 2px 4px)'],

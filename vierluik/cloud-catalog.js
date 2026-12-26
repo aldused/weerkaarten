@@ -92,6 +92,8 @@ async function singleFieldCatalog(key,field,signal){
  let prior=-Infinity;
  const allSteps=meta.tijden.map((valid,index)=>{const t=cloudTime(valid),lead=(t-run)/3600000;if(!Number.isInteger(lead)||lead<0||t<=prior)throw Error('Wolkenuren lopen niet op');prior=t;return {lead,valid:new Date(t).toISOString(),nativeIndex:index,keys:[radar?'radar':base?'cloudBase':'clouds'],asset:key+'-'+id+'-'+hash+index.toString(16).padStart(4,'0')+'.json'};});
  const end=Date.parse(info?.valid_until),steps=Number.isFinite(end)?allSteps.filter(s=>Date.parse(s.valid)<=end):allSteps;
- const target=field==='bewolking'&&exactCloudGrid(info?.grid||g)||{lon0:1.7,lat0:54.3,dx:.025,dy:-.025,w:269,h:221};
+ const exact=field==='bewolking'||radar?exactCloudGrid(info?.grid||g):null;
+ if(radar&&exact){delete exact.nativeCloud;exact.nativeRain=true;}
+ const target=exact||{lon0:1.7,lat0:54.3,dx:.025,dy:-.025,w:269,h:221};
  return {schema:1,key,updated:field+'-'+hash,grid:target,runs:[{id,time:new Date(run).toISOString(),enc:{},regional:true,steps,native:{key,version:hash,singleField:field,wholeFile:!!info&&!info.file.includes('/'),meta:{grid:g,parameters:parameter?{[field]:parameter}:{},times:allSteps.map(s=>s.valid),source:meta.source,attribution:meta.attribution}}}]};
 }

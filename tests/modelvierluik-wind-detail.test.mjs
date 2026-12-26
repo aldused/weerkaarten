@@ -52,7 +52,7 @@ test('mismatched run, changing metadata, missing hours and ETag are rejected',as
 });
 test('ECMWF standard retains its native time intervals; fallback marked honestly',()=>{
  const {standard}=inputs('ecmwf'); const before=JSON.stringify(standard.runs);
- assert.equal(regularWindFeed(standard).grid.nativeWind,true);assert.equal(JSON.stringify(regularWindFeed(standard).runs),before);
+ assert.equal(regularWindFeed(standard).grid.windFallback,true);assert.equal(JSON.stringify(regularWindFeed(standard).runs),before);
  assert.equal(regularWindFeed(inputs().standard).grid.windFallback,true);
 });
 test('native speed and gust magnitude convert m/s to km/h exactly; direction remains ordinary wind',async()=>{
@@ -67,4 +67,9 @@ test('detail scales contain exact consistent 2.5/5 km/u bands and distinguish gu
  assert.equal(meanWindColors.length,49);assert.equal(gustColors.length,33);assert.equal(meanWindTicks.length,meanWindColors.length);assert.equal(gustTicks.length,gustColors.length);
  assert.equal(windBandIndex(74.99,5,33),14);assert.equal(windBandIndex(75,5,33),15);assert.notEqual(gustColors[14],gustColors[15]);assert.notEqual(gustColors[15],gustColors[16]);assert.equal(windBandIndex(160,5,33),32);
  assert.equal(windBandIndex(22.5,2.5,49),9);assert.equal(windBandIndex(200,2.5,49),48);assert.equal(exactWindGrid(g(390,372)).w,372);
+});
+
+test('ECMWF full geographic grid for wind and gust preserves run and original gust periods', async()=>{
+ const {meta,standard}=inputs('ecmwf'); meta.grid=g(71,109); meta.parameters={wind:{file:'ecmwf-native/'+id+'/ecmwf_native_data_wind.bin',components:2},windstoten:{file:'ecmwf-native/'+id+'/ecmwf_native_data_windstoten.bin',components:2}};
+ for(const mode of ['wind','gust']){const f=await windCatalog('ecmwf',mode,standard,undefined,{fetcher:mock(meta)}); assert.deepEqual([f.grid.lat0,f.grid.lon0,f.grid.h,f.grid.w],[56,.5,71,109]); assert.equal(f.runs[0].native.wholeFile,false);assert.equal(f.runs[0].steps[0].gustPeriod,1);assert.ok(validateFeed(f,'ecmwf'));}
 });

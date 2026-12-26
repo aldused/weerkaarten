@@ -67,7 +67,7 @@ function wetBulb(t,dew){
 export async function loadNativeFrame(step,run,target,signal,priority){
  const names=run.native.fields|| (run.native.singleField?[run.native.singleField]:['temp','dauwpunt','wind','windstoten','bewolking','neerslag','cumul','druk','zicht','cloud_total','sneeuwhoogte']);
  const values=await Promise.all(names.map(name=>field(name,step,run,target,name==='windstoten',signal,priority))),raw=Object.fromEntries(names.map((name,i)=>[name,values[i]]));
- const f={nativeSource:true,regional:true,gustPeriod:step.gustPeriod,windArrowsStandard:!!run.native.windArrowsStandard};
+ const f={nativeSource:true,regional:true,gustPeriod:step.gustPeriod,rainSourceHours:step.rainSourceHours,windArrowsStandard:!!run.native.windArrowsStandard};
  for(const [source,dest] of [['temp','t2m'],['dauwpunt','td2m'],['neerslag','rain'],['cumul','ptot'],['zicht','vis'],['cloud_total','tcc'],['sneeuwhoogte','sdep']])if(raw[source])f[dest]=raw[source][0];
  if(raw.radar){f.radar=raw.radar[0];f.radarKind=run.native.meta.parameters.radar.radarKind;}
  if(raw.wolkenbasis){const info=run.native.meta.parameters.wolkenbasis,data=cloudBaseData(raw.wolkenbasis[0],info);f.cloudBase=data.values;f.cloudBaseStatus=data.status;f.cloudBaseKind=info.kind;}
