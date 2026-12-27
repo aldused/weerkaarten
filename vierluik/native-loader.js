@@ -1,6 +1,7 @@
 import {createFrameCache} from './frame-cache.js?v=20261127-kaartbuffer';
 import {cloudBaseData} from './cloud-base.js?v=20261226-overige';
 import {nativeHeader,resampleNative} from './native-format.js';
+import {packSourcePattern,packSlot,validateHourIndex,expandHourBlock} from './hour-pack.js?v=20261227-uurblokken';
 const headers=new Map(),frames=new Map();
 const rangeHeaders=createFrameCache(32768,64,()=>256,async ({url,info,meta},signal,priority)=>{
  const result=await byteRange(url,0,15,info.etag,signal,priority);
@@ -19,6 +20,45 @@ const wholeFiles=createFrameCache(112*1024**2,2,entry=>entry.buffer.byteLength,a
  return {buffer,header,size};
 });
 const cleanEtag=value=>value?.replace(/^W\//,'');
+// Each source version can share one validated index. A missing pack is retried
+// on a later selection, not on every adjacent frame during a publisher update.
+const noPack=new Map();
+const hourIndices=createFrameCache(512*1024,64,x=>256+x.offsets.length*8,async ({file,info,meta},signal,priority)=>{
+ const response=await fetch(nativeUrl('vierluik-uren/'+packSlot(file)+'.json')+'?etag='+encodeURIComponent(info.etag),{
+  cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(2000)]),priority
+ });
+ if(!response.ok)throw Error('Uurindex nog niet beschikbaar');
+ return validateHourIndex(await response.json(),file,info.etag,info,meta,nativeHeader);
+});
+const rawHours=createFrameCache(16*1024**2,16,b=>b.byteLength,async ({info,source,step},signal,priority)=>{
+ const key=info.file+'|'+info.etag;
+ const {header,offsets,packEtag}=await hourIndices(key,{file:info.file,info,meta:source.meta},signal,priority);
+ const i=step.nativeIndex;
+ if(!Number.isInteger(i)||i<0||i>=header.nSteps)throw Error('Ongeldig native uur');
+ const url=nativeUrl('vierluik-uren/'+packSlot(info.file)+'.pack')+'?etag='+encodeURIComponent(packEtag);
+ const {buffer}=await byteRange(url,offsets[i],offsets[i+1]-1,packEtag,signal,priority);
+ signal.throwIfAborted();
+ const raw=await expandHourBlock(buffer,header);
+ signal.throwIfAborted();
+ return raw;
+});
+async function packedHour(info,source,step,target,magnitude,signal,priority){
+ if(!info.etag||!packSourcePattern.test(info.file)||!signal)return null;
+ const key=info.file+'|'+info.etag;
+ if((noPack.get(key)||0)>Date.now())return null;
+ try{
+  const raw=await rawHours(key+'|'+step.nativeIndex,{info,source,step},signal,priority);
+  const {header}=await hourIndices(key,{file:info.file,info,meta:source.meta},signal,priority);
+  signal.throwIfAborted();
+  return resampleNative(raw,header,info,target,magnitude);
+ }catch(error){
+  if(signal.aborted)throw error;
+  noPack.set(key,Date.now()+30000);
+  if(noPack.size>64)noPack.delete(noPack.keys().next().value);
+  return null; // Existing exact-source loading remains the safe fallback.
+ }
+}
+
 async function byteRange(url,begin,end,etag,signal,priority){
  const headers={Range:`bytes=${begin}-${end}`};if(etag)headers['If-Match']=cleanEtag(etag);
  const response=await fetch(url,{headers,cache:'no-store',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(12000)]):undefined,priority});
@@ -36,6 +76,8 @@ async function field(name,step,run,target,magnitude,signal,priority){
  // Mutable products may be stored with Content-Encoding: gzip.
  // Their byte ranges refer to the compressed stream.
  if(source.wholeFile){
+  const packed=await packedHour(info,source,step,target,magnitude,signal,priority);
+  if(packed)return packed;
   const url=nativeUrl(info.file)+'?v='+encodeURIComponent(source.version)+'&etag='+encodeURIComponent(info.etag);
   const {buffer,header,size}=await wholeFiles(url,{url,info,meta:source.meta},signal,priority);
   const begin=16+step.nativeIndex*size;

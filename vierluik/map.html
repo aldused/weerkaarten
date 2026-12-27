@@ -470,7 +470,7 @@ async function interpolateFrame(step,run,signal,priority){
 
 async function decodeFrame(step,run,signal,priority){
   const sourceGrid = run.sourceGrid||models[run.modelKey].grid;
-  if(run.native){const {loadNativeFrame}=await import('./native-loader.js?v=20261226-overige');return addWindchill(await loadNativeFrame(step,run,sourceGrid,signal,priority));}
+  if(run.native){const {loadNativeFrame}=await import('./native-loader.js?v=20261227-uurblokken');return addWindchill(await loadNativeFrame(step,run,sourceGrid,signal,priority));}
   const payload=await stepData(step,run,signal,priority);
   let compressed=payload;
   if(typeof payload==='string'){
@@ -1940,7 +1940,7 @@ window.isVierluikMapCached=selection=>{
   const run=selectedRun(selection.feed),index=run.byTime.get(selection.time);
   if(index===undefined)return true;
   const step=run.steps[index];
-  if(selection.layer==='weather')return significantFrames.has(significantKey(selection,run,step));
+  if(['weather','ptypeMap'].includes(selection.layer))return significantFrames.has(significantKey(selection,run,step));
   if(selection.layer==='ptot'&&selection.rainHours)return !rainWindow(run,selection.time,selection.rainHours)||rollingRain.has(rainKey(selection,run,step));
   if(selection.layer==='sunTotal')return sunshineTotals.has(sunshineKey(selection,run,step));
   if(decodedFrame.has(decodedKey(step,run)))return true;

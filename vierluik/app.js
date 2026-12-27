@@ -132,7 +132,11 @@ function warmFrames(selections){
        }
        if(signal.aborted||activeLoad)return;
        await Promise.all(parallel.map(warm=>warm()));
-       for(const warm of serial){if(signal.aborted||activeLoad)return;await warm();}
+       const batchSize=limit.limited?1:2;
+       for(let i=0;i<serial.length;i+=batchSize){
+         if(signal.aborted||activeLoad)return;
+         await Promise.all(serial.slice(i,i+batchSize).map(warm=>warm()));
+       }
        await new Promise(resolve=>setTimeout(resolve,25));
      }
    }finally{
@@ -376,7 +380,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261226-overige';
+const MAP_URL='map.html?v=20261227-uurblokken';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
