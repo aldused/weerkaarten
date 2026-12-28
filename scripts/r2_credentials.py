@@ -18,7 +18,7 @@ Gebruik:
 
 Controle, toont nooit sleutelwaarden en schrijft nooit iets:
     python3 scripts/r2_credentials.py             # alleen lokaal
-    python3 scripts/r2_credentials.py --online    # leestest (HEAD) per bucket
+    python3 scripts/r2_credentials.py --online    # leestest per bucket
 """
 from __future__ import annotations
 
@@ -109,7 +109,7 @@ def main() -> int:
     fouten = 0
     for bucket in BUCKETS:
         try:
-            s3.head_bucket(Bucket=bucket)
+            s3.list_objects_v2(Bucket=bucket, MaxKeys=1)
             print(f"  {bucket}: leestoegang in orde")
         except ClientError as exc:
             fouten += 1
