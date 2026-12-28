@@ -102,6 +102,13 @@ const FeestdagenSamen = (() => {
       const i=series?.tijden_utc?.findIndex(t=>Date.parse(t)===time);
       const value=i>=0?series.TTT?.[i]:null;
       return time>=run&&Number.isFinite(value)&&value>=-90&&value<=65?value:null;
+    },pointWind(time,station){
+      const name=stationName(station), series=j.data[name];
+      const i=series?.tijden_utc?.findIndex(t=>Date.parse(t)===time);
+      if(!(i>=0)||time<run)return null;
+      const speed=series.FF?.[i], direction=series.DD?.[i], gust=series.FX1?.[i];
+      const validSpeed=v=>Number.isFinite(v)&&v>=0&&v<=300;
+      return {speed:validSpeed(speed)?speed:null,direction:Number.isFinite(direction)&&direction>=0&&direction<=360?direction:null,gust:validSpeed(gust)?gust:null};
     },dayValue(date,station,metric){
       const name=stationName(station), series=j.data[name], start=Date.parse(date+'T00:00:00Z');
       if(!series||!Array.isArray(series.tijden_utc)||!Number.isFinite(start)||run>start)return null;

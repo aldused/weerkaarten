@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),P=require('../feestdagen-samen.js'),D=require('../feestdagen-dagmos.js'),data=require('../feestdagen_data.json');
 const H=3600000, date='2027-01-01',start=Date.parse(date+'T00:00:00Z'),run=start-48*H,now=start-24*H;
 const times=Array.from({length:26},(_,i)=>new Date(start+(i-1)*H).toISOString());
-const series={tijden_utc:times,TTT:times.map((_,i)=>i===1?-2:i===14?10:4),FF:times.map(()=>12),FX1:times.map(()=>45),RR1c:times.map(()=>.1),SunD1:times.map(()=>0)};
+const series={tijden_utc:times,TTT:times.map((_,i)=>i===1?-2:i===14?10:4),FF:times.map(()=>12),DD:times.map(()=>225),FX1:times.map(()=>45),RR1c:times.map(()=>.1),SunD1:times.map(()=>0)};
 const source={run:new Date(run).toISOString(),runs:{'De Bilt':new Date(run).toISOString()},stations:{'De Bilt':[5.18,52.1]},data:{'De Bilt':series}};
 const station={naam:'De Bilt',lat:52.1,lon:5.18},dwd=P.parseDwd(source,null,now);
 assert.equal(dwd.pointValue(start-H,station),4);
@@ -14,6 +14,19 @@ assert.equal(items.find(i=>i.key==='TX').source,'tx');assert.equal(items.find(i=
 assert.equal(items.find(i=>i.key==='TN').source,'dwd');assert.equal(items.find(i=>i.key==='TN').value,-2);
 assert.equal(D.midnightEstimate(2027,station,null,dwd,now).target,start-H);
 assert.equal(D.midnightEstimate(2027,station,tx,dwd,now).value,8);
+const instant=D.midnightEstimate(2027,station,tx,dwd,now);
+assert.deepEqual(instant.wind,{speed:12,direction:225,gust:45});
+assert.equal(D.beaufort(16.7),3);
+assert.equal(D.directionName(223),'Zuidwest');
+assert.equal(D.directionName(360),'Noord');
+assert.equal(D.beaufort(0),0);
+assert.match(D.midnightBlock(instant,{run},dwd),/Windkracht 2/);
+assert.match(D.midnightBlock(instant,{run},dwd),/Zuidwest/);
+assert.match(D.midnightBlock(instant,{run},dwd),/23.00–00.00/);
+assert.equal(dwd.pointWind(start-H+30000,station),null);
+assert.equal(dwd.pointWind(start-H,{...station,naam:'Andere plaats'}),null);
+series.DD[0]=null;series.FF[0]=null;series.FX1[0]=null;
+assert.deepEqual(dwd.pointWind(start-H,station),{speed:null,direction:null,gust:null});
 assert.equal(D.midnightEstimate(2027,station,tx,dwd,start-H),null);
 assert.deepEqual(D.estimate(date,station,tx,dwd,start+24*H),[]);
 series.tijden_utc.pop();assert.equal(P.parseDwd(source,null,now).dayValue(date,station,'TX'),null);
