@@ -13,10 +13,12 @@ import os
 import requests
 from datetime import datetime, timezone, timedelta
 
+from scripts.knmi_credentials import edr_sleutel
+
 # ──────────────────────────────────────────────
 # INSTELLINGEN
 # ──────────────────────────────────────────────
-API_KEY = os.environ.get("KNMI_API_KEY", "eyJvcmciOiI1ZTU1NGUxOTI3NGE5NjAwMDEyYTNlYjEiLCJpZCI6IjY2ZjIwYWZjOTMwYTRkNDY5M2Q3MTc5OWVhMTI4ZGQwIiwiaCI6Im11cm11cjEyOCJ9")
+API_KEY = os.environ.get("KNMI_API_KEY") or edr_sleutel()
 BASE_URL = "https://api.dataplatform.knmi.nl/edr/v1"
 COLLECTION = "10-minute-in-situ-meteorological-observations"
 

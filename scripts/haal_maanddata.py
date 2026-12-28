@@ -41,9 +41,7 @@ KLIMAATARCHIEF_STATIONS = {235, 240, 260, 270, 275, 280, 283, 286, 290, 310, 330
 MAANDDATA_FIELDS = ("tx", "tn", "tg", "rr", "sq", "q", "t10n", "fg", "ddvec", "fhvec", "sp")
 
 LOCAL_TZ = ZoneInfo("Europe/Amsterdam")
-KNMI_KEY  = "eyJvcmciOiI1ZTU1NGUxOTI3NGE5NjAwMDEyYTNlYjEiLCJpZCI6IjY2ZjIwYWZjOTMwYTRkNDY5M2Q3MTc5OWVhMTI4ZGQwIiwiaCI6Im11cm11cjEyOCJ9"
 EDR_BASE  = "https://api.dataplatform.knmi.nl/edr/v1/collections"
-HEADERS   = {"Authorization": KNMI_KEY}
 
 EDR_COLLECTIES = [
     "daily-in-situ-meteorological-observations-validated",

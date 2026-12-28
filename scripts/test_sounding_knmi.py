@@ -8,7 +8,9 @@ import numpy as np
 import requests
 import eccodes
 
-KEY = 'eyJvcmciOiI1ZTU1NGUxOTI3NGE5NjAwMDEyYTNlYjEiLCJpZCI6Ijk5YjZhMzkwMTlkYzQxYzlhMzJjNmNmY2MyNDgxNGRkIiwiaCI6Im11cm11cjEyOCJ9'
+from knmi_credentials import open_data_sleutel
+
+KEY = open_data_sleutel()
 
 STATIONS = {
     'debilt':     (52.10, 5.18),

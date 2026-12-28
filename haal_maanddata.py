@@ -7,6 +7,8 @@ import os, requests, zipfile, io, json
 from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
 
+from scripts.knmi_credentials import edr_sleutel
+
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 STATIONS = [
@@ -30,7 +32,7 @@ WIGOS = {
     344: "0-20000-0-06344",
 }
 
-EDR_KEY = "eyJvcmciOiI1ZTU1NGUxOTI3NGE5NjAwMDEyYTNlYjEiLCJpZCI6ImNjNWRiNTU0NTZhNTQzZTRiMDZlZjg0NjExNTA2Y2EwIiwiaCI6Im11cm11cjEyOCJ9"
+EDR_KEY = edr_sleutel()
 LOCAL_TZ = ZoneInfo("Europe/Amsterdam")
 
 def haal_zip(station_nr):

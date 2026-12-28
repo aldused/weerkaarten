@@ -26,6 +26,8 @@ class KnmiApiTest(unittest.TestCase):
         self.echte_get = knmi_api.requests.get
         self.echte_sleep = knmi_api.time.sleep
         self.echte_idx = knmi_api._actieve_key_idx
+        self.echte_keys = knmi_api.KNMI_KEYS
+        knmi_api.KNMI_KEYS = [f"test-{i}" for i in range(5)]
         knmi_api._CIRCUIT_PATH = str(Path(self.tmp.name) / "circuit.json")
         knmi_api._actieve_key_idx = 0
 
@@ -34,6 +36,7 @@ class KnmiApiTest(unittest.TestCase):
         knmi_api.requests.get = self.echte_get
         knmi_api.time.sleep = self.echte_sleep
         knmi_api._actieve_key_idx = self.echte_idx
+        knmi_api.KNMI_KEYS = self.echte_keys
         self.tmp.cleanup()
 
     def test_alle_quota_opent_gedeeld_circuit(self):
@@ -55,6 +58,11 @@ class KnmiApiTest(unittest.TestCase):
         with self.assertRaises(knmi_api.KnmiQuotaError):
             knmi_api.knmi_get("https://api.dataplatform.knmi.nl/edr/v1/collections/test")
         self.assertEqual(len(aanroepen), len(knmi_api.KNMI_KEYS))
+
+    def test_zonder_sleutels_duidelijke_fout(self):
+        knmi_api.KNMI_KEYS = []
+        with self.assertRaises(knmi_api.KnmiApiError):
+            knmi_api.knmi_get("https://api.dataplatform.knmi.nl/edr/v1/collections/test")
 
     def test_5xx_krijgt_begrensde_backoff(self):
         antwoorden = [Antwoord(503), Antwoord(200)]

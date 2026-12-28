@@ -23,6 +23,7 @@ import eccodes
 import numpy as np
 import requests
 from harmonie_precip import rain_rate_mm_h, rain_rate_to_dbz, hourly_from_accumulation, RADAR_METHOD
+from knmi_credentials import open_data_sleutel
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,12 +41,8 @@ def api_key() -> str:
     key = os.environ.get("KNMI_API_KEY", "").strip()
     if key:
         return key
-    # Gebruik dezelfde lokaal geconfigureerde sleutel als de Cy43-pijplijn.
-    source = (ROOT / "scripts/harmonie_update.sh").read_text(encoding="utf-8")
-    match = re.search(r"^KEY = '([^']+)'", source, flags=re.MULTILINE)
-    if not match:
-        raise RuntimeError("KNMI_API_KEY ontbreekt")
-    return match.group(1)
+    # Zelfde lokaal geconfigureerde sleutel als de Cy43-pijplijn.
+    return open_data_sleutel()
 
 
 @contextlib.contextmanager

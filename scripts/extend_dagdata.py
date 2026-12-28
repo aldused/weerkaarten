@@ -15,6 +15,7 @@ ook in haal_maanddata.py).
 """
 import os, json, sys, requests
 from datetime import date, timedelta
+from knmi_credentials import edr_sleutel
 from r2_credentials import r2_client
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -23,7 +24,7 @@ os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 R2_BUCKET     = "weerlab-dagdata"
 
 # ── KNMI EDR config ─────────────────────────────────────────────────────────
-KNMI_KEY = "eyJvcmciOiI1ZTU1NGUxOTI3NGE5NjAwMDEyYTNlYjEiLCJpZCI6IjY2ZjIwYWZjOTMwYTRkNDY5M2Q3MTc5OWVhMTI4ZGQwIiwiaCI6Im11cm11cjEyOCJ9"
+KNMI_KEY = edr_sleutel()
 EDR_BASE = "https://api.dataplatform.knmi.nl/edr/v1/collections"
 HEADERS  = {"Authorization": KNMI_KEY}
 EDR_COLLECTIES = [

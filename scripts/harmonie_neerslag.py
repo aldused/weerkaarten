@@ -25,15 +25,15 @@ import cartopy.feature as cfeature
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from knmi_credentials import open_data_sleutel
+
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 # ── Configuratie ─────────────────────────────────────────────────────────────
 LOCAL_TZ = ZoneInfo("Europe/Amsterdam")
 
 # KNMI Open Data API key
-KNMI_OPEN_DATA_KEY = os.environ.get("KNMI_OPEN_DATA_KEY",
-    "eyJvcmciOiI1ZTU1NGUxOTI3NGE5NjAwMDEyYTNlYjEiLCJpZCI6Ijk5YjZhMzkwMTlkYzQxYzlhMzJjNmNmY2MyNDgxNGRkIiwiaCI6Im11cm11cjEyOCJ9"
-)
+KNMI_OPEN_DATA_KEY = open_data_sleutel()
 
 # Dataset info
 DATASET_NAME = "harmonie_arome_cy43_p1"

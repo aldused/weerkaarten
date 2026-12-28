@@ -17,7 +17,9 @@ import requests
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-KEY = "eyJvcmciOiI1ZTU1NGUxOTI3NGE5NjAwMDEyYTNlYjEiLCJpZCI6Ijk5YjZhMzkwMTlkYzQxYzlhMzJjNmNmY2MyNDgxNGRkIiwiaCI6Im11cm11cjEyOCJ9"
+from knmi_credentials import open_data_sleutel
+
+KEY = open_data_sleutel()
 EXTENT = [0.5, 12.5, 47.5, 56.5]
 
 

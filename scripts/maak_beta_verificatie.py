@@ -12,6 +12,8 @@ import os, json, requests, zipfile, io, xml.etree.ElementTree as ET, re
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from knmi_credentials import edr_sleutel
+
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 # ── Configuratie ──────────────────────────────────────────────────────────────
@@ -28,7 +30,7 @@ STATIONS_MOSMIX = [
     ("06350", "Gilze-Rijen",      51.567, 4.931, "0-20000-0-06350"),
 ]
 
-KNMI_KEY = "eyJvcmciOiI1ZTU1NGUxOTI3NGE5NjAwMDEyYTNlYjEiLCJpZCI6IjY2ZjIwYWZjOTMwYTRkNDY5M2Q3MTc5OWVhMTI4ZGQwIiwiaCI6Im11cm11cjEyOCJ9"
+KNMI_KEY = edr_sleutel()
 EDR_URL  = "https://api.dataplatform.knmi.nl/edr/v1/collections/10-minute-in-situ-meteorological-observations"
 HEADERS  = {"Authorization": KNMI_KEY, "Accept": "application/json"}
 LOCAL_TZ = ZoneInfo("Europe/Amsterdam")

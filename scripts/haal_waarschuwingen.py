@@ -13,9 +13,11 @@ import os, requests, json, xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+from knmi_credentials import open_data_sleutel
+
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-KNMI_KEY = "eyJvcmciOiI1ZTU1NGUxOTI3NGE5NjAwMDEyYTNlYjEiLCJpZCI6IjdhYWZkZDdiMjAwZDQxOTM5Y2I1ZTRkZWU0OTE2OWMyIiwiaCI6Im11cm11cjEyOCJ9"
+KNMI_KEY = open_data_sleutel()
 BASE_URL = "https://api.dataplatform.knmi.nl/open-data/v1/datasets/waarschuwingen_nederland_48h/versions/1.0"
 HEADERS  = {"Authorization": KNMI_KEY}
 

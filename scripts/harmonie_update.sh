@@ -12,13 +12,14 @@ import numpy as np
 import eccodes
 from scripts.harmonie_precip import (grib1_precip_kind, rain_rate_mm_h,
     rain_rate_to_dbz, hourly_from_accumulation, RADAR_METHOD)
+from scripts.knmi_credentials import open_data_sleutel
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 os.chdir('/Users/aldus/KNMI_Project/weerlab')
 LOCAL_TZ = ZoneInfo('Europe/Amsterdam')
 EXTENT = [0.5, 12.5, 47.5, 56.5]
-KEY = 'eyJvcmciOiI1ZTU1NGUxOTI3NGE5NjAwMDEyYTNlYjEiLCJpZCI6Ijk5YjZhMzkwMTlkYzQxYzlhMzJjNmNmY2MyNDgxNGRkIiwiaCI6Im11cm11cjEyOCJ9'
+KEY = open_data_sleutel()
 
 import requests
 

@@ -3,7 +3,9 @@
 import os, sys, time, tempfile, tarfile, requests, eccodes
 from collections import Counter
 
-KEY = 'eyJvcmciOiI1ZTU1NGUxOTI3NGE5NjAwMDEyYTNlYjEiLCJpZCI6Ijk5YjZhMzkwMTlkYzQxYzlhMzJjNmNmY2MyNDgxNGRkIiwiaCI6Im11cm11cjEyOCJ9'
+from knmi_credentials import open_data_sleutel
+
+KEY = open_data_sleutel()
 
 # Get latest file URL
 DATASET = sys.argv[1] if len(sys.argv) > 1 else 'harmonie_arome_cy43_p1'

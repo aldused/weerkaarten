@@ -2,7 +2,8 @@
 knmi_api.py — Gedeelde KNMI API helper met key-rotatie
 Importeer: from knmi_api import knmi_get
 
-5 EDR API keys met automatische rotatie om de 6 uur, fallback bij 403/401,
+API-keys uit ~/.config/weerlab/knmi.env (zie knmi_credentials.py)
+met automatische rotatie om de 6 uur, fallback bij 403/401,
 begrensde backoff voor tijdelijke server/netwerkfouten en een proces-overstijgende
 circuitbreaker wanneer alle EDR-keys hun uurquota hebben bereikt.
 """
@@ -14,19 +15,24 @@ import requests
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
-KNMI_KEYS = [
-    "eyJvcmciOiI1ZTU1NGUxOTI3NGE5NjAwMDEyYTNlYjEiLCJpZCI6IjY2ZjIwYWZjOTMwYTRkNDY5M2Q3MTc5OWVhMTI4ZGQwIiwiaCI6Im11cm11cjEyOCJ9",
-    "eyJvcmciOiI1ZTU1NGUxOTI3NGE5NjAwMDEyYTNlYjEiLCJpZCI6IjgzMDcwMzljZTYyYjRkYjM5NWY2ZDcxMGQ2OGZkNjVkIiwiaCI6Im11cm11cjEyOCJ9",
-    "eyJvcmciOiI1ZTU1NGUxOTI3NGE5NjAwMDEyYTNlYjEiLCJpZCI6IjBkOWYwYzJjMmQzNzRjOGFhOTc5MzMyYTkwYTIzNmUwIiwiaCI6Im11cm11cjEyOCJ9",
-    "eyJvcmciOiI1ZTU1NGUxOTI3NGE5NjAwMDEyYTNlYjEiLCJpZCI6IjcwNzVkMTU5NzkzYjQzMzc5ZjQyYzFjNjY1NzllZDMzIiwiaCI6Im11cm11cjEyOCJ9",
-    "eyJvcmciOiI1ZTU1NGUxOTI3NGE5NjAwMDEyYTNlYjEiLCJpZCI6IjY1MjM5YTkzYmIyNjRlMTQ5MGYwNmY2YWY5OTg3NzdhIiwiaCI6Im11cm11cjEyOCJ9",
-]
+try:
+    from knmi_credentials import KnmiSleutelFout, rotatie_sleutels
+except ImportError:  # geïmporteerd als scripts.knmi_api
+    from scripts.knmi_credentials import KnmiSleutelFout, rotatie_sleutels
+
+# Zonder sleutelbestand blijft importeren mogelijk (bijv. in CI); knmi_get faalt dan.
+try:
+    KNMI_KEYS = rotatie_sleutels()
+    _SLEUTEL_FOUT = ""
+except KnmiSleutelFout as exc:
+    KNMI_KEYS = []
+    _SLEUTEL_FOUT = str(exc)
 
 
 def _rotatie_key():
     """Kies key op basis van uur: roteert om de 6 uur over alle keys."""
     uur = datetime.now().hour
-    return (uur // 6) % len(KNMI_KEYS)
+    return (uur // 6) % len(KNMI_KEYS) if KNMI_KEYS else 0
 
 _actieve_key_idx = _rotatie_key()
 
@@ -128,6 +134,9 @@ def knmi_get(url, params=None, timeout=20, extra_headers=None):
     GET request naar KNMI API met keyrotatie, quota-circuitbreaker en backoff.
     """
     global _actieve_key_idx
+
+    if not KNMI_KEYS:
+        raise KnmiApiError(_SLEUTEL_FOUT or "Geen KNMI-sleutels beschikbaar")
 
     nu = time.time()
     if _is_edr_url(url):
