@@ -272,14 +272,8 @@ def main() -> int:
     print(f"  {out_meta.name}: {len(times)} stappen, {times[0]} t/m {times[-1]}")
 
     try:
-        import boto3
-        s3 = boto3.client(
-            "s3",
-            endpoint_url="https://05da71c7c88b8ce49fbb2c2d0a570416.r2.cloudflarestorage.com",
-            aws_access_key_id="baf991003ce3e4075d91b89f8726bc0f",
-            aws_secret_access_key="0f33229e2e03fe7bc7f9fdf7f9fa0acd5336c40718c6e25fe0b6a631ade8ac97",
-            region_name="auto",
-        )
+        from r2_credentials import r2_client
+        s3 = r2_client()
         R2_BUCKET = "weerlab-harmonie"
         bestanden = [str(out_meta.name)]
         for f2 in sorted(os.listdir(WORK_DIR)):

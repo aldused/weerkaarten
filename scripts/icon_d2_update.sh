@@ -10,7 +10,7 @@ import os, sys, json, struct, time, bz2, tempfile
 import numpy as np
 import requests
 import eccodes
-import boto3
+from scripts.r2_credentials import r2_client
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -21,9 +21,6 @@ EXTENT = [0.5, 11.3, 49.0, 56.0]  # Zelfde bereik als Harmonie
 # DWD heeft eind 2026 de oude regular-lat-lon-boom (icon-d2/grib, .bz2) opgeheven;
 # nu alleen nog de v1-boom met het icosahedrale rooster (zelfde als ICON-D2-RUC).
 DWD_BASE = "https://opendata.dwd.de/weather/nwp/v1/m/icon-d2/p"
-R2_ENDPOINT = "https://05da71c7c88b8ce49fbb2c2d0a570416.r2.cloudflarestorage.com"
-R2_ACCESS_KEY = "baf991003ce3e4075d91b89f8726bc0f"
-R2_SECRET_KEY = "0f33229e2e03fe7bc7f9fdf7f9fa0acd5336c40718c6e25fe0b6a631ade8ac97"
 R2_BUCKET = "weerlab-harmonie"
 
 # Parameters om te downloaden: DWD naam → onze naam
@@ -405,11 +402,7 @@ with open(f"{PREFIX}_canvas_meta.json", "w") as f:
 
 # 5. Upload naar R2
 print("\n5. Uploaden naar R2...")
-s3 = boto3.client("s3",
-    endpoint_url=R2_ENDPOINT,
-    aws_access_key_id=R2_ACCESS_KEY,
-    aws_secret_access_key=R2_SECRET_KEY,
-    region_name="auto")
+s3 = r2_client()
 
 bestanden = [f"{PREFIX}_canvas_meta.json"]
 for f2 in sorted(os.listdir(".")):

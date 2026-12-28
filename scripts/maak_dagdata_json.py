@@ -11,7 +11,7 @@ import csv
 import json
 import glob
 import os
-import boto3
+from r2_credentials import r2_client
 
 # Kolommen die we nodig hebben (naast datum)
 KOLOMMEN = ['TX', 'TN', 'RH', 'FXX', 'SQ', 'T10N']
@@ -73,9 +73,6 @@ def parse_csv(filepath):
     return data
 
 
-R2_ENDPOINT  = "https://05da71c7c88b8ce49fbb2c2d0a570416.r2.cloudflarestorage.com"
-R2_ACCESS_KEY = "baf991003ce3e4075d91b89f8726bc0f"
-R2_SECRET_KEY = "0f33229e2e03fe7bc7f9fdf7f9fa0acd5336c40718c6e25fe0b6a631ade8ac97"
 R2_BUCKET    = "weerlab-dagdata"
 
 
@@ -100,12 +97,7 @@ def main():
 
     print(f"Gevonden: {len(csv_files)} CSV-bestanden")
 
-    s3 = boto3.client('s3',
-        endpoint_url=R2_ENDPOINT,
-        aws_access_key_id=R2_ACCESS_KEY,
-        aws_secret_access_key=R2_SECRET_KEY,
-        region_name='auto'
-    )
+    s3 = r2_client()
 
     for csv_path in csv_files:
         filename = os.path.basename(csv_path)
