@@ -1,7 +1,4 @@
 // Both endpoints must be from the same run. A missing grid is not dry weather.
-export const rainSumLevels = [0,.1,.25,.5,1,2,3,5,7.5,10,15,20,30,50,75,100,150,200];
-export const rainSumColors = ['#eef2f5','#d4eefe','#c1e8fb','#a5e1f7','#6bcbf4','#32afe9','#2699d8','#258acb','#2d79c0','#3269b7','#5256b7','#7851b2','#a348b1','#ca46a1','#de5385','#e76465','#f08c54','#faba62'];
-export const rainSumTicks=rainSumLevels.map((v,i)=>i===rainSumLevels.length-1?'≥200':[0,3,4,5,7,9,11,13,15].includes(i)?String(v).replace('.',','):'');
 const HOUR = 3600000;
 export function rainWindow(run,end,hours){
   if(![6,12,24].includes(hours)||!Number.isFinite(end))return null;
@@ -19,4 +16,22 @@ export function differenceRain(end,start,fromRunStart){
     return Number.isFinite(value)&&Number.isFinite(prior)&&prior>=0&&value>=prior?value-prior:NaN;
   });
   return total.some(Number.isFinite)?total:null;
+}
+
+// Short sums add the separate hourly fields. Subtracting two run totals would
+// lose precision, because those totals are stored more coarsely.
+export const isShortSum=hours=>hours===1||hours===3;
+export function shortRainWindow(run,end,hours){
+  if(!isShortSum(hours)||!Number.isFinite(end)||end-hours*HOUR<Date.parse(run.time))return null;
+  const hourly=Array.from({length:hours},(_,i)=>run.steps[run.byTime.get(end-i*HOUR)]);
+  if(hourly.some(s=>!s))return null;
+  // An intermediate hour belongs to the source period that ends at its right-hand step.
+  const steps=hourly.map(s=>s.interpolation?s.interpolation.right:s);
+  // A sum is exact when it starts and ends on source steps.
+  const first=run.steps[run.byTime.get(end-hours*HOUR)];
+  return {steps,estimated:!!(hourly[0].interpolation||first?.interpolation)};
+}
+export function addRain(rates){
+  if(!rates.length||rates.some(r=>!r||r.length!==rates[0].length))return null;
+  return Float32Array.from(rates[0],(_,i)=>rates.reduce((sum,r)=>sum+r[i],0));
 }

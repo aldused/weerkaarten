@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import {rainCatalog,regularRainFeed,exactRainGrid} from '../vierluik/rain-catalog.js';
 import {validateFeed} from '../vierluik/forecast-core.js';
 import {nativeHeader,resampleNative} from '../vierluik/native-format.js';
-import {rainRateLevels,rainRateColors,rainRateTicks} from '../vierluik/rain-render.js';
-import {rainSumLevels,rainSumColors,rainSumTicks,rainWindow,differenceRain} from '../vierluik/rain-sum.js';
+import {rainWindow,differenceRain} from '../vierluik/rain-sum.js';
 import {radarCatalog} from '../vierluik/cloud-catalog.js';
 const grid=(n_lat,n_lon)=>({n_lat,n_lon,lat_min:49,lat_max:56,lon_min:.5,lon_max:11.3});
 const low=grid(195,186),high=grid(390,372),run='2026-12-26T01:00:00Z',id='2026122601';
@@ -56,9 +55,6 @@ test('Actual uint8 encoding yields correct mm/u; dry, light rain and higher inte
  const info={components:1,grid:g,scale:50,power:3};const header=nativeHeader(buf,info,{grid:g,times:[run]});
  const a=resampleNative(new Uint8Array([0,50,100,150]).buffer,header,info,exactRainGrid(g))[0];
  assert.deepEqual([...a],[8,27,0,1]);
- assert.equal(rainRateLevels[0],.05);assert.equal(rainRateLevels.length,rainRateColors.length);
- assert.equal(rainRateTicks.length,rainRateColors.length);assert.equal(rainSumTicks.length,rainSumColors.length);assert.equal(rainSumLevels.length,rainSumColors.length);
- assert.ok(rainRateLevels.includes(.3)&&rainRateLevels.includes(.75));assert.ok(rainSumLevels.includes(.25)&&rainSumLevels.includes(3));
 });
 test('Actual IFS standard periods stay untouched; regular regional fallback identified',()=>{
  const {standard}=fixture('ecmwf');const before=JSON.stringify(standard.runs);

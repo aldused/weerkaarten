@@ -1,6 +1,7 @@
 import {createFrameCache} from './frame-cache.js?v=20261127-kaartbuffer';
 import {cloudBaseData} from './cloud-base.js?v=20261226-overige';
-import {nativeHeader,resampleNative} from './native-format.js';
+import {missingCells} from './rain-gaps.js?v=20261229-kaartstijl';
+import {nativeHeader,resampleNative} from './native-format.js?v=20261229-kaartstijl';
 import {packSourcePattern,packSlot,validateHourIndex,expandHourBlock} from './hour-pack.js?v=20261227-uurblokken';
 const headers=new Map(),frames=new Map();
 const rangeHeaders=createFrameCache(32768,64,()=>256,async ({url,info,meta},signal,priority)=>{
@@ -50,7 +51,7 @@ async function packedHour(info,source,step,target,magnitude,signal,priority){
   const raw=await rawHours(key+'|'+step.nativeIndex,{info,source,step},signal,priority);
   const {header}=await hourIndices(key,{file:info.file,info,meta:source.meta},signal,priority);
   signal.throwIfAborted();
-  return resampleNative(raw,header,info,target,magnitude);
+  return resampleNative(raw,header,info,target,magnitude,step.lead);
  }catch(error){
   if(signal.aborted)throw error;
   noPack.set(key,Date.now()+30000);
@@ -81,7 +82,7 @@ async function field(name,step,run,target,magnitude,signal,priority){
   const url=nativeUrl(info.file)+'?v='+encodeURIComponent(source.version)+'&etag='+encodeURIComponent(info.etag);
   const {buffer,header,size}=await wholeFiles(url,{url,info,meta:source.meta},signal,priority);
   const begin=16+step.nativeIndex*size;
-  return resampleNative(buffer.slice(begin,begin+size),header,info,target,magnitude);
+  return resampleNative(buffer.slice(begin,begin+size),header,info,target,magnitude,step.lead);
  }
  const url=nativeUrl(info.file)+'?v='+encodeURIComponent(source.version);
  if(signal){
@@ -90,13 +91,13 @@ async function field(name,step,run,target,magnitude,signal,priority){
   if(step.nativeIndex<0||step.nativeIndex>=header.nSteps)throw Error('Native tijdstap ontbreekt');
   const {buffer}=await byteRange(url,begin,begin+size-1,header.etag,signal,priority);
   signal.throwIfAborted();
-  return resampleNative(buffer,header,info,target,magnitude);
+  return resampleNative(buffer,header,info,target,magnitude,step.lead);
  }
  if(!headers.has(url))headers.set(url,byteRange(url,0,15,info.etag).then(r=>({...nativeHeader(r.buffer,info,source.meta),etag:r.etag})).catch(e=>{headers.delete(url);throw e;}));
  const header=await headers.get(url),key=url+'|'+step.nativeIndex+'|'+magnitude;
  if(!frames.has(key)){
   const size=header.nLat*header.nLon*header.nComp*header.bytes,begin=16+step.nativeIndex*size;
-  frames.set(key,byteRange(url,begin,begin+size-1,header.etag).then(r=>resampleNative(r.buffer,header,info,target,magnitude)).catch(e=>{frames.delete(key);throw e;}));
+  frames.set(key,byteRange(url,begin,begin+size-1,header.etag).then(r=>resampleNative(r.buffer,header,info,target,magnitude,step.lead)).catch(e=>{frames.delete(key);throw e;}));
   if(frames.size>12)frames.delete(frames.keys().next().value);
  }
  return frames.get(key);
@@ -107,6 +108,7 @@ export async function loadNativeFrame(step,run,target,signal,priority){
  const values=await Promise.all(names.map(name=>field(name,step,run,target,name==='windstoten',signal,priority))),raw=Object.fromEntries(names.map((name,i)=>[name,values[i]]));
  const f={nativeSource:true,regional:true,gustPeriod:step.gustPeriod,rainSourceHours:step.rainSourceHours,windArrowsStandard:!!run.native.windArrowsStandard};
  for(const [source,dest] of [['temp','t2m'],['dauwpunt','td2m'],['neerslag','rain'],['cumul','ptot'],['zicht','vis'],['cloud_total','tcc'],['sneeuwhoogte','sdep']])if(raw[source])f[dest]=raw[source][0];
+ if(['neerslag','cumul'].some(n=>raw[n]&&missingCells(run.native.meta.parameters[n].gaps,step.lead)))f.rainGaps=true;
  if(raw.temperature_850hPa)f.t850=raw.temperature_850hPa[0];
  if(raw.snow_depth)f.sdep=Float32Array.from(raw.snow_depth[0],v=>Number.isFinite(v)&&v>=0?v*100:NaN);
  if(raw.zon){f.sun=Float32Array.from(raw.zon[0],v=>Number.isFinite(v)&&v>=0&&v<=60?v:NaN);f.sunSourceHours=1;f.sunPeriod=60;f.sunEstimated=false;}
