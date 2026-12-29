@@ -4,7 +4,7 @@ const source=fs.readFileSync('menu.js','utf8');
 const products=vm.runInNewContext(fs.readFileSync('menu-data.js','utf8')+';MENU_PRODUCTS');
 const byId=new Map(products.map(p=>[p.id,p]));
 const routeSource=source.slice(source.indexOf('  function readRoute(){'),source.indexOf('  function navigate('));
-function route(hash){const location={hash,href:'https://weerlab.nl/'+hash},history={replaceState(_a,_b,hash){location.hash=hash}};const context={site:{},location,history,products,byId,movedTemperatureTabs:{},URL,URLSearchParams,window:{},categories:{},filterSets:{},MENU_LABELS:{}};return {state:vm.runInNewContext(routeSource+';readRoute()',context),location};}
+function route(hash){const location={hash,href:'https://weerlab.nl/'+hash},history={replaceState(_a,_b,hash){location.hash=hash}};const context={rememberTabRoute(){},site:{},location,history,products,byId,movedTemperatureTabs:{},URL,URLSearchParams,window:{},categories:{},filterSets:{},MENU_LABELS:{}};return {state:vm.runInNewContext(routeSource+';readRoute()',context),location};}
 for(const old of ['vierluik','hires4','hires6','global4']){const r=route('#weerkaarten-'+old+'?laag=wind');assert.equal(r.location.hash,'#weerkaart');assert.match(r.state.product.src,/^vierluik\/index\.html\?v=\d{8}-[a-z0-9-]+$/);}
 for(const tab of ['tx','tn','grondtemp','dagen-dwdtx','tv','plaats']){
   const hash='#speciale-mos-mix?tab='+tab;
@@ -26,7 +26,7 @@ for(const file of ['index.html','ecmwf-europa.html','product-host.html','vierlui
 (async()=>{
  const loader=fs.readFileSync('vierluik/native-loader.js','utf8'),start=loader.indexOf('const cleanEtag='),end=loader.indexOf('async function field(');
  let options;
- const context={fetch:async(_url,opts)=>{options=opts;return new Response(new Uint8Array(16),{status:206,headers:{ETag:'"run-a"'}})},Response};
+ const context={fetch:async(_url,opts)=>{options=opts;return new Response(new Uint8Array(16),{status:206,headers:{ETag:'"run-a"'}})},Response,createFrameCache:()=>({})};
  const read=vm.runInNewContext(loader.slice(start,end)+';byteRange',context);
  const r=await read('https://harmonie-data.weerlab.nl/a.bin',0,15,'W/"run-a"');assert.equal(r.buffer.byteLength,16);assert.equal(options.headers.Range,'bytes=0-15');assert.equal(options.headers['If-Match'],'"run-a"');
  context.fetch=async()=>new Response(new Uint8Array(16),{status:200});await assert.rejects(read('url',0,15),/HTTP 200/);
