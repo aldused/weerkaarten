@@ -599,6 +599,7 @@ body { font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif; background:
 <div class="row"><span class="badge" style="background:#ef4444;color:#fff;">PIN</span><span class="uit">Klik kaart of zoek plaats = rode pin met plaatsnaam + neerslag-tijdreeks onderaan.</span></div>
 </div><div class="info-hint" id="info-hint">↓ Neerslag-info onder de kaart</div><div id="tooltip"></div>
 
+<script src="radar-pair.js?v=20261229-1"></script>
 <script>
 (function() {
   "use strict";
@@ -1259,10 +1260,10 @@ body { font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif; background:
       if (bvDt) bvTijdMs = bvDt.getTime();
     }
     var t = Date.now();
-    var fetches = [
-      fetch(META_URL + "?t=" + t).then(function(r) { return r.json(); }),
-      fetch(BIN_URL + "?t=" + t).then(function(r) { return r.arrayBuffer(); }),
-    ];
+    var pair = RadarPair.load(DATA_BASE,
+      function(url) { return fetch(url + "?t=" + t, {cache:"no-store"}).then(function(r) { if(!r.ok) throw Error("HTTP "+r.status); return r.json(); }); },
+      function(url) { return fetch(url + "?t=" + t, {cache:"no-store"}).then(function(r) { if(!r.ok) throw Error("HTTP "+r.status); return r.arrayBuffer(); }); });
+    var fetches = [pair.then(function(x){return x[0];}), pair.then(function(x){return x[1];})];
     // Alleen de Nederlandse contour is kritisch voor de eerste radar-render.
     // Details zoals steden, rivieren, meren en buurlanden laden daarna lui.
     if (!nlGeo)    fetches.push(fetch("nl_provincies_detail.geojson").then(function(r){return r.json();}));
@@ -1284,7 +1285,7 @@ body { font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif; background:
 	      nFramesNowcast = nFrames;
 
 	      document.getElementById("slider").max = nFrames - 1;
-	      document.getElementById("hdr-update").textContent = "Bijgewerkt: " + meta.bijgewerkt;
+	      document.getElementById("hdr-update").textContent = "Bijgewerkt: " + meta.bijgewerkt + RadarPair.stale(meta);
 	      var sub = document.getElementById("hdr-sub");
 	      if (sub) sub.textContent = "Gemeten neerslag en de verwachting voor de komende 2 uur";
 

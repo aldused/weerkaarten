@@ -445,6 +445,7 @@ body {
 
 <script src="nl_grens_coords.js"></script>
 <script src="satelliet-core.js?v=20260912-1"></script>
+<script src="radar-pair.js?v=20261229-1"></script>
 <script>
 const WMS_URL = 'https://om.weerlab.nl/eumetview';
 const ACTUEEL_URL = 'https://data.weerlab.nl/actueel.json';
@@ -1536,15 +1537,14 @@ async function laadRadarData(force = false) {
   try {
     let meta, buf;
     try {
-      [meta, buf] = await Promise.all([
-        fetchJsonMetTimeout(`${RADAR_META_URL}?t=${Date.now()}`, 8000),
-        fetchArrayBufferMetTimeout(`${RADAR_BIN_URL}?t=${Date.now()}`, 12000)
-      ]);
+      [meta, buf] = await RadarPair.load(RADAR_DATA_BASE,
+        url=>fetchJsonMetTimeout(`${url}?t=${Date.now()}`,8000),
+        url=>fetchArrayBufferMetTimeout(`${url}?t=${Date.now()}`,12000));
     } catch (liveErr) {
-      [meta, buf] = await Promise.all([
-        fetchJsonMetTimeout(`radar_meta.json?t=${Date.now()}`, 5000),
-        fetchArrayBufferMetTimeout(`radar_data.bin?t=${Date.now()}`, 9000)
-      ]);
+      if (liveErr.radarMetaReceived) throw liveErr; // never silently mix a fetched pointer with legacy bytes
+      [meta, buf] = await RadarPair.load("",
+        url=>fetchJsonMetTimeout(`${url}?t=${Date.now()}`,5000),
+        url=>fetchArrayBufferMetTimeout(`${url}?t=${Date.now()}`,9000));
     }
     const view = new DataView(buf);
     const nLat = view.getUint16(0, true);
@@ -1685,7 +1685,7 @@ function radarStatusTekst() {
   if (radarLaden) return ' · radar laden...';
   if (radarLaatsteFout) return ' · radar niet geladen';
   if (radarMeta && laatsteBeeldTijd && radarFrameIndexVoorTijd(laatsteBeeldTijd)<0) return ' · geen radar bij deze beeldtijd';
-  if (radarMeta && radarMeta.bijgewerkt) return ` · radar ${radarMeta.bijgewerkt}`;
+  if (radarMeta && radarMeta.bijgewerkt) return ` · radar ${radarMeta.bijgewerkt}${RadarPair.stale(radarMeta)}`;
   return ' · radar aan';
 }
 
@@ -2856,7 +2856,7 @@ function tekenExportFooter(ctx, breedte, y, hoogte, t) {
   ctx.font = `500 ${19 * f}px 'DM Sans', Arial, sans-serif`;
   ctx.fillText('·  Ed Aldus - satellietbeelden & actuele data', pad + merkW + 6 * f, midY);
 
-  const radarBron = radarAan && radarMeta && radarMeta.bijgewerkt ? ` · radar ${radarMeta.bijgewerkt}` : '';
+  const radarBron = radarAan && radarMeta && radarMeta.bijgewerkt ? ` · radar ${radarMeta.bijgewerkt}${RadarPair.stale(radarMeta)}` : '';
   const bronTekst = `EUMETSAT / NASA  ·  ${obsAan && actieveTijdstap===LAATSTE_TIJDSTAP && obsBijgewerkt ? `KNMI ${obsBijgewerkt}` : formatDatumTijd(t)}${radarBron}`;
   ctx.font = `500 ${18 * f}px 'DM Mono', 'Courier New', monospace`;
   const bronW = ctx.measureText(bronTekst).width;

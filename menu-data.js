@@ -118,7 +118,7 @@ const MENU_PRODUCTS = [
     "section": "Beeld",
     "icon": "sat",
     "href": "index.html#satelliet",
-    "src": "satelliet.html?v=20260912-1",
+    "src": "satelliet.html?v=20261229-pair1",
     "thumbnail": null,
     "facets": {},
     "keywords": "Satelliet Meteosat MTG wolken dag nacht mist GeoColour True Colour infrarood bronbeeld radar timelapse regio",
