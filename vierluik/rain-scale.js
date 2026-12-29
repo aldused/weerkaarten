@@ -1,0 +1,39 @@
+// Precipitation colours, measured from the legends of the map viewer on
+// woutervanbernebeek.nl (29 December 2026). There are two scales: intensity
+// turns green at 2 mm/h, accumulated precipitation at 4 mm.
+// Between two stops the colour follows the logarithm of the amount; checked
+// against the numbers printed on the source map. The legend gives every
+// interval between two ticks the same width.
+const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+const PER_OCTAVE=64;
+function between(list,v){
+ let k=list.findLastIndex(x=>v>=x);k=Math.max(0,Math.min(list.length-2,k));
+ return [k,Math.max(0,Math.min(1,Math.log(v/list[k])/Math.log(list[k+1]/list[k])))];
+}
+function rainScale(ticks,stops){
+ const values=stops.map(s=>s[0]),colors=stops.map(s=>rgb(s[1]));
+ const exact=v=>{const [k,f]=between(values,v);return colors[k].map((c,i)=>Math.round(c+(colors[k+1][i]-c)*f));};
+ const low=Math.log2(values[0]),size=Math.ceil((Math.log2(values.at(-1))-low)*PER_OCTAVE)+1;
+ const table=Array.from({length:size},(_,i)=>exact(2**(low+i/PER_OCTAVE)));
+ const parts=16;
+ return {
+  min:values[0],stops,
+  color:v=>table[Math.min(size-1,Math.max(0,Math.round((Math.log2(v)-low)*PER_OCTAVE)))],
+  // Smooth on screen; the solid middle colour is what the PNG export draws.
+  legend:ticks.slice(1).flatMap((next,k)=>{
+   const at=f=>'rgb('+exact(ticks[k]*(next/ticks[k])**f).join(',')+')';
+   return Array.from({length:parts},(_,i)=>`${at((i+.5)/parts)} linear-gradient(90deg,${at(i/parts)},${at((i+1)/parts)})`);
+  }),
+  ticks:ticks.map(v=>String(v).replace('.',','))
+ };
+}
+export const intensityScale=rainScale([.1,.2,.5,1,2,5,10,20,50,100],[
+ [.1,'#cbe7f8'],[.2,'#a3d1f2'],[.5,'#5ba8e6'],[1,'#2f7fd6'],[2,'#1f9e6a'],
+ [5,'#8cd13a'],[10,'#f2d43a'],[20,'#f28a2e'],[50,'#d9262e'],[100,'#b02fd7']]);
+export const accumulationScale=rainScale([.1,.2,.5,1,2,5,10,20,50,100,200,400],[
+ [.1,'#e8f5fc'],[.15,'#d9edf9'],[.2,'#cbe6f7'],[.25,'#bfe0f6'],[.3,'#b4dbf4'],[.4,'#a3d2f1'],[.5,'#96ccf0'],
+ [.6,'#8cc6ee'],[.8,'#73b6ea'],[1,'#5fa9e6'],[1.25,'#509ee1'],[1.5,'#4395dc'],[1.75,'#3a8fd7'],[2,'#3594bf'],
+ [2.5,'#2d9a9c'],[3,'#2ba182'],[4,'#2fae5c'],[5,'#5abb4b'],[6,'#7cc63c'],[7,'#a2d03a'],[8,'#c3d838'],
+ [10,'#f2d43a'],[12.5,'#f3c135'],[15,'#f4b331'],[20,'#f39c2f'],[25,'#f2892e'],[30,'#ea6f2d'],[40,'#df452c'],
+ [50,'#d9262f'],[60,'#c7295e'],[75,'#b02c95'],[100,'#8a2fc8'],[125,'#7b2cbe'],[150,'#6e28b6'],[175,'#7533bd'],
+ [200,'#8746cb'],[250,'#a262e2'],[300,'#bd88ee'],[400,'#e7c3ff']]);

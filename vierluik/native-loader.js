@@ -1,7 +1,7 @@
 import {createFrameCache} from './frame-cache.js?v=20261127-kaartbuffer';
 import {cloudBaseData} from './cloud-base.js?v=20261226-overige';
-import {missingCells} from './rain-gaps.js?v=20261228-demo';
-import {nativeHeader,resampleNative} from './native-format.js?v=20261228-demo';
+import {missingCells} from './rain-gaps.js?v=20261229-radarschaal';
+import {nativeHeader,resampleNative} from './native-format.js?v=20261229-radarschaal';
 import {packSourcePattern,packSlot,validateHourIndex,expandHourBlock} from './hour-pack.js?v=20261227-uurblokken';
 const headers=new Map(),frames=new Map();
 const rangeHeaders=createFrameCache(32768,64,()=>256,async ({url,info,meta},signal,priority)=>{

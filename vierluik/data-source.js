@@ -1,10 +1,10 @@
 import {nativeCatalog} from './native-catalog.js?v=20261226-regen';
-import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261228-demo';
-import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261228-demo';
-import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261228-demo';
-import {significantCatalog} from './significant-catalog.js?v=20261228-demo';
-import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261228-demo';
-import {momentModels,momentMissing,momentFailed} from './rain-moment.js?v=20261228-demo';
+import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261229-radarschaal';
+import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261229-radarschaal';
+import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261229-radarschaal';
+import {significantCatalog} from './significant-catalog.js?v=20261229-radarschaal';
+import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261229-radarschaal';
+import {momentModels,momentMissing,momentFailed} from './rain-moment.js?v=20261229-radarschaal';
 const nativeModels=new Set(['arome','ukv','gfs','iconeu']);
 const models=new Set(['harmonie','harmonie46','icond2','icond2ruc','ecmwf',...nativeModels]);
 export async function readCatalog(key,mode='standard',signal){

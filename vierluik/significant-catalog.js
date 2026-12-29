@@ -1,5 +1,5 @@
-import {rainCatalog,hasRainRaster} from './rain-catalog.js?v=20261228-demo';
-import {cloudCatalog} from './cloud-catalog.js?v=20261228-demo';
+import {rainCatalog,hasRainRaster} from './rain-catalog.js?v=20261229-radarschaal';
+import {cloudCatalog} from './cloud-catalog.js?v=20261229-radarschaal';
 import {validateFeed} from './forecast-core.js';
 export async function significantCatalog(key,standard,signal,options={}){
  const run=standard.runs[0];

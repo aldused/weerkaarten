@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {momentLevels,momentColors,momentTicks,momentFields,rateFromReflectivity,momentMissing,momentFailed} from '../vierluik/rain-moment.js';
+import {momentFields,rateFromReflectivity,momentMissing,momentFailed} from '../vierluik/rain-moment.js';
 import {estimateReflectivity} from '../vierluik/radar-reflectivity.js';
 import {readCatalog} from '../vierluik/data-source.js';
 
@@ -21,10 +21,6 @@ test('Only a genuine instantaneous source yields the trial layer',()=>{
   const r=momentFields(f);assert.equal(r.rainNow,undefined);assert.equal(r.momentUnavailable,momentFailed);
  }
 });
-test('Scale has one colour and tick per ascending class',()=>{
- assert.equal(momentLevels.length,momentColors.length);assert.equal(momentTicks.length,momentLevels.length);
- assert.ok(momentLevels.every((v,i)=>!i||v>momentLevels[i-1]));
-});
 test('Other models and a failed source get a labelled empty panel, never an hourly sum',async()=>{
  const original=globalThis.fetch,asked=[];
  globalThis.fetch=async url=>{asked.push(String(url));
@@ -39,17 +35,4 @@ test('Layer is registered in every place that needs it',()=>{
  const read=f=>readFileSync(new URL('../vierluik/'+f,import.meta.url),'utf8');
  assert.match(read('index.html'),/data-quick="rainNow"/);assert.match(read('index.html'),/value="rainNow"/);
  assert.match(read('tab-identity.js'),/rainNow:/);assert.match(read('app.js'),/case 'rainNow'/);assert.match(read('map.html'),/layer==='rainNow'/);
-});
-test('Rain layers share one blue-to-yellow order without green',async()=>{
- const {rainRateLevels,rainRateColors}=await import('../vierluik/rain-render.js');
- const {radarLevels,radarColors}=await import('../vierluik/radar-reflectivity.js');
- const {rainSumColors}=await import('../vierluik/rain-sum.js');
- // The same rate has the same colour in the hourly sum and at the moment.
- for(const v of [.05,.1,.3,.5,1,2,5,10,20])assert.equal(rainRateColors[rainRateLevels.indexOf(v)],momentColors[momentLevels.indexOf(v)]);
- assert.equal(rainRateLevels.length,rainRateColors.length);
- assert.equal(radarColors[radarLevels.indexOf(36)],momentColors[momentLevels.indexOf(5)]);
- for(const hex of [...rainRateColors,...radarColors,...rainSumColors,...momentColors]){
-  const [r,g,b]=hex.slice(1).match(/../g).map(x=>parseInt(x,16));
-  assert.ok(!(g>r+8&&g>b+8),hex+' is green');
- }
 });

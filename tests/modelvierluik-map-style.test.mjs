@@ -1,23 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {smoothScale,smoothSwatches} from '../vierluik/smooth-scale.js';
 import {gridSpots} from '../vierluik/grid-values.js';
 import {nlDetail} from '../vierluik/nl-detail.js';
-import {rainRateLevels,rainRateColors} from '../vierluik/rain-render.js';
-import {momentLevels,momentColors} from '../vierluik/rain-moment.js';
-import {rainSumScale} from '../vierluik/rain-sum.js';
+import {intensityScale,accumulationScale} from '../vierluik/rain-scale.js';
+import {radarScale,rateFromDbz,estimateReflectivity} from '../vierluik/radar-reflectivity.js';
 const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
-const scales=[[rainRateLevels,rainRateColors],[momentLevels,momentColors],...[1,3,24].map(h=>{const s=rainSumScale(h);return [s.levels,s.colors];})];
-test('every class starts close to its legend colour and no shade turns green',()=>{
- for(const [levels,colors] of scales){
-  const s=smoothScale(levels,colors);
-  levels.forEach((v,i)=>{if(v>0){const got=s.color(v*1.03),want=rgb(colors[i]);assert.ok(got.every((c,j)=>Math.abs(c-want[j])<34),`${v}: ${got} / ${want}`);}});
-  for(let v=levels.find(x=>x>0);v<levels.at(-1)*2;v*=1.01){const [r,g,b]=s.color(v);assert.ok(!(g>r+4&&g>b+4),`${v}: ${r},${g},${b}`);}
+const near=(a,b,d,label)=>assert.ok(a.every((c,i)=>Math.abs(c-b[i])<=d),`${label}: ${a} / ${b}`);
+test('map colours equal the measured colour at every stop',()=>{
+ for(const scale of [intensityScale,accumulationScale])for(const [v,hex] of scale.stops)near(scale.color(v),rgb(hex),3,v);
+ // Values outside the scale keep the end colours.
+ near(accumulationScale.color(900),rgb('#e7c3ff'),0,900);near(intensityScale.color(250),rgb('#b02fd7'),0,250);
+});
+test('intensity and accumulation are two different scales',()=>{
+ assert.deepEqual(intensityScale.ticks,['0,1','0,2','0,5','1','2','5','10','20','50','100']);
+ assert.deepEqual(accumulationScale.ticks,['0,1','0,2','0,5','1','2','5','10','20','50','100','200','400']);
+ near(intensityScale.color(2),[31,158,106],3,'2 mm/h');near(accumulationScale.color(2),[53,148,191],3,'2 mm');
+});
+test('halfway between two ticks the legend and the map show the logarithmic middle',()=>{
+ for(const scale of [intensityScale,accumulationScale]){
+  const values=scale.ticks.map(t=>Number(t.replace(',','.')));
+  assert.equal(scale.legend.length,(values.length-1)*16);
+  values.slice(1).forEach((next,k)=>near(scale.legend[k*16+8].match(/\d+/g).slice(0,3).map(Number),scale.color(Math.sqrt(values[k]*next)*(next/values[k])**(1/32)),3,next));
  }
 });
-test('the legend keeps a hard edge between blue and yellow',()=>{
- const swatches=smoothSwatches(rainRateColors),yellow=rainRateLevels.indexOf(5);
- assert.equal(swatches[yellow-1],rainRateColors[yellow-1]);assert.match(swatches[0],/gradient/);assert.equal(swatches.length,rainRateColors.length);
+test('radar has the colour of the rain rate it stands for',()=>{
+ for(const rate of [.1,.2,.5,1,2,5,10,20,50,100]){
+  const [dbz]=estimateReflectivity([rate]);
+  near(radarScale.color(dbz),intensityScale.color(rate),3,dbz);assert.ok(Math.abs(rateFromDbz(dbz)-rate)<rate*1e-3);
+ }
+ assert.deepEqual(radarScale.ticks,['7','15','23','31','39','47','55+']);assert.equal(radarScale.legend.length,96);
+ near(radarScale.color(70),intensityScale.color(100),0,70);
 });
 test('numbers stay on the same geographic places at every size',()=>{
  const spots=gridSpots({west:0,north:56,east:11,south:49},117,190,43,31);

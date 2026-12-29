@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {rainWindow,differenceRain,rainSumLevels,rainSumColors,shortRainWindow,addRain,rainSumScale} from '../vierluik/rain-sum.js';
+import {rainWindow,differenceRain,shortRainWindow,addRain} from '../vierluik/rain-sum.js';
 
 const t=Date.parse('2026-12-10T00:00Z'), h=3600000;
 const steps=Array.from({length:31},(_,i)=>({lead:i,valid:new Date(t+i*h).toISOString()}));
@@ -30,7 +30,6 @@ test('missing and non-monotone pixels stay missing, not dry',()=>{
  assert.equal(differenceRain(a,null,false),null);
  assert.equal(differenceRain(b.slice(0,1),a,false),null);
  assert.equal(differenceRain(new Float32Array([NaN]),null,true),null);
- assert.equal(rainSumColors.length,rainSumLevels.length);
 });test('1 and 3 hours add the source fields of exactly those hours',()=>{
  assert.deepEqual(shortRainWindow(run(steps),t+10*h,3).steps.map(s=>s.lead),[10,9,8]);
  assert.deepEqual(shortRainWindow(run(steps),t+10*h,1).steps.map(s=>s.lead),[10]);
@@ -46,11 +45,4 @@ test('three-hourly sources use the period an hour falls in, never the previous o
  assert.deepEqual(whole.steps.map(s=>s.lead),[12,12,12]);assert.equal(whole.estimated,false);
  assert.deepEqual(part.steps.map(s=>s.lead),[15,12,12]);assert.equal(part.estimated,true);
  assert.equal(shortRainWindow(run(list),t+12*h,1).estimated,true);
-});
-test('every period has one colour per level and increasing levels',()=>{
- for(const hours of [0,1,3,6,12,24]){
-  const s=rainSumScale(hours);
-  assert.equal(s.levels.length,s.colors.length);assert.equal(s.ticks.length,s.colors.length);
-  assert(s.levels.every((v,i,a)=>!i||v>a[i-1]));
- }
 });
