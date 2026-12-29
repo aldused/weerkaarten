@@ -36,7 +36,7 @@ test('sneeuwdikte en temperatuur 850 zijn aparte, echte bronvelden; zonduur per 
  const z=await scalarCatalog('icond2','sunTotal',standard('icond2'),undefined,fixture('icond2').opt);assert.equal(z.runs[0].steps[0].sunHours,1);assert.equal(z.runs[0].steps[0].sunEstimated,false);
 });
 test('gedeelde detaillegenda’s hebben geldige kleuren en meerdere klassen rond nul',()=>{
- for(const layer of Object.keys(temperatureScales)){assert.equal(temperatureScales[layer].step,['t850','t500'].includes(layer)?.5:.1);assert.ok(temperatureLegend(layer).colors.length>100);assert.equal(temperatureColor(layer,NaN),null);}
+ for(const layer of Object.keys(temperatureScales)){assert.equal(temperatureScales[layer].step,layer==='t500'?.5:.1);assert.ok(temperatureLegend(layer).colors.length>100);assert.equal(temperatureColor(layer,NaN),null);}
  assert.notDeepEqual(temperatureColor('t2m',-.1),temperatureColor('t2m',.1));
  assert.equal(sunLevels.length,sunColors.length);assert.equal(snowLevels.length,snowColors.length);assert.equal(band(snowLevels,.3),2);assert.equal(band(sunLevels,NaN),-1);
  assert.equal(discreteRasterLayer('vis'),false);assert.equal(discreteRasterLayer('ptypeMap'),true);assert.equal(discreteRasterLayer('t2m'),false);
@@ -52,5 +52,10 @@ test('Dew point and wind chill use the same colour per degree as air temperature
  assert.deepEqual(temperatureColor('td2m',24),temperatureColor('t2m',24));
  const legend=temperatureLegend('windchill');assert.equal(legend.colors.length,121);assert.deepEqual([legend.ticks[0],legend.ticks.at(-1)],['−50','10']);
  for(const layer of ['t2m','td2m','windchill'])assert.equal(temperatureLegend(layer).exact,true);
- assert.equal(temperatureLegend('t850').exact,false);
+ assert.equal(temperatureLegend('t500').exact,false);
+});
+test('Temperature at 850 hPa follows its own measured scale, with a jump at -5',()=>{
+ const near=(v,want)=>temperatureColor('t850',v).forEach((c,i)=>assert.ok(Math.abs(c-want[i])<=4,v+': '+temperatureColor('t850',v)));
+ near(-40,[189,151,237]);near(-20,[112,56,194]);near(-10,[28,127,240]);near(-5.05,[177,235,251]);near(-5,[38,162,105]);near(0,[112,202,52]);near(20,[181,13,47]);near(28.3,[125,12,85]);near(45,temperatureColor('t850',30));
+ const legend=temperatureLegend('t850');assert.equal(legend.colors.length,141);assert.equal(legend.ticks[4],'0');assert.equal(legend.exact,true);
 });

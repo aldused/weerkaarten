@@ -10,7 +10,8 @@ from scipy.spatial import cKDTree
 BASE = 'https://opendata.dwd.de/weather/nwp/v1/m/icon-d2-ruc/p'
 
 
-def map_indices(lat, lon, grid):
+def map_indices(lat, lon, grid, reach=.035):
+    """Dichtstbijzijnde bronpunt per kaartvakje; verder dan `reach` graden telt als buiten het domein."""
     lat_out = grid['lat0'] + np.arange(grid['h']) * grid['dy']
     lon_out = grid['lon0'] + np.arange(grid['w']) * grid['dx']
     x, y = np.meshgrid(lon_out, lat_out)
@@ -22,7 +23,7 @@ def map_indices(lat, lon, grid):
     tree = cKDTree(np.column_stack((lat[selected], lon[selected]*correction)))
     distances, indices = tree.query(np.column_stack((y.ravel(), x.ravel()*correction)))
     target = selected[indices].reshape(y.shape)
-    in_domain = distances.reshape(y.shape) < .035
+    in_domain = distances.reshape(y.shape) < reach
     return target, in_domain
 
 

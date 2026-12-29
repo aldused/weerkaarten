@@ -13,6 +13,9 @@ from ruc_zon import map_indices
 
 API = 'https://api.dataplatform.knmi.nl/open-data/v1'
 PRESSURE_LEVELS = (925, 850, 700, 500, 300)
+# De drukvlakken staan op 5,5 km. Een kaartvakje midden tussen vier punten ligt
+# daar tot 0,0359 graad vandaan; met de standaardgrens van 0,035 bleven die leeg.
+REACH = {'P3': .04, 'P1': .035}
 PROFILE = {'ground','t2m'} | {f'{field}{level}' for field in ('t','z') for level in PRESSURE_LEVELS}
 PHASE_COMPONENTS = ('rain_cum', 'snow_cum', 'graupel_cum')
 PHASE_GRIB1 = dict(zip((181, 184, 201), PHASE_COMPONENTS))
@@ -164,7 +167,7 @@ def knmi_fields(project, model, start, leads, grid, get, packages=('P3','P1')):
                             lat=np.array([p.lat for p in coords])
                             lon=np.array([p.lon for p in coords])
                             lon=(lon+180)%360-180
-                            index=map_indices(lat,lon,grid)
+                            index=map_indices(lat,lon,grid,REACH[pkg])
                             first_grid[field]=index
                         sample,inside=index
                         v=values[sample]
