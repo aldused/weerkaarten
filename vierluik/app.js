@@ -2,17 +2,17 @@ import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261226-overige';
 import {elevationLabels,freezingLevels,freezingColors} from './height-levels.js?v=20261226-overige';
-import {readCatalog} from './data-source.js?v=20261229-kwartier';
+import {readCatalog} from './data-source.js?v=20261229-moment';
 import {moveCard,normalizeCardOrder} from './card-order.js';
-import {visibilityScale} from './visibility-labels.js?v=20261229-kwartier';
-import {runStatus} from './run-status.js?v=20261229-kwartier';
-import {intensityScale,accumulationScale} from './rain-scale.js?v=20261229-kwartier';
-import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261229-kwartier';
-import {momentExplanation} from './rain-moment.js?v=20261229-kwartier';
-import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261229-kwartier';
-import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261229-kwartier';
-import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261229-kwartier';
-import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261229-kwartier';
+import {visibilityScale} from './visibility-labels.js?v=20261229-moment';
+import {runStatus} from './run-status.js?v=20261229-moment';
+import {intensityScale,accumulationScale} from './rain-scale.js?v=20261229-moment';
+import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261229-moment';
+import {momentExplanation,momentTime} from './rain-moment.js?v=20261229-moment';
+import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261229-moment';
+import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261229-moment';
+import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261229-moment';
+import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261229-moment';
 import {precipitationColors,significantColorType} from './precipitation-type.js?v=20261214-blauwe-neerslag';
 'use strict';
 const $ = id => document.getElementById(id);
@@ -51,19 +51,19 @@ const definitions = {...Object.fromEntries(cards.map(c=>[c.model,{...c}])),
 const cloudRamp=which=>Array.from({length:11},(_,i)=>'rgb('+cloudColor(...[0,1,2].map(n=>n===which?i*10:0)).join(',')+')');
 const isCloudLayer=layer=>['clouds','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow'].includes(layer);
 const isWindLayer=layer=>['ws','windDir','gust'].includes(layer);
-import {temperatureLegend,sunColors,sunTicks,snowColors,snowTicks,scalarLayers} from './scalar-colors.js?v=20261229-kwartier';
-import {isScalarMode} from './scalar-catalog.js?v=20261229-kwartier';
-import {significantTicks,significantCloudColors,significantShades} from './significant-detail.js?v=20261229-kwartier';
+import {temperatureLegend,sunColors,sunTicks,snowColors,snowTicks,scalarLayers} from './scalar-colors.js?v=20261229-moment';
+import {isScalarMode} from './scalar-catalog.js?v=20261229-moment';
+import {significantTicks,significantCloudColors,significantShades} from './significant-detail.js?v=20261229-moment';
 const isRainLayer=layer=>['rate','rateQuarter','rainNow','radar','ptot'].includes(layer);
 const rainWindowHours=()=>Number($('rain-window').value);
 const catalogModeFor=layer=>layer==='ptot'&&isShortSum(rainWindowHours())?'rain':['weather','ptypeMap'].includes(layer)?'significant':layer==='rate'?'rain':layer==='rateQuarter'?'rainQuarter':layer==='rainNow'?'rainNow':layer==='ptot'?'rainSum':layer==='gust'?'gust':isWindLayer(layer)?'wind':layer==='radar'?'radar':layer==='cloudBase'?'cloudbase':isCloudLayer(layer)?'clouds':isScalarMode(layer)?layer:'standard';
 import {meanWindColors,meanWindTicks,gustColors,gustTicks} from './wind-colors.js?v=20261226-winddetail';
-import {QUARTER,quarterModel,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261229-kwartier';
-import {isShortSum} from './rain-sum.js?v=20261229-kwartier';
+import {QUARTER,quarterModel,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261229-moment';
+import {isShortSum} from './rain-sum.js?v=20261229-moment';
 const layers={cloudBase:'Wolkenbasis',clouds:'Bewolking H/M/L',cloudLowFirst:'Bewolking L/M/H',cloudRgb:'Wolkenlagen (RGB)',cloudHigh:'Hoge bewolking',cloudMiddle:'Middelbare bewolking',cloudLow:'Lage bewolking',vis:'Zicht',td2m:'Dauwpunt',windchill:'Gevoelstemperatuur',rate:'Neerslag',rateQuarter:'Neerslag per kwartier',rainNow:'Regen, moment',radar:'Modelradar',weather:'Significant weer',t2m:'Temperatuur',ws:'Windkracht',windDir:'Windrichting',gust:'Windstoten',ptot:'Neerslagsom',ptypeMap:'Neerslagtype',t850:'Temperatuur 850 hPa',t500:'Temperatuur 500 hPa',frz:'0 °C-niveau',sdep:'Sneeuwhoogte',sun:'Zonduur',sunTotal:'Zonuren · dagsom'};
 const units={cloudBase:'m / ft',clouds:'%',cloudLowFirst:'%',cloudRgb:'%',cloudHigh:'%',cloudMiddle:'%',cloudLow:'%',vis:'m / km',td2m:'°C',windchill:'°C',rate:'mm/u',rateQuarter:'mm/u',rainNow:'mm/u',radar:'dBZ',weather:'°C / mm/u',t2m:'°C',t850:'°C',t500:'°C',ws:'Bft',windDir:'10 m',gust:'km/u',ptot:'mm',frz:'m / ft',sdep:'cm',sun:'min/uur',sunTotal:'uur',ptypeMap:''};
 const MODEL_KEYS=Object.keys(definitions);
-const state={index:0,layer:'weather',sync:true,playing:false,catalogs:null,times:[],timeMode:'common',followNow:true,catalogMode:'standard'};
+const state={index:0,layer:'weather',sync:true,playing:false,catalogs:null,times:[],followNow:true,catalogMode:'standard'};
 const timeFormatter=new Intl.DateTimeFormat('nl-NL',{timeZone:'Europe/Amsterdam',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const dateFormatter=new Intl.DateTimeFormat('nl-NL',{timeZone:'Europe/Amsterdam',weekday:'long',day:'numeric',month:'long'});
 const shortDateFormatter=new Intl.DateTimeFormat('nl-NL',{timeZone:'Europe/Amsterdam',weekday:'short',day:'numeric',month:'short'});
@@ -164,11 +164,18 @@ function requestSelection(debounce=0){
 }
 // The map draws quarters as ordinary intensity; `shown` is the layer the page offers.
 const isQuarter=()=>state.layer==='rateQuarter';
-const frameTime=(selection,stamp)=>selection.shown==='rateQuarter'?sourceTime(selection.feed,stamp):stamp;
-const timesFor=(catalogs)=>(isQuarter()?quarterTimes:comparisonTimes)(catalogs,cards.map(c=>c.model),state.timeMode);
+const layerTime=(layer,feed,stamp)=>layer==='rateQuarter'?sourceTime(feed,stamp):layer==='rainNow'?momentTime(feed,stamp):stamp;
+const frameTime=(selection,stamp)=>layerTime(selection.shown,selection.feed,stamp);
+// The timeline follows the models on screen, without any setting.
+function shownCards(){
+ const {layout,focus}=$('maps').dataset,n=Number(layout);
+ return n===1?[Number(focus)]:cardOrder.slice(0,n);
+}
+const shownModels=()=>shownCards().map(i=>cards[i].model);
+const timesFor=catalogs=>(isQuarter()?quarterTimes:comparisonTimes)(catalogs,shownModels());
 function makeSelections(){
  const stamp=currentTime().getTime();
- return cards.map(({model})=>({model,shown:state.layer,layer:isQuarter()?'rate':state.layer,time:isQuarter()?sourceTime(state.catalogs[model],stamp):stamp,feed:state.catalogs[model],sunStart:state.sunStart,rainHours:state.layer==='ptot'?Number($('rain-window').value):0}));
+ return cards.map(({model})=>{const selection={model,shown:state.layer,layer:isQuarter()?'rate':state.layer,time:layerTime(state.layer,state.catalogs[model],stamp),feed:state.catalogs[model],sunStart:state.sunStart,rainHours:state.layer==='ptot'?Number($('rain-window').value):0};selection.missingNote=endNote(selection);return selection;});
 }
 async function prepareSelection(version,cached=false){
  if(version!==selectionVersion||!state.times.length||!state.catalogs||catalogModeFor(state.layer)!==state.catalogMode)return;
@@ -192,7 +199,7 @@ async function prepareSelection(version,cached=false){
    const ready=await Promise.all(pending);
    if(version!==selectionVersion)return;
    const results=ready.map((prepared,i)=>$(`frame-${i}`).contentWindow.presentVierluikMap(prepared));
-   presented={selections,time:stamp,timeMode:state.timeMode};renderRunStatus();
+   presented={selections,time:stamp};renderRunStatus();
    for(const [i,result] of results.entries())updatePresentedCard(i,selections[i],result);
    updateMobileTabs();
    const firstReady=results.find(result=>result.ready);
@@ -218,9 +225,8 @@ function updatePresentedTime(){
  const date=dateFormatter.format(time),iso=time.toISOString();
  $('valid-clock').textContent=timeFormatter.format(time);$('valid-clock').dateTime=iso;
  $('valid-date').textContent=date[0].toUpperCase()+date.slice(1);
- $('time-scope').textContent=presented.timeMode==='all'?'GEKOZEN TIJD':'GELDIG OP ALLE KAARTEN';
  const count=presented.selections.filter(s=>hasForecastTime(s.feed,frameTime(s,time.getTime()))).length;
- $('time-range-summary').textContent=presented.timeMode==='all'?`${count}/4 modellen op dit tijdstip · ontbrekende uren blijven leeg`:'Alleen tijden die in alle gekozen modellen voorkomen';
+ $('time-range-summary').textContent=`${count} van ${presented.selections.length} modellen op dit tijdstip`;
 }
 function command(index,values){const frame=$(`frame-${index}`);frame?.contentWindow?.postMessage({type:'map-command',sunStart:state.sunStart,...values},location.origin);}
 function broadcast(values,except=-1){cards.forEach((c,i)=>{if(i!==except)command(i,values);});}
@@ -257,7 +263,7 @@ function updatePresentedCard(index,selection,result){
  card.querySelector('iframe').title=d.name+': '+layers[layer];
  const period=layer==='gust'?result.period:null,baseKind=layer==='cloudBase'?result.cloudBaseKind:null;
  card.querySelector('.map-label-text').textContent=(result.visibilityKind==='estimated'&&layer==='vis'?'Geschat zicht':layer==='rateQuarter'?'Neerslag':layers[layer])+(baseKind==='ceiling'?' · ceiling >50%':
-   moment&&result.available?' '+timeFormatter.format(selection.time):
+   moment&&result.available?' '+timeFormatter.format(selection.time)+(selection.model==='ecmwf'?' · elke 3 uur':''):
    layer==='rateQuarter'?result.rainSourceHours>1?' · '+result.rainSourceHours+'-uursbron':(selection.feed.quarter?' · kwartier ':' · heel uur ')+timeFormatter.format(selection.time-(selection.feed.quarter?QUARTER:HOUR))+'–'+timeFormatter.format(selection.time):
    layer==='radar'&&result.radarKind?' · '+radarSources[result.radarKind]:
    baseKind==='ukv_cbh'?' · ≥2,5 oktas':['weather','rate'].includes(layer)&&result.rainSourceHours>1?' · '+result.rainSourceHours+'-uursbron':period?` · ${period} uur`:layer==='sun'&&result.sunSourceHours>1?' · uurgemiddelde':layer==='ptot'&&result.rainEstimated?' · tijdvak geschat':'')+(result.rainGaps?' · donker gestreept: geen gegevens':'');
@@ -267,7 +273,7 @@ function updatePresentedCard(index,selection,result){
  if(!card.classList.contains('focused'))card.querySelector('.card-expand').setAttribute('aria-label',`${d.name} vergroten`);
  time.classList.remove('loading');
  time.classList.toggle('error',!!result.failed);time.classList.toggle('missing',!!(result.missing||result.incomplete)&&!result.failed);
- time.textContent=result.failed?'Kaart tijdelijk niet beschikbaar':result.incomplete?'Onvolledig tijdvak':result.missing?'Geen gegevens voor dit tijdstip':
+ time.textContent=result.failed?'Kaart tijdelijk niet beschikbaar':result.incomplete?'Onvolledig tijdvak':result.missing?selection.missingNote:
    `${shortDateFormatter.format(selection.time)} · ${timeFormatter.format(selection.time)}`;
 }
 const orderStorage='weerlab:v4:kaartvolgorde';
@@ -310,7 +316,7 @@ function reorderCard(id,pos){
  const from=cardOrder.indexOf(id);
  if(from===pos||from<0||pos<0||pos>=Number($('maps').dataset.layout))return;
  cardOrder=moveCard(cardOrder,id,pos);
- storeCardOrder();applyCardOrder();
+ storeCardOrder();applyCardOrder();followShownModels();
  const el=$('card-'+id);
  el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
  showToast(definitions[cards[id].model].name+' staat nu op plek '+(pos+1)+'.');
@@ -395,7 +401,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261229-kwartier';
+const MAP_URL='map.html?v=20261229-moment';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -493,7 +499,7 @@ function shownRuns(){
   .filter(({i})=>layout===1?i===+maps.dataset.focus:layout===2?+$('card-'+i).dataset.position<2:true)
   .sort((a,b)=>$('card-'+a.i).dataset.position-$('card-'+b.i).dataset.position)
   .filter(({selection})=>!seen.has(selection.model)&&seen.add(selection.model))
-  .map(({selection})=>({model:definitions[selection.model],feed:selection.feed,status:runStatus(selection.feed,state.times.map(t=>frameTime(selection,t)),{rainHours:selection.rainHours})}));
+  .map(({selection})=>({model:definitions[selection.model],feed:selection.feed,status:runStatus(selection.feed,isQuarter()?state.times.map(t=>frameTime(selection,t)):state.times,{rainHours:selection.rainHours})}));
 }
 function renderRunStatus(){
  const rows=shownRuns();
@@ -562,9 +568,20 @@ function activateTimeButton(previous,next){
 }
 function updateComparison(stamp=Date.now(),followNow=state.followNow){
  const times=timesFor(state.catalogs);if(!times.length)throw Error('Geen gezamenlijke actuele geldigheid beschikbaar.');
- state.sunStart=Math.max(...cards.map(c=>Date.parse(state.catalogs[c.model].runs[0].steps[0].valid)));
+ state.sunStart=Math.max(...shownModels().map(key=>Date.parse(state.catalogs[key].runs[0].steps[0].valid)));
  state.times=times;if(!$('frame-0'))buildCards();setTime(closestIndex(times,stamp),{followNow,send:false});
  requestSelection();
+}
+
+// Another layout or order can bring other models on screen, and so another range.
+function followShownModels(){
+ if(!presented||!state.catalogs||catalogModeFor(state.layer)!==state.catalogMode)return;
+ const times=timesFor(state.catalogs);
+ if(times.length&&JSON.stringify(times)!==JSON.stringify(state.times)){stop();updateComparison(currentTime().getTime());}
+}
+function endNote({model,feed,time}){
+ const end=Date.parse(feed.runs[0].steps.at(-1).valid);
+ return time>end?definitions[model].name+' loopt tot '+shortDateFormatter.format(end)+' '+timeFormatter.format(end):'Geen gegevens voor dit tijdstip';
 }
 
 function syncLayerSelect(){
@@ -614,10 +631,10 @@ function showQuarterModel(){
    if(replaced&&cards[replaced.i].model===quarterModel)putModel(replaced.i,replaced.model);
    replaced=null;return;
  }
- const maps=$('maps'),n=Number(maps.dataset.layout),shown=n===1?[Number(maps.dataset.focus)]:cardOrder.slice(0,n);
+ const shown=shownCards();
  if(shown.some(i=>cards[i].model===quarterModel))return;
  const i=shown.at(-1);replaced={i,model:cards[i].model};putModel(i,quarterModel);
- showToast('ICON-RUC staat nu op de plek van '+definitions[replaced.model].name+': alleen dat model levert kwartieren.');
+ showToast('ICON-RUC staat nu op de plek van '+definitions[replaced.model].name+': van dat model zijn er kwartieren.');
 }
 function loadLayer(){
  const mode=catalogModeFor(state.layer);
@@ -737,10 +754,6 @@ window.addEventListener('message',e=>{
  else if(d.type==='map-play')togglePlay();
  else if(d.type==='map-close'){if($(`card-${id}`).classList.contains('focused'))toggleFocus(id);}
 });
-$('time-mode').onchange=e=>{
- const previous=state.timeMode,stamp=currentTime().getTime();stop();state.timeMode=e.target.value;
- if(state.catalogs)try{updateComparison(stamp,false);}catch(error){state.timeMode=previous;e.target.value=previous;showToast(error.message);}
-};
 const compactTools=matchMedia('(max-width: 1330px)');
 function positionOptions(){
  const options=$('comparison-options');
@@ -782,7 +795,7 @@ $('point-info').onchange=()=>{
  broadcast({details:details()});
 };
 $('fullscreen').onclick=async()=>{if(parent!==window){parent.postMessage({type:'weerlab-fullscreen-toggle'},location.origin);return;}try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{showToast('Gebruik de beeldvullende modus van je browser.');}};
-const comparisonInfo='<p>Zonuren telt de zonduur in Nederlandse tijd op tot het gekozen uur. Op een dag met beperkte dekking begint de som op het eerste tijdstip dat alle gekozen runs bestrijken. Een deel van een meeruursvak wordt naar tijdsduur meegerekend op basis van het gemiddelde van dat vak.</p><p>Wolkenbasis wordt getoond in meters en voeten boven de grond. ICON-D2 toont ceiling bij meer dan 50% laagbedekking; UKV de basis vanaf 2,5 oktas. De eigen bronrun staat boven de kaart. Diagnosecodes en de bovengrenswaarde 20.000 m worden zonder hoogte weergegeven. Gearceerd betekent geen bruikbare diagnose; mist is daarbij niet uitgesloten. ICON-EU gebruikt de ceiling van DWD. AROME en GFS leveren hier geen wolkenbasis.</p><p>Wolkenlagen (RGB) mengt lage bewolking in rood, middelbare in groen en hoge in blauw. Helder is zwart, drie volledig bewolkte lagen zijn wit. De helderheid van lage en middelhoge percentages is versterkt voor beter zicht op dunne wolkenvelden; de getallen blijven de echte bronpercentages.</p><p>Bewolking H/M/L gebruikt de afzonderlijke bronvelden: hoog in blauw, midden in geel en laag in rood. De drie percentages staan als H/M/L op vaste locaties. Kies Hoge, Middelbare of Lage bewolking om één laag los te bekijken. Deze kaarten gebruiken de nieuwste wolkenrun en het aangeleverde wolkenrooster. Bij HARMONIE wordt de volledige resolutie gebruikt als de verbinding en het geheugen dit toelaten; anders het standaardrooster. Bij overlappende lagen blijft ook hoge en middelbare bewolking zichtbaar. Bewolking L/M/H toont dezelfde bronvelden van onderaf: lage bewolking heeft voorrang in de kleurweergave, dan de middelbare en ten slotte de hoge. De run en werkelijke roosterafstand staan boven iedere kaart. ECMWF-tussenuren zijn geïnterpoleerd.</p><p>Extra modellen: AROME HD 1.3 (Météo-France, Licence Ouverte 2.0) en UKMO UKV 2 km (British Crown copyright, Met Office, CC BY-SA 4.0). Bronvelden worden naar hetzelfde kaartrooster als de overige modellen vertaald. UKV gebruikt schermtemperatuur op 1,5 meter. AROME levert geen zichtveld aan; ook andere ontbrekende bronlagen krijgen een melding.</p><p>GFS gebruikt NOAA-data op 0,25°. ICON-EU gebruikt DWD-data op het Europese rooster van circa 7 km. Voor ICON-EU worden velden met drie-uurlijkse stappen na +78 uur per uur geïnterpoleerd. De neerslag uit een drie-uursvak wordt daarbij gelijk over de uren verdeeld.</p><p>De compacte bediening geeft de kaarten meer ruimte. Bij significant weer staan temperatuur en neerslag als getallen op vaste locaties; bij andere kaartlagen zie je de waarde van die laag. De uurknoppen onder de slider werken zoals in het oude vierluik.</p><p>De kaarten tonen scherpere kustlijnen, water en provinciegrenzen, zonder plaatsnamen. Temperatuur, dauwpunt, gevoelstemperatuur en zicht gebruiken waar mogelijk de originele bronvelden. Ook wolkenbasis, sneeuwhoogte en zonduur zijn verfijnd. De kaartkop vermeldt het aangeleverde rooster; standaard betekent een weergaverooster. Ontbrekende waarden blijven herkenbaar gearceerd. Gevoelstemperatuur blijft beperkt tot het JAG/TI-bereik. Kies bij neerslag tussen vloeiende kleuren en rastercellen. Dit verandert alleen de weergave, niet het modelrooster. Neerslagintensiteit, neerslagsommen en modelradar gebruiken waar beschikbaar het originele fijnere neerslagrooster; de opgegeven roosterafstand is de werkelijke bronafstand. Ook ECMWF gebruikt waar beschikbaar het originele volledige 0,1°-raster, met behoud van dezelfde modelrun, meeruursvakken en bestaande tussenuren. De radarkaart is een modelverwachting, geen waargenomen radar. Neerslagtype behoudt de oorspronkelijke modelcodes, zonder extra verzonnen detail. Bij Wind kies je tussen Beaufort en detailklassen van 2,5 km/u. Wind en windstoten gebruiken voor HARMONIE waar beschikbaar de volle modelresolutie; ICON-D2/RUC het aangeleverde windrooster. In de kaartkop staat de werkelijke roosterafstand. ECMWF behoudt de oorspronkelijke 0,1°-gegevens en de bestaande tijdvakberekening van windstoten. De vaste windstootschaal onderscheidt 75 km/u en hogere uitschieters; de kleuren zijn geen officiële waarschuwing.</p><p>Dit vierluik haalt bij openen de nieuwste modelruns op en controleert elke 90 seconden opnieuw zolang de pagina zichtbaar is. Kies Gelijke tijden voor de gezamenlijke geldige uren, of Volledig bereik · HARMONIE voor alle beschikbare uren van de gekozen modellen. Buiten het bereik van een model blijft die kaart leeg; er wordt geen ander tijdstip getoond. Bij een tijdelijke storing blijven reeds geladen kaarten staan en wordt de fout vermeld. ECMWF-velden tussen bronstappen worden volgens de bestaande kaartcode geïnterpoleerd.</p><p>Alle kaarten volgen dezelfde lokale tijd. De modelruns en verwachtingstermijnen kunnen verschillen. Het vierluik houdt alle vier de kaarten op één rij. Op een smal scherm schuif je zijwaarts of spring je met de modelknoppen naar een andere kaart. Dezelfde tijd geldt voor alle kaarten.</p><p>Sleep de greep in een kaartkop om de kaarten te herschikken. Sleep op de kaart zelf om de kaart te verschuiven. Gebruik + en − om te zoomen, of zet Infovenster bij de muis aan in Kaartopties om lokale waarden te zien.</p>';
+const comparisonInfo='<p>Zonuren telt de zonduur in Nederlandse tijd op tot het gekozen uur. Op een dag met beperkte dekking begint de som op het eerste tijdstip dat alle gekozen runs bestrijken. Een deel van een meeruursvak wordt naar tijdsduur meegerekend op basis van het gemiddelde van dat vak.</p><p>Wolkenbasis wordt getoond in meters en voeten boven de grond. ICON-D2 toont ceiling bij meer dan 50% laagbedekking; UKV de basis vanaf 2,5 oktas. De eigen bronrun staat boven de kaart. Diagnosecodes en de bovengrenswaarde 20.000 m worden zonder hoogte weergegeven. Gearceerd betekent geen bruikbare diagnose; mist is daarbij niet uitgesloten. ICON-EU gebruikt de ceiling van DWD. AROME en GFS leveren hier geen wolkenbasis.</p><p>Wolkenlagen (RGB) mengt lage bewolking in rood, middelbare in groen en hoge in blauw. Helder is zwart, drie volledig bewolkte lagen zijn wit. De helderheid van lage en middelhoge percentages is versterkt voor beter zicht op dunne wolkenvelden; de getallen blijven de echte bronpercentages.</p><p>Bewolking H/M/L gebruikt de afzonderlijke bronvelden: hoog in blauw, midden in geel en laag in rood. De drie percentages staan als H/M/L op vaste locaties. Kies Hoge, Middelbare of Lage bewolking om één laag los te bekijken. Deze kaarten gebruiken de nieuwste wolkenrun en het aangeleverde wolkenrooster. Bij HARMONIE wordt de volledige resolutie gebruikt als de verbinding en het geheugen dit toelaten; anders het standaardrooster. Bij overlappende lagen blijft ook hoge en middelbare bewolking zichtbaar. Bewolking L/M/H toont dezelfde bronvelden van onderaf: lage bewolking heeft voorrang in de kleurweergave, dan de middelbare en ten slotte de hoge. De run en werkelijke roosterafstand staan boven iedere kaart. ECMWF-tussenuren zijn geïnterpoleerd.</p><p>Extra modellen: AROME HD 1.3 (Météo-France, Licence Ouverte 2.0) en UKMO UKV 2 km (British Crown copyright, Met Office, CC BY-SA 4.0). Bronvelden worden naar hetzelfde kaartrooster als de overige modellen vertaald. UKV gebruikt schermtemperatuur op 1,5 meter. AROME levert geen zichtveld aan; ook andere ontbrekende bronlagen krijgen een melding.</p><p>GFS gebruikt NOAA-data op 0,25°. ICON-EU gebruikt DWD-data op het Europese rooster van circa 7 km. Voor ICON-EU worden velden met drie-uurlijkse stappen na +78 uur per uur geïnterpoleerd. De neerslag uit een drie-uursvak wordt daarbij gelijk over de uren verdeeld.</p><p>De compacte bediening geeft de kaarten meer ruimte. Bij significant weer staan temperatuur en neerslag als getallen op vaste locaties; bij andere kaartlagen zie je de waarde van die laag. De uurknoppen onder de slider werken zoals in het oude vierluik.</p><p>De kaarten tonen scherpere kustlijnen, water en provinciegrenzen, zonder plaatsnamen. Temperatuur, dauwpunt, gevoelstemperatuur en zicht gebruiken waar mogelijk de originele bronvelden. Ook wolkenbasis, sneeuwhoogte en zonduur zijn verfijnd. De kaartkop vermeldt het aangeleverde rooster; standaard betekent een weergaverooster. Ontbrekende waarden blijven herkenbaar gearceerd. Gevoelstemperatuur blijft beperkt tot het JAG/TI-bereik. Kies bij neerslag tussen vloeiende kleuren en rastercellen. Dit verandert alleen de weergave, niet het modelrooster. Neerslagintensiteit, neerslagsommen en modelradar gebruiken waar beschikbaar het originele fijnere neerslagrooster; de opgegeven roosterafstand is de werkelijke bronafstand. Ook ECMWF gebruikt waar beschikbaar het originele volledige 0,1°-raster, met behoud van dezelfde modelrun, meeruursvakken en bestaande tussenuren. De radarkaart is een modelverwachting, geen waargenomen radar. Neerslagtype behoudt de oorspronkelijke modelcodes, zonder extra verzonnen detail. Bij Wind kies je tussen Beaufort en detailklassen van 2,5 km/u. Wind en windstoten gebruiken voor HARMONIE waar beschikbaar de volle modelresolutie; ICON-D2/RUC het aangeleverde windrooster. In de kaartkop staat de werkelijke roosterafstand. ECMWF behoudt de oorspronkelijke 0,1°-gegevens en de bestaande tijdvakberekening van windstoten. De vaste windstootschaal onderscheidt 75 km/u en hogere uitschieters; de kleuren zijn geen officiële waarschuwing.</p><p>Dit vierluik haalt bij openen de nieuwste modelruns op en controleert elke 90 seconden opnieuw zolang de pagina zichtbaar is. De tijdbalk past zich vanzelf aan de modellen in beeld aan: hij loopt door zolang er minstens twee te vergelijken zijn, en bij één kaart zo ver als dat model gaat. Is een model eerder afgelopen, dan blijft die kaart leeg en staat erbij tot wanneer het loopt. Bij een tijdelijke storing blijven reeds geladen kaarten staan en wordt de fout vermeld. ECMWF-velden tussen bronstappen worden volgens de bestaande kaartcode geïnterpoleerd.</p><p>Alle kaarten volgen dezelfde lokale tijd. De modelruns en verwachtingstermijnen kunnen verschillen. Het vierluik houdt alle vier de kaarten op één rij. Op een smal scherm schuif je zijwaarts of spring je met de modelknoppen naar een andere kaart. Dezelfde tijd geldt voor alle kaarten.</p><p>Sleep de greep in een kaartkop om de kaarten te herschikken. Sleep op de kaart zelf om de kaart te verschuiven. Gebruik + en − om te zoomen, of zet Infovenster bij de muis aan in Kaartopties om lokale waarden te zien.</p>';
 $('snapshot-info').onclick=()=>showInfo('Jouw live vierluik',comparisonInfo);
 $('help').onclick=()=>{$('options-dialog').close();showInfo('Jouw live vierluik',comparisonInfo);};$('close-info').onclick=()=>$('info-dialog').close();
 $('legend-info').onclick=()=>{
@@ -889,14 +902,14 @@ function layout(n,focus=focusSelect.value){
  focusSelect.value=focus;$('focus-model-label').hidden=n!==1;
  for(const b of document.querySelectorAll('[data-layout]:is(button)'))b.setAttribute('aria-pressed',String(+b.dataset.layout===n));
  maps.scrollLeft=0;maps.scrollTop=0;resizeNavigation();
- broadcast({details:details()});saveTab();renderRunStatus();
+ broadcast({details:details()});saveTab();followShownModels();renderRunStatus();
 }
 for(const b of document.querySelectorAll('button[data-layout]'))b.onclick=()=>layout(+b.dataset.layout);
 focusSelect.onchange=()=>layout(1);
 
 // sessionStorage hoort bij dit browsertabblad, ook wanneer de browser het uit geheugen haalt.
 const tabKey='weerlab.vierluik.tab.v1';
-const tabControls=['rain-window','radar-style','wind-style','speed','time-mode','show-values',
+const tabControls=['rain-window','radar-style','wind-style','speed','show-values',
  'point-info','provinces','arrows','pressure','fog'];
 let savedTime=null,savedPosition=null,resetRequested=false;
 const views=cards.map(()=>null);
@@ -937,7 +950,6 @@ function restoreTab(){
    if(el.type==='checkbox'){if(typeof value==='boolean')el.checked=value;}
    else if([...el.options].some(o=>o.value===value))el.value=value;
  }
- state.timeMode=$('time-mode').value;
  state.sync=tab.sync!==false;
  cardOrder=normalizeCardOrder(tab.order);
  cards.forEach((card,i)=>{

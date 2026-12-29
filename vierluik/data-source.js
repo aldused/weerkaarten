@@ -1,11 +1,11 @@
 import {nativeCatalog} from './native-catalog.js?v=20261226-regen';
-import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261229-kwartier';
-import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261229-kwartier';
-import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261229-kwartier';
-import {significantCatalog} from './significant-catalog.js?v=20261229-kwartier';
-import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261229-kwartier';
-import {quarterModel,quarterCatalog} from './quarter.js?v=20261229-kwartier';
-import {momentModels,momentMissing,momentFailed} from './rain-moment.js?v=20261229-kwartier';
+import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261229-moment';
+import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261229-moment';
+import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261229-moment';
+import {significantCatalog} from './significant-catalog.js?v=20261229-moment';
+import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261229-moment';
+import {quarterModel,quarterCatalog} from './quarter.js?v=20261229-moment';
+import {hasMomentFile,momentCatalog,momentModels,momentMissing,momentFailed} from './rain-moment.js?v=20261229-moment';
 const nativeModels=new Set(['arome','ukv','gfs','iconeu']);
 const models=new Set(['harmonie','harmonie46','icond2','icond2ruc','ecmwf',...nativeModels]);
 export async function readCatalog(key,mode='standard',signal){
@@ -16,6 +16,7 @@ export async function readCatalog(key,mode='standard',signal){
    let momentUnavailable=momentMissing,outage;
    if(momentModels.has(key)){
      try{
+       if(hasMomentFile(key))return await momentCatalog(key,signal);
        const feed=await radarCatalog(key,signal);
        if(feed.runs[0].native.meta.parameters.radar?.radarKind==='instant')return feed;
      }catch(error){if(signal?.aborted)throw error;if(error?.name==='RainOutage')outage=error.message;}

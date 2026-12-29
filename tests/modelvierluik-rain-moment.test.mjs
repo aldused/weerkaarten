@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {momentFields,rateFromReflectivity,momentMissing,momentFailed} from '../vierluik/rain-moment.js';
+import {momentFields,rateFromReflectivity,momentMissing,momentFailed,momentFeed,momentTime} from '../vierluik/rain-moment.js';
 import {estimateReflectivity} from '../vierluik/radar-reflectivity.js';
+import {HOUR,validateFeed} from '../vierluik/forecast-core.js';
 import {readCatalog} from '../vierluik/data-source.js';
 
 test('Rate survives the dBZ detour within the 1/3 dB source step',()=>{
@@ -26,7 +27,8 @@ test('Other models and a failed source get a labelled empty panel, never an hour
  globalThis.fetch=async url=>{asked.push(String(url));
   return String(url).includes('runs.json')?{ok:true,json:async()=>({schema:1,runs:[{steps:[]}]})}:{ok:false,json:async()=>({})};};
  try{
-  const ecmwf=await readCatalog('ecmwf','rainNow');assert.equal(ecmwf.momentUnavailable,momentMissing);
+  const ecmwf=await readCatalog('ecmwf','rainNow');assert.equal(ecmwf.momentUnavailable,momentFailed)
+  ;assert.equal((await readCatalog('icond2ruc','rainNow')).momentUnavailable,momentMissing);
   const h46=await readCatalog('harmonie46','rainNow');assert.equal(h46.momentUnavailable,momentFailed);
   assert.ok(asked.every(u=>!/neerslag|cumul/.test(u)));
  }finally{globalThis.fetch=original;}
@@ -35,4 +37,23 @@ test('Layer is registered in every place that needs it',()=>{
  const read=f=>readFileSync(new URL('../vierluik/'+f,import.meta.url),'utf8');
  assert.match(read('index.html'),/data-quick="rainNow"/);assert.match(read('index.html'),/value="rainNow"/);
  assert.match(read('tab-identity.js'),/rainNow:/);assert.match(read('app.js'),/case 'rainNow'/);assert.match(read('map.html'),/layer==='rainNow'/);
+});
+const start=Date.parse('2026-12-28T18:00Z');
+const meta=(key='ecmwf',model='ECMWF IFS',hours=3)=>({model,run_utc:'2026-12-28T18:00Z',tijden_utc:Array.from({length:16},(_,i)=>new Date(start+(i+1)*hours*HOUR).toISOString()),
+ grid:{n_lat:71,n_lon:109,lat_min:49,lat_max:56,lon_min:.5,lon_max:11.3},parameters:{regen:{file:'moment_'+key+'_2026122818.bin',components:1,scale:16,power:2}}});
+const build=(key,m,now=start)=>momentFeed(key,m,'"a"','https://harmonie-data.weerlab.nl/',now);
+test('ICON-D2 and ECMWF moments pass the feed check',()=>{
+ assert.equal(validateFeed(build('ecmwf',meta()),'ecmwf').runs[0].steps[1].lead,6);
+ assert.equal(validateFeed(build('icond2',meta('icond2','ICON-D2',1)),'icond2').runs[0].steps[1].lead,2);
+});
+test('A swapped model, wrong interval, other run or old run is refused',()=>{
+ assert.throws(()=>build('icond2',meta()));assert.throws(()=>build('ecmwf',meta('ecmwf','ECMWF IFS',1)));
+ const m=meta();m.parameters.regen.file='moment_ecmwf_2026122812.bin';assert.throws(()=>build('ecmwf',m));
+ assert.throws(()=>build('ecmwf',meta(),start+49*HOUR));
+});
+test('ECMWF shows its nearest moment, never an interpolated one',()=>{
+ const f=build('ecmwf',meta()),at=h=>start+h*HOUR;
+ for(const [h,source] of [[3,3],[4,3],[5,6],[6,6],[2,3]])assert.equal(momentTime(f,at(h)),at(source));
+ assert.equal(momentTime(f,at(60)),at(60));assert.equal(momentTime({},at(4)),at(4));
+ const rain=Float32Array.of(1);assert.equal(momentFields({rainNow:rain}).rainNow,rain);
 });

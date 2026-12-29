@@ -29,17 +29,14 @@ test('other models show the hour that contains the quarter',()=>{
  for(const m of [15,30,45,60])assert.equal(sourceTime({},at(m)),at(60));
  assert.equal(sourceTime({quarter:true},at(15)),at(15));
 });
-test('shared quarters need the containing hour in every other model',()=>{
- const now=run+2*HOUR+20*60000,c={icond2ruc:feed(),harmonie:hourly('harmonie'),icond2:hourly('icond2',8)};
- const all=quarterTimes(c,['harmonie','icond2ruc'],'common',now);
+test('the timeline follows the quarters that lie ahead',()=>{
+ const now=run+2*HOUR+20*60000,c={icond2ruc:feed(),harmonie:hourly('harmonie')};
+ const all=quarterTimes(c,['harmonie','icond2ruc'],now);
  assert.equal(all[0],run+2*HOUR+QUARTER);assert.equal(all.at(-1),run+14*HOUR);
- assert.equal(quarterTimes(c,['icond2','icond2ruc'],'common',now).at(-1),run+4*HOUR);
- assert.equal(quarterTimes(c,['icond2','icond2ruc'],'all',now).at(-1),run+14*HOUR);
- assert.equal(quarterTimes(c,['icond2ruc','icond2ruc'],'common',now).length,all.length);
 });
 test('without a quarter source the timeline is hourly',()=>{
  const c={icond2ruc:hourly('icond2ruc'),harmonie:hourly('harmonie')};
- assert.ok(quarterTimes(c,['harmonie','icond2ruc'],'common',run).every(t=>t%HOUR===0));
+ assert.ok(quarterTimes(c,['harmonie','icond2ruc'],run).every(t=>t%HOUR===0));
 });
 test('lead time names the quarter',()=>{
  assert.equal(leadText(2*HOUR),'+2u');assert.equal(leadText(2*HOUR+QUARTER),'+2u15');assert.equal(leadText(QUARTER),'+0u15');

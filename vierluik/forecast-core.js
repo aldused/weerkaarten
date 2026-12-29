@@ -20,13 +20,14 @@ export function hourlyTimes(feed){
  }
  return out;
 }
-export function comparisonTimes(catalogs,keys,mode='common',now=Date.now()){
- const feeds=[...new Set(keys)].map(k=>catalogs[k]);if(feeds.some(f=>!f))return [];
- const sets=feeds.map(f=>new Set(hourlyTimes(f))),start=Math.floor(now/HOUR)*HOUR;
- if(!sets.length)return [];
- const candidates=mode==='all'?new Set(sets.flatMap(s=>[...s])):sets[0];
- return [...candidates].filter(t=>t>=start&&(mode==='all'||sets.every(s=>s.has(t)))).sort((a,b)=>a-b);
+// The timeline runs for as long as there is something to compare: two models, or
+// the only one on screen. A model that ends earlier leaves its own map empty.
+export function comparisonTimes(catalogs,keys,now=Date.now()){
+ const feeds=[...new Set(keys)].map(k=>catalogs[k]);if(!feeds.length||feeds.some(f=>!f))return [];
+ const start=Math.floor(now/HOUR)*HOUR,count=new Map();
+ for(const t of feeds.flatMap(f=>[...new Set(hourlyTimes(f))]))count.set(t,(count.get(t)||0)+1);
+ const wanted=Math.min(2,feeds.length);
+ return [...count].filter(([t,n])=>t>=start&&n>=wanted).map(([t])=>t).sort((a,b)=>a-b);
 }
-export const sharedTimes=(catalogs,keys,now=Date.now())=>comparisonTimes(catalogs,keys,'common',now);
 export const hasForecastTime=(feed,stamp)=>!!feed&&hourlyTimes(feed).includes(stamp);
 export function closestIndex(times,stamp){return times.reduce((best,t,i)=>Math.abs(t-stamp)<Math.abs(times[best]-stamp)?i:best,0);}

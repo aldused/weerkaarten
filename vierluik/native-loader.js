@@ -1,7 +1,7 @@
 import {createFrameCache} from './frame-cache.js?v=20261127-kaartbuffer';
-import {cloudBaseData} from './cloud-base.js?v=20261229-kwartier';
-import {missingCells} from './rain-gaps.js?v=20261229-kwartier';
-import {nativeHeader,resampleNative} from './native-format.js?v=20261229-kwartier';
+import {cloudBaseData} from './cloud-base.js?v=20261229-moment';
+import {missingCells} from './rain-gaps.js?v=20261229-moment';
+import {nativeHeader,resampleNative} from './native-format.js?v=20261229-moment';
 import {packSourcePattern,packSlot,validateHourIndex,expandHourBlock} from './hour-pack.js?v=20261227-uurblokken';
 const headers=new Map(),frames=new Map();
 const rangeHeaders=createFrameCache(32768,64,()=>256,async ({url,info,meta},signal,priority)=>{
@@ -112,6 +112,7 @@ export async function loadNativeFrame(step,run,target,signal,priority){
  if(raw.temperature_850hPa)f.t850=raw.temperature_850hPa[0];
  if(raw.snow_depth)f.sdep=Float32Array.from(raw.snow_depth[0],v=>Number.isFinite(v)&&v>=0?v*100:NaN);
  if(raw.zon){f.sun=Float32Array.from(raw.zon[0],v=>Number.isFinite(v)&&v>=0&&v<=60?v:NaN);f.sunSourceHours=1;f.sunPeriod=60;f.sunEstimated=false;}
+ if(raw.regen)f.rainNow=raw.regen[0];
  if(raw.radar){f.radar=raw.radar[0];f.radarKind=run.native.meta.parameters.radar.radarKind;}
  if(raw.wolkenbasis){const info=run.native.meta.parameters.wolkenbasis,data=cloudBaseData(raw.wolkenbasis[0],info);f.cloudBase=data.values;f.cloudBaseStatus=data.status;f.cloudBaseKind=info.kind;}
  if(raw.wind){[f.u,f.v]=raw.wind;f.ws=Float32Array.from(f.u,(u,i)=>Math.hypot(u,f.v[i])*3.6);}

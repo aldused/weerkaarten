@@ -1,10 +1,10 @@
-// Precipitation per quarter of an hour. Only ICON-D2-RUC publishes it. The other
+// Precipitation per quarter of an hour. The map has it for ICON-D2-RUC. The other
 // models keep their hourly amount for the hour that contains the quarter.
-import {HOUR,comparisonTimes} from './forecast-core.js?v=20261229-kwartier';
-import {exactRainGrid} from './rain-catalog.js?v=20261229-kwartier';
+import {HOUR,comparisonTimes} from './forecast-core.js?v=20261229-moment';
+import {exactRainGrid} from './rain-catalog.js?v=20261229-moment';
 export const QUARTER=HOUR/4;
 export const quarterModel='icond2ruc';
-export const quarterExplanation='ICON-RUC toont hier de gemiddelde neerslagintensiteit per kwartier, in mm/u: de hoeveelheid in dat kwartier maal vier. Regen, sneeuw en hagel tellen allemaal mee. De andere modellen leveren geen kwartieren; daar staat de neerslag van het hele uur waarin het kwartier valt. ECMWF kan een gemiddelde over 3 uur tonen; dat staat dan bij de kaart. Een korte bui ziet er per kwartier dus feller uit dan per uur. De tijd is steeds het einde van het tijdvak.';
+export const quarterExplanation='ICON-RUC toont hier de gemiddelde neerslagintensiteit per kwartier, in mm/u: de hoeveelheid in dat kwartier maal vier. Regen, sneeuw en hagel tellen allemaal mee. Voor de andere modellen zijn hier geen kwartieren; daar staat de neerslag van het hele uur waarin het kwartier valt. ECMWF kan een gemiddelde over 3 uur tonen; dat staat dan bij de kaart. Een korte bui ziet er per kwartier dus feller uit dan per uur. De tijd is steeds het einde van het tijdvak.';
 const BASE='https://harmonie-data.weerlab.nl/';
 
 export function quarterFeed(meta,etag,url,now=Date.now()){
@@ -32,16 +32,10 @@ export async function quarterCatalog(signal){
 }
 // Which source time belongs to a moment on the shared timeline.
 export const sourceTime=(feed,stamp)=>feed.quarter?stamp:Math.ceil(stamp/HOUR)*HOUR;
-export function quarterTimes(catalogs,keys,mode='common',now=Date.now()){
+export function quarterTimes(catalogs,keys,now=Date.now()){
  const quarter=keys.includes(quarterModel)&&catalogs[quarterModel];
- if(!quarter||!quarter.quarter)return comparisonTimes(catalogs,keys,mode,now);
- const own=quarter.runs[0].steps.map(s=>Date.parse(s.valid)).filter(t=>t>=Math.floor(now/QUARTER)*QUARTER);
- if(mode==='all')return own;
- // comparisonTimes works on whole hours, so ask it about the other models only.
- const others=keys.filter(k=>k!==quarterModel);
- if(!others.length)return own;
- const shared=new Set(comparisonTimes(catalogs,others,'common',now));
- return own.filter(t=>shared.has(sourceTime({},t)));
+ if(!quarter||!quarter.quarter)return comparisonTimes(catalogs,keys,now);
+ return quarter.runs[0].steps.map(s=>Date.parse(s.valid)).filter(t=>t>=Math.floor(now/QUARTER)*QUARTER);
 }
 export function leadText(ms){
  const minutes=Math.round(ms/60000),rest=minutes%60;
