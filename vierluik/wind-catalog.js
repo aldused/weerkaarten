@@ -1,6 +1,6 @@
 // Specialised wind products use the actual supplied raster and the same valid
 // hours as the already published regional run. Never promote a stale HR run.
-import {cloudTime,preferHighResolutionCloud} from './cloud-catalog.js?v=20261229-kaartstijl';
+import {cloudTime,preferHighResolutionCloud} from './cloud-catalog.js?v=20261229-wolken';
 const models={
  ecmwf:{meta:"ecmwf_native_canvas_meta.json",stem:"ecmwf_native"},
  harmonie:{meta:'harmonie_canvas_meta.json',stem:'harmonie',hr:true},

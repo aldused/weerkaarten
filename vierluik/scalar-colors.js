@@ -29,4 +29,4 @@ export const snowColors=['#f3f5f6','#e4f6ff','#cdefff','#b7e5ff','#9fddfc','#83c
 export const snowTicks=['0','','0,25','','1','','3','','7,5','','15','','30','','75','≥100'];
 export const band=(levels,v)=>Number.isFinite(v)&&v>=levels[0]?levels.findLastIndex(x=>v>=x):-1;
 export const scalarLayers=new Set(['t2m','td2m','windchill','t850','t500','vis','cloudBase','frz','sdep','sun','sunTotal','ptypeMap']);
-export const discreteRasterLayer=layer=>['ptypeMap','cloudBase','vis','sdep'].includes(layer);
+export const discreteRasterLayer=layer=>['ptypeMap','sdep'].includes(layer);

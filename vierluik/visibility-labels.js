@@ -1,8 +1,27 @@
-// Shared thresholds and colours: the map and both legends describe the same bins.
-export const visibilityLevels=[0,100,200,300,500,800,1000,1500,2000,3000,5000,10000,20000];
-export const visibilityColors=['#40165c','#672788','#88439c','#a954a4','#c27380','#db9564','#eec57e','#f3dea0','#dfdfa7','#bbcfa8','#8cc3bb','#b7dce5','#e7f1f7'];
-export const visibilityRanges=['<100 m','100–200 m','200–300 m','300–500 m','500–800 m','800 m–1 km','1–1,5 km','1,5–2 km','2–3 km','3–5 km','5–10 km','10–20 km','≥20 km'];
-export const visibilityTicks=['<100 m','','200 m','','500 m','','1 km','','2 km','','5 km','','≥20 km'];
+import {logScale} from './rain-scale.js?v=20261229-wolken';
+// Visibility colours, measured from the legend on woutervanbernebeek.nl
+// (29 December 2026): dark purple in dense fog, green around 5 km, white when clear.
+export const visibilityScale=logScale([50,100,200,500,1000,2000,5000,10000,20000],[
+ [50,'#2b0b5b'],[100,'#5d1ea6'],[150,'#8b2fc0'],[200,'#b13594'],[300,'#b21d33'],[500,'#dc402d'],[800,'#ee7635'],
+ [940,'#f4a844'],[1000,'#f5b949'],[1500,'#f2dc5c'],[2000,'#c4d65a'],[3000,'#7ec055'],[5000,'#5eb872'],
+ [7000,'#85cc98'],[8800,'#a6d9cd'],[10000,'#b3dee0'],[16000,'#e7f0f9'],[20000,'#f2f7fc'],[30000,'#f2f4f5']],
+ ['50 m','100 m','200 m','500 m','1 km','2 km','5 km','10 km','≥20 km']);
+// Short number for the map grid: 450, 8,1k, 24k (metres).
+export function shortMeters(meters){
+ if(!Number.isFinite(meters)||meters<0)return '';
+ const rounded=Math.round(meters/10)*10;
+ if(rounded<1000)return String(rounded);
+ const km=rounded/1000;
+ return (km<9.95?km.toFixed(1).replace('.',','):String(Math.round(km)))+'k';
+}
+// Distances and heights span three orders of magnitude. Blending their
+// logarithm keeps small fog patches visible next to 50 km cells.
+const logs=new WeakMap();
+export function logField(field){
+ if(!field)return field;
+ if(!logs.has(field))logs.set(field,Float32Array.from(field,v=>v>=0?Math.log(Math.max(10,v)):NaN));
+ return logs.get(field);
+}
 // Find actual grid minima so narrow fog patches receive labels before clear areas.
 export function visibilityMinima(values,grid,project,{width,height,font}){
   if(!values)return [];

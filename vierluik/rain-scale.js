@@ -10,7 +10,8 @@ function between(list,v){
  let k=list.findLastIndex(x=>v>=x);k=Math.max(0,Math.min(list.length-2,k));
  return [k,Math.max(0,Math.min(1,Math.log(v/list[k])/Math.log(list[k+1]/list[k])))];
 }
-function rainScale(ticks,stops){
+// Shared by every scale with unequal steps; `labels` replaces the plain numbers.
+export function logScale(ticks,stops,labels){
  const values=stops.map(s=>s[0]),colors=stops.map(s=>rgb(s[1]));
  const exact=v=>{const [k,f]=between(values,v);return colors[k].map((c,i)=>Math.round(c+(colors[k+1][i]-c)*f));};
  const low=Math.log2(values[0]),size=Math.ceil((Math.log2(values.at(-1))-low)*PER_OCTAVE)+1;
@@ -24,13 +25,13 @@ function rainScale(ticks,stops){
    const at=f=>'rgb('+exact(ticks[k]*(next/ticks[k])**f).join(',')+')';
    return Array.from({length:parts},(_,i)=>`${at((i+.5)/parts)} linear-gradient(90deg,${at(i/parts)},${at((i+1)/parts)})`);
   }),
-  ticks:ticks.map(v=>String(v).replace('.',','))
+  ticks:labels||ticks.map(v=>String(v).replace('.',','))
  };
 }
-export const intensityScale=rainScale([.1,.2,.5,1,2,5,10,20,50,100],[
+export const intensityScale=logScale([.1,.2,.5,1,2,5,10,20,50,100],[
  [.1,'#cbe7f8'],[.2,'#a3d1f2'],[.5,'#5ba8e6'],[1,'#2f7fd6'],[2,'#1f9e6a'],
  [5,'#8cd13a'],[10,'#f2d43a'],[20,'#f28a2e'],[50,'#d9262e'],[100,'#b02fd7']]);
-export const accumulationScale=rainScale([.1,.2,.5,1,2,5,10,20,50,100,200,400],[
+export const accumulationScale=logScale([.1,.2,.5,1,2,5,10,20,50,100,200,400],[
  [.1,'#e8f5fc'],[.15,'#d9edf9'],[.2,'#cbe6f7'],[.25,'#bfe0f6'],[.3,'#b4dbf4'],[.4,'#a3d2f1'],[.5,'#96ccf0'],
  [.6,'#8cc6ee'],[.8,'#73b6ea'],[1,'#5fa9e6'],[1.25,'#509ee1'],[1.5,'#4395dc'],[1.75,'#3a8fd7'],[2,'#3594bf'],
  [2.5,'#2d9a9c'],[3,'#2ba182'],[4,'#2fae5c'],[5,'#5abb4b'],[6,'#7cc63c'],[7,'#a2d03a'],[8,'#c3d838'],

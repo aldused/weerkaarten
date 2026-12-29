@@ -39,4 +39,16 @@ export function cloudLowFirstColor(high,middle,low){
 export const cloudLowFirstLegend=[
  ['Helder',0,0,0],['Hoog',100,0,0],['Midden voorop',100,100,0],['Laag voorop',100,100,100]
 ].map(([label,...values])=>[label,'rgb('+cloudLowFirstColor(...values).join(',')+')']);
-export const cloudLowFirstNote='Kijk van onderaf: lage bewolking (rood) heeft voorrang, dan midden (geel), dan hoog (blauw). Volledige lage bedekking maskeert de hogere lagen; bij gedeeltelijke bedekking mengen de kleuren. Dit is een kleurweergave van de drie afzonderlijke modelpercentages, geen berekening van het zicht of de totale bewolking. L/M/H-getallen blijven de echte bronpercentages.';
+export const cloudLowFirstNote='Kijk van onderaf: lage bewolking (rood) heeft voorrang, dan midden (geel), dan hoog (blauw). Volledige lage bedekking maskeert de hogere lagen; bij gedeeltelijke bedekking mengen de kleuren. Dit is een kleurweergave van de drie afzonderlijke modelpercentages, geen berekening van het zicht of de totale bewolking. De getallen zijn van boven naar beneden laag, midden en hoog: de echte bronpercentages.';
+
+// One cloud layer as a satellite view, after woutervanbernebeek.nl: white over
+// green land and dark sea. Measured there: full cover hides 94.5% of the map,
+// and partial cover is a little denser than proportional.
+export const cloudVeilAlpha=cover=>Number.isFinite(cover)?Math.round(255*.945*frac(cover)**.8):NaN;
+const veiled=(ground,cover)=>'rgb('+ground.map(v=>Math.round(v+(255-v)*cloudVeilAlpha(cover)/255)).join(',')+')';
+// Upper half: above land, lower half: above sea.
+export const cloudVeilLegend=Array.from({length:40},(_,i)=>{
+ const cover=(i+.5)*2.5,land=veiled([78,106,60],cover),sea=veiled([13,40,83],cover);
+ return `${land} linear-gradient(180deg,${land} 50%,${sea} 50%)`;
+});
+export const cloudVeilTicks=['0%','25%','50%','75%','100%'];

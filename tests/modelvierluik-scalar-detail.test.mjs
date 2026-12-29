@@ -39,5 +39,5 @@ test('gedeelde detaillegenda’s hebben geldige kleuren en meerdere klassen rond
  for(const layer of Object.keys(temperatureScales)){assert.equal(temperatureScales[layer].step,.5);assert.ok(temperatureLegend(layer).colors.length>100);assert.equal(temperatureColor(layer,NaN),null);}
  assert.notDeepEqual(temperatureColor('t2m',-.1),temperatureColor('t2m',.1));
  assert.equal(sunLevels.length,sunColors.length);assert.equal(snowLevels.length,snowColors.length);assert.equal(band(snowLevels,.3),2);assert.equal(band(sunLevels,NaN),-1);
- assert.equal(discreteRasterLayer('vis'),true);assert.equal(discreteRasterLayer('t2m'),false);
+ assert.equal(discreteRasterLayer('vis'),false);assert.equal(discreteRasterLayer('ptypeMap'),true);assert.equal(discreteRasterLayer('t2m'),false);
 });
