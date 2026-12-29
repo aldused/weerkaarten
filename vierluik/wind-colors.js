@@ -7,10 +7,17 @@ function ramp(stops,value){
  const [a,c]=stops[i-1],[b,d]=stops[i],f=(value-a)/(b-a);
  return toHex(hex(c).map((v,j)=>v+(hex(d)[j]-v)*f));
 }
-const mean=[[0,'#edf4fc'],[10,'#c5e5fa'],[20,'#8bd4ed'],[30,'#49b8be'],[40,'#55b384'],[50,'#98c15b'],[60,'#d4cc54'],[70,'#f3bb54'],[80,'#f3914f'],[90,'#e55d4a'],[100,'#d13b58'],[110,'#b52d71'],[120,'#90247e']];
-const gust=[[0,'#edf4fc'],[20,'#8bd4ed'],[35,'#38a6c1'],[50,'#62b88b'],[60,'#c3d66a'],[70,'#f9ce61'],[75,'#f5a444'],[85,'#e86a36'],[95,'#d33a49'],[105,'#b92967'],[125,'#782673'],[145,'#49205e'],[160,'#281840']];
-export const meanWindColors=Array.from({length:49},(_,i)=>ramp(mean,i*2.5));
-export const meanWindTicks=meanWindColors.map((_,i)=>i===48?'≥120':i%8===0?String(i*2.5):'');
-export const gustColors=Array.from({length:33},(_,i)=>ramp(gust,i*5));
-export const gustTicks=gustColors.map((_,i)=>i===32?'≥160':[0,4,8,12,15,18,22,26].includes(i)?String(i*5):'');
+// Measured from the legends on woutervanbernebeek.nl (29 December 2026), in km/h.
+// Gusts jump to red at 75 and to purple at 100 km/h: two stops on one value.
+const mean=[[0,'#f9fbfc'],[6.3,'#eaf0f8'],[9.3,'#d4e4f3'],[13.1,'#afd1ec'],[19.6,'#94d0d4'],[26.9,'#87cc99'],[34.8,'#60b874'],[41.8,'#7ec055'],[50.2,'#c6d75a'],[56,'#f0dc5c'],[62.7,'#f5b248'],[69.5,'#ef7d36'],[75,'#e4582f'],[79.3,'#db3e2c'],[87.9,'#b21e34'],[99.9,'#b23593'],[114.7,'#8b2fc0'],[129.9,'#5d1ea6'],[150,'#2b0b5b']];
+const gust=[[0,'#f9fbfc'],[5.8,'#ecf2f8'],[10.7,'#c8def0'],[12.9,'#b2d1ec'],[19.9,'#94d0d3'],[26.9,'#87cc99'],[34.7,'#60b874'],[42,'#80c055'],[50,'#c5d65a'],[57.8,'#f2dc5c'],[75,'#f39b3a'],
+ [75,'#ee6731'],[83.1,'#db332b'],[91.1,'#b7192c'],[100,'#8a0b26'],[100,'#ce68d8'],[112.1,'#a53dd0'],[125.6,'#7825ba'],[143.1,'#4f1798'],[180,'#22094a']];
+const perKmh=(stops,end)=>Array.from({length:end},(_,i)=>ramp(stops,i+.5));
+export const meanWindColors=perKmh(mean,150),gustColors=perKmh(gust,180);
+// Evenly spaced labels; the scale itself runs in equal steps too.
+export const meanWindTicks=['0','25','50','75','100','125','≥150'];
+export const gustTicks=['0','20','40','60','80','100','120','140','160','≥180'];
+// One colour per Beaufort force. The source legend starts at 1; calm takes the
+// lightest colour of the continuous scale.
+export const beaufortColors=['#f9fbfc','#e3ecf4','#cadef0','#a2d1e1','#8bceaf','#65bb79','#94c757','#f2dc5c','#f0873a','#d0362e','#b22c6d','#9731b1','#5e1ea7'];
 export const windBandIndex=(value,step,count)=>Math.max(0,Math.min(count-1,Math.floor(value/step)));

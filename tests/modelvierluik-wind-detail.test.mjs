@@ -4,7 +4,7 @@ import {windCatalog,exactWindGrid,regularWindFeed} from '../vierluik/wind-catalo
 import {validateFeed,comparisonTimes} from '../vierluik/forecast-core.js';
 import {nativeHeader,resampleNative} from '../vierluik/native-format.js';
 import {loadNativeFrame} from '../vierluik/native-loader.js';
-import {meanWindColors,meanWindTicks,gustColors,gustTicks,windBandIndex} from '../vierluik/wind-colors.js';
+import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors,windBandIndex} from '../vierluik/wind-colors.js';
 const g=(n_lat,n_lon)=>({n_lat,n_lon,lat_min:49,lat_max:56,lon_min:.5,lon_max:11.3});
 const low=g(195,186),high=g(390,372),run='2026-12-26T00:00:00Z',id='2026122600';
 function inputs(key='harmonie'){
@@ -63,10 +63,14 @@ test('native speed and gust magnitude convert m/s to km/h exactly; direction rem
  assert.equal(fields.ws[0],18);assert.ok(Math.abs(fields.gust[0]-46.8)<.001);assert.equal(fields.u[0],3);assert.equal(fields.v[0],4);assert.equal(fields.gustPeriod,1);
  }finally{globalThis.fetch=saved;}
 });
-test('detail scales contain exact consistent 2.5/5 km/u bands and distinguish gust thresholds',()=>{
- assert.equal(meanWindColors.length,49);assert.equal(gustColors.length,33);assert.equal(meanWindTicks.length,meanWindColors.length);assert.equal(gustTicks.length,gustColors.length);
- assert.equal(windBandIndex(74.99,5,33),14);assert.equal(windBandIndex(75,5,33),15);assert.notEqual(gustColors[14],gustColors[15]);assert.notEqual(gustColors[15],gustColors[16]);assert.equal(windBandIndex(160,5,33),32);
- assert.equal(windBandIndex(22.5,2.5,49),9);assert.equal(windBandIndex(200,2.5,49),48);assert.equal(exactWindGrid(g(390,372)).w,372);
+test('wind scales follow the measured colours per km/h, gusts jump at 75 and 100',()=>{
+ assert.equal(meanWindColors.length,150);assert.equal(gustColors.length,180);assert.equal(beaufortColors.length,13);
+ const rgb=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),gap=(a,b)=>Math.max(...rgb(a).map((v,i)=>Math.abs(v-rgb(b)[i])));
+ const gustAt=v=>gustColors[windBandIndex(v,1,180)];
+ assert.ok(gap(gustAt(74.99),gustAt(75))>30);assert.ok(gap(gustAt(99.99),gustAt(100))>100);assert.ok(gap(gustAt(73.99),gustAt(74))<8);
+ assert.equal(gustAt(250),gustColors[179]);assert.equal(windBandIndex(-1,1,150),0);
+ for(const [v,c] of [[35,'#60b874'],[56,'#f0dc5c'],[88,'#b21e35'],[115,'#8b2fc0']])assert.ok(gap(meanWindColors[v],c)<=6,v+' '+meanWindColors[v]);
+ assert.equal(beaufortColors[8],'#f0873a');assert.equal(exactWindGrid(g(390,372)).w,372);
 });
 
 test('ECMWF full geographic grid for wind and gust preserves run and original gust periods', async()=>{

@@ -1,6 +1,6 @@
 import {elevationLabels} from './height-levels.js';
-import {logScale} from './rain-scale.js?v=20261229-temp';
-import {visibilityScale} from './visibility-labels.js?v=20261229-temp';
+import {logScale} from './rain-scale.js?v=20261229-wind';
+import {visibilityScale} from './visibility-labels.js?v=20261229-wind';
 export {METERS_PER_FOOT} from './height-levels.js';
 // Visibility colours at a third of the distance, so that red means below about
 // 150 m (500 ft), ordinary low cloud is yellow and fair-weather cloud is green.
