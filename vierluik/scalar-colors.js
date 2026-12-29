@@ -11,6 +11,9 @@ const upper850=[[-46.25,'#d4b8f7'],[-37.5,'#b48ae9'],[-28.75,'#935ed8'],[-20,'#7
  [-5,'#26a269'],[-1.43,'#4dbf3c'],[2.14,'#a5da29'],[5.71,'#f5e21c'],[9.29,'#ffb11a'],[12.86,'#ff7414'],[16.43,'#e8331c'],[20,'#b50d2f'],[28.33,'#7d0c55'],[36.67,'#b5399f']];
 // Temperature at 500 hPa: again the same colours, with the jump to green at -25.
 const upper500=[-60,-55,-50,-45,-40,-37.5,-35,-32.5,-30,-27.5,-25-1e-6,-25,-20,-15,-10,-5,0,5,10].map((v,i)=>[v,air[i][1]]);
+// Relative humidity at 2 m, measured from the same source: red when dry, blue when
+// moist, one even blend from 0 to 100 percent.
+const humid=[[0,'#4d0505'],[20,'#8c0f0f'],[25,'#c4281e'],[30,'#e15830'],[35,'#d68f48'],[40,'#dbbd70'],[45,'#ece6a0'],[65,'#9fd8b8'],[85,'#3f94cf'],[100,'#2a3fa0']];
 const solar=[[0,'#65758a'],[5,'#939f9e'],[15,'#c6bd90'],[30,'#e7c56e'],[45,'#f7d75e'],[60,'#ffed50']];
 const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
 function blend(stops,value){
@@ -30,10 +33,19 @@ export function temperatureLegend(layer){
  const every=Math.round(.5/t.step);
  return {colors:t.colors.filter((_,i)=>i%every===0).map(css),ticks:labels.map(n=>String(n).replace('-','−'))};
 }
+const humidTable=table(0,100,.5,humid);
+export const humidityColor=v=>Number.isFinite(v)?humidTable.colors[Math.min(200,Math.max(0,Math.round(v*2)))]:null;
+export const humidityLegend={colors:humidTable.colors.filter((_,i)=>i%2===0).map(css),ticks:['0','10','20','30','40','50','60','70','80','90','100']};
+// Magnus formula over water, the usual definition for screen-level humidity.
+export function relativeHumidity(t,dew){
+ if(!Number.isFinite(t)||!Number.isFinite(dew))return NaN;
+ const e=x=>17.625*x/(243.04+x);
+ return Math.min(100,100*Math.exp(e(dew)-e(t)));
+}
 export const sunLevels=Array.from({length:13},(_,i)=>i*5);
 export const sunColors=sunLevels.map(v=>css(blend(solar,v)));
 export const sunRGB=sunLevels.map(v=>blend(solar,v));
 export const sunTicks=['0','','10','','20','','30','','40','','50','','60'];
 export const band=(levels,v)=>Number.isFinite(v)&&v>=levels[0]?levels.findLastIndex(x=>v>=x):-1;
-export const scalarLayers=new Set(['t2m','td2m','windchill','t850','t500','vis','cloudBase','frz','sdep','sun','sunTotal','ptypeMap']);
+export const scalarLayers=new Set(['t2m','td2m','rh','windchill','t850','t500','vis','cloudBase','frz','sdep','sun','sunTotal','ptypeMap']);
 export const discreteRasterLayer=layer=>layer==='ptypeMap';

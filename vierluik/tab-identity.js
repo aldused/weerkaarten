@@ -14,7 +14,7 @@
     visibility: ['#617454', '<path d="M4 16s5-8 12-8 12 8 12 8-5 8-12 8S4 16 4 16Z"/><circle cx="16" cy="16" r="3"/>']
   };
   const labels = {
-    weather:['Significant weer','weather'],t2m:['Temperatuur','temperature'],td2m:['Dauwpunt','temperature'],
+    weather:['Significant weer','weather'],t2m:['Temperatuur','temperature'],td2m:['Dauwpunt','temperature'],rh:['Luchtvochtigheid','rain'],
     windchill:['Gevoelstemperatuur','temperature'],t850:['Temperatuur 850 hPa','temperature'],t500:['Temperatuur 500 hPa','temperature'],
     rate:['Neerslag','rain'],rateQuarter:['Neerslag per kwartier','rain'],rainNow:['Regen, moment','rain'],ptot:['Neerslagsom','rain'],ptypeMap:['Neerslagtype','rain'],radar:['Modelradar','radar'],
     ws:['Windkracht','wind'],windDir:['Windrichting','wind'],gust:['Windstoten','gust'],

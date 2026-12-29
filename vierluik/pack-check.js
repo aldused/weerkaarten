@@ -31,7 +31,7 @@ export async function packsReady(feed,signal,fetcher=fetch){
  if(files.some(p=>p.gaps))return true;
  return (await Promise.all(files.map(p=>packReady(p,signal,fetcher)))).every(Boolean);
 }
-const standardFields={wind:['ws','u','v'],gust:['gustNative','ws','u','v'],rain:['rain'],rainSum:['ptot'],t2m:['t2m'],td2m:['td2m'],
+const standardFields={wind:['ws','u','v'],gust:['gustNative','ws','u','v'],rain:['rain'],rainSum:['ptot'],t2m:['t2m'],td2m:['td2m'],rh:['t2m','td2m'],
  windchill:['t2m','ws'],vis:['vis'],t850:['t850'],sdep:['sdep'],sun:['sun'],sunTotal:['sun']};
 // Only fall back when the standard map really has this layer for every hour.
 export const hasStandard=(standard,mode)=>!!standardFields[mode]&&standard.runs[0].steps.length>0&&

@@ -1,7 +1,7 @@
 
-import {cloudTime,preferHighResolutionCloud} from './cloud-catalog.js?v=20261229-laden';
+import {cloudTime,preferHighResolutionCloud} from './cloud-catalog.js?v=20261229-vocht';
 const sources={harmonie:'harmonie',harmonie46:'harmonie46',icond2:'icond2',icond2ruc:'icond2ruc',ecmwf:'ecmwf_native'};
-export const scalarFields={t2m:['temp'],td2m:['dauwpunt'],windchill:['temp','wind'],vis:['zicht'],t850:['temperature_850hPa'],sdep:['snow_depth'],sun:['zon'],sunTotal:['zon']};
+export const scalarFields={t2m:['temp'],td2m:['dauwpunt'],rh:['temp','dauwpunt'],windchill:['temp','wind'],vis:['zicht'],t850:['temperature_850hPa'],sdep:['snow_depth'],sun:['zon'],sunTotal:['zon']};
 export const isScalarMode=mode=>Object.hasOwn(scalarFields,mode);
 export function scalarGrid(g){
  if(!g||![g.lat_min,g.lat_max,g.lon_min,g.lon_max].every(Number.isFinite)||g.lat_min>=g.lat_max||g.lon_min>=g.lon_max||
@@ -9,7 +9,7 @@ export function scalarGrid(g){
  return {lon0:g.lon_min,lat0:g.lat_max,dx:(g.lon_max-g.lon_min)/(g.n_lon-1),dy:-(g.lat_max-g.lat_min)/(g.n_lat-1),w:g.n_lon,h:g.n_lat,nativeScalar:true};
 }
 export function regularScalarFeed(feed){return {...feed,grid:{...feed.grid,scalarFallback:true}};}
-const fieldsFor={t2m:['t2m'],td2m:['td2m'],windchill:['t2m','ws','windchill'],vis:['vis'],t850:['t850'],sdep:['sdep'],sun:['sun'],sunTotal:['sun']};
+const fieldsFor={t2m:['t2m'],td2m:['td2m'],rh:['t2m','td2m','rh'],windchill:['t2m','ws','windchill'],vis:['vis'],t850:['t850'],sdep:['sdep'],sun:['sun'],sunTotal:['sun']};
 export async function scalarCatalog(key,mode,standard,signal,options={}){
  const stem=sources[key],required=scalarFields[mode],hrModel=key==='harmonie'||key==='harmonie46';
  if(!stem||!required)return regularScalarFeed(standard);

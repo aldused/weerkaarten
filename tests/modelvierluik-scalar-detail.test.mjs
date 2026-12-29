@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {scalarCatalog,scalarGrid,regularScalarFeed} from '../vierluik/scalar-catalog.js';
-import {temperatureScales,temperatureColor,temperatureLegend,sunLevels,sunColors,band,discreteRasterLayer} from '../vierluik/scalar-colors.js';
+import {temperatureScales,temperatureColor,humidityColor,humidityLegend,relativeHumidity,temperatureLegend,sunLevels,sunColors,band,discreteRasterLayer} from '../vierluik/scalar-colors.js';
 import {snowScale} from '../vierluik/rain-scale.js';
 import {freezingColor,freezingLevels,freezingLegend} from '../vierluik/height-levels.js';
 const g=(n_lat=195,n_lon=186)=>({lat_min:49,lat_max:56.002,lon_min:.522,lon_max:11.281,n_lat,n_lon});
@@ -74,4 +74,14 @@ test('Freezing level runs smoothly from blue at the ground to red at 5000 m',()=
  assert.deepEqual(freezingColor(3000),[245,226,28]);assert.deepEqual(freezingColor(5000),[181,13,47]);assert.deepEqual(freezingColor(7000),freezingColor(5000));
  for(let m=0;m<5000;m+=10)freezingColor(m).forEach((c,i)=>assert.ok(Math.abs(c-freezingColor(m+10)[i])<=4,'jump at '+m));
  assert.equal(freezingLegend.length,101);assert.equal(freezingLevels.at(-1),5000);
+});
+test('Relative humidity follows from temperature and dew point, in the measured colours',()=>{
+ assert.equal(relativeHumidity(10,10),100);assert.equal(relativeHumidity(10,10.2),100);assert.ok(Number.isNaN(relativeHumidity(NaN,4)));
+ assert.ok(Math.abs(relativeHumidity(20,9.3)-50)<.3);assert.ok(Math.abs(relativeHumidity(0,-5)-69)<.6);
+ assert.deepEqual(humidityColor(0),[77,5,5]);assert.deepEqual(humidityColor(45),[236,230,160]);assert.deepEqual(humidityColor(100),[42,63,160]);assert.equal(humidityColor(NaN),null);
+ assert.equal(humidityLegend.colors.length,101);assert.equal(humidityLegend.ticks.length,11);
+});
+test('Humidity uses one shared grid for temperature and dew point',async()=>{
+ const f=await scalarCatalog('harmonie','rh',standard(),undefined,{...fixture().opt,preferHR:false});
+ assert.deepEqual(f.runs[0].native.fields,['temp','dauwpunt']);assert.equal(f.grid.h,195);
 });
