@@ -1,4 +1,4 @@
-import {logScale} from './rain-scale.js?v=20261229-nulgraden';
+import {logScale} from './rain-scale.js?v=20261229-laden';
 // Visibility colours, measured from the legend on woutervanbernebeek.nl
 // (29 December 2026): dark purple in dense fog, green around 5 km, white when clear.
 export const visibilityScale=logScale([50,100,200,500,1000,2000,5000,10000,20000],[
@@ -6,6 +6,12 @@ export const visibilityScale=logScale([50,100,200,500,1000,2000,5000,10000,20000
  [940,'#f4a844'],[1000,'#f5b949'],[1500,'#f2dc5c'],[2000,'#c4d65a'],[3000,'#7ec055'],[5000,'#5eb872'],
  [7000,'#85cc98'],[8800,'#a6d9cd'],[10000,'#b3dee0'],[16000,'#e7f0f9'],[20000,'#f2f7fc'],[30000,'#f2f4f5']],
  ['50 m','100 m','200 m','500 m','1 km','2 km','5 km','10 km','≥20 km']);
+// A visibility of exactly 0 m in every cell is an empty source file, not dense fog.
+export function noFalseFog(values){
+ let known=false;
+ for(const v of values)if(Number.isFinite(v)){if(v!==0)return values;known=true;}
+ return known?new Float32Array(values.length).fill(NaN):values;
+}
 // Short number for the map grid: 450, 8,1k, 24k (metres).
 export function shortMeters(meters){
  if(!Number.isFinite(meters)||meters<0)return '';

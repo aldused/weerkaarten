@@ -1,8 +1,8 @@
 // Use true high-resolution regional rain fields. Keep authoritative dates,
 // precipitation periods, model identity and missing-value handling intact.
-import {cloudTime} from './cloud-catalog.js?v=20261229-nulgraden';
-import {RainOutage,hasRainOutage,rainGaps} from './rain-gaps.js?v=20261229-nulgraden';
-import {exactWindGrid} from './wind-catalog.js?v=20261229-nulgraden';
+import {cloudTime} from './cloud-catalog.js?v=20261229-laden';
+import {RainOutage,hasRainOutage,rainGaps} from './rain-gaps.js?v=20261229-laden';
+import {exactWindGrid} from './wind-catalog.js?v=20261229-laden';
 const models={harmonie:'harmonie',harmonie46:'harmonie46',icond2:'icond2',icond2ruc:'icond2ruc'};
 export const hasRainRaster=key=>key==='ecmwf'||Object.hasOwn(models,key);
 export function exactRainGrid(g){

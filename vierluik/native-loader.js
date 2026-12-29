@@ -1,7 +1,8 @@
 import {createFrameCache} from './frame-cache.js?v=20261127-kaartbuffer';
-import {cloudBaseData} from './cloud-base.js?v=20261229-nulgraden';
-import {missingCells} from './rain-gaps.js?v=20261229-nulgraden';
-import {nativeHeader,resampleNative} from './native-format.js?v=20261229-nulgraden';
+import {cloudBaseData} from './cloud-base.js?v=20261229-laden';
+import {noFalseFog} from './visibility-labels.js?v=20261229-laden';
+import {missingCells} from './rain-gaps.js?v=20261229-laden';
+import {nativeHeader,resampleNative} from './native-format.js?v=20261229-laden';
 import {packSourcePattern,packSlot,validateHourIndex,expandHourBlock} from './hour-pack.js?v=20261227-uurblokken';
 const headers=new Map(),frames=new Map();
 const rangeHeaders=createFrameCache(32768,64,()=>256,async ({url,info,meta},signal,priority)=>{
@@ -79,6 +80,14 @@ async function field(name,step,run,target,magnitude,signal,priority){
  if(source.wholeFile){
   const packed=await packedHour(info,source,step,target,magnitude,signal,priority);
   if(packed)return packed;
+  // The largest sources are never fetched whole for one hour. Try the pack once
+  // more; if that fails too, the page refreshes itself and picks a lighter map.
+  if(signal&&info.highResolution&&packSourcePattern.test(info.file)){
+   noPack.delete(info.file+'|'+info.etag);
+   const again=await packedHour(info,source,step,target,magnitude,signal,priority);
+   if(again)return again;
+   throw Error('Uurpakket niet beschikbaar');
+  }
   const url=nativeUrl(info.file)+'?v='+encodeURIComponent(source.version)+'&etag='+encodeURIComponent(info.etag);
   const {buffer,header,size}=await wholeFiles(url,{url,info,meta:source.meta},signal,priority);
   const begin=16+step.nativeIndex*size;
@@ -109,6 +118,7 @@ export async function loadNativeFrame(step,run,target,signal,priority){
  const f={nativeSource:true,regional:true,gustPeriod:step.gustPeriod,rainSourceHours:step.rainSourceHours,windArrowsStandard:!!run.native.windArrowsStandard};
  for(const [source,dest] of [['temp','t2m'],['dauwpunt','td2m'],['neerslag','rain'],['cumul','ptot'],['zicht','vis'],['cloud_total','tcc'],['sneeuwhoogte','sdep']])if(raw[source])f[dest]=raw[source][0];
  if(['neerslag','cumul'].some(n=>raw[n]&&missingCells(run.native.meta.parameters[n].gaps,step.lead)))f.rainGaps=true;
+ if(f.vis)f.vis=noFalseFog(f.vis);
  if(raw.temperature_850hPa)f.t850=raw.temperature_850hPa[0];
  if(raw.snow_depth)f.sdep=Float32Array.from(raw.snow_depth[0],v=>Number.isFinite(v)&&v>=0?v*100:NaN);
  if(raw.zon){f.sun=Float32Array.from(raw.zon[0],v=>Number.isFinite(v)&&v>=0&&v<=60?v:NaN);f.sunSourceHours=1;f.sunPeriod=60;f.sunEstimated=false;}

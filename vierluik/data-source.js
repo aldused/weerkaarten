@@ -1,16 +1,21 @@
 import {nativeCatalog} from './native-catalog.js?v=20261226-regen';
-import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261229-nulgraden';
-import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261229-nulgraden';
-import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261229-nulgraden';
-import {significantCatalog} from './significant-catalog.js?v=20261229-nulgraden';
-import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261229-nulgraden';
-import {hasQuarters,quarterCatalog} from './quarter.js?v=20261229-nulgraden';
-import {hasMomentFile,momentCatalog,momentModels,momentMissing,momentFailed} from './rain-moment.js?v=20261229-nulgraden';
+import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261229-laden';
+import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261229-laden';
+import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261229-laden';
+import {significantCatalog} from './significant-catalog.js?v=20261229-laden';
+import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261229-laden';
+import {hasQuarters,quarterCatalog} from './quarter.js?v=20261229-laden';
+import {hasMomentFile,momentCatalog,momentModels,momentMissing,momentFailed} from './rain-moment.js?v=20261229-laden';
+import {hasStandard,packsReady} from './pack-check.js?v=20261229-laden';
 const nativeModels=new Set(['arome','ukv','gfs','iconeu']);
 const models=new Set(['harmonie','harmonie46','icond2','icond2ruc','ecmwf',...nativeModels]);
 export async function readCatalog(key,mode='standard',signal){
  if(!models.has(key))throw Error('Onbekend model');
- if(mode==='clouds'||mode==='cloudbase')return cloudCatalog(key,mode==='cloudbase'?'wolkenbasis':'bewolking',signal);
+ if(mode==='clouds'||mode==='cloudbase'){
+   const field=mode==='cloudbase'?'wolkenbasis':'bewolking',feed=await cloudCatalog(key,field,signal);
+   const fine=Object.values(feed.runs[0].native.meta.parameters).some(p=>p.highResolution);
+   return fine&&!await packsReady(feed,signal)?cloudCatalog(key,field,signal,false):feed;
+ }
  // Never fall back to an hourly sum here: an empty, labelled panel is honest.
  if(mode==='rainNow'){
    let momentUnavailable=momentMissing,outage;
@@ -40,17 +45,25 @@ export async function readCatalog(key,mode='standard',signal){
  const response=await fetch('https://data.weerlab.nl/modelkaarten-benelux/'+key+'/runs.json',{cache:'no-store',signal});
  if(!response.ok)throw Error('Modelserver tijdelijk niet bereikbaar');
  const standard=await response.json();
- if(mode==='significant')return significantCatalog(key,standard,signal);
- if(isScalarMode(mode)){try{return await scalarCatalog(key,mode,standard,signal);}catch(error){if(signal?.aborted)throw error;return regularScalarFeed(standard);}}
+ // Any error here selects the standard map, so a missing pack may simply throw.
+ const withPacks=async feed=>{
+  if(hasStandard(standard,mode)&&!await packsReady(feed,signal))throw Error('Uurpakket nog niet beschikbaar');
+  return feed;
+ };
+ if(mode==='significant'){
+  const ready=async pending=>{const feed=await pending;if(!await packsReady(feed,signal))throw Error('Uurpakket nog niet beschikbaar');return feed;};
+  return significantCatalog(key,standard,signal,{rain:(...a)=>ready(rainCatalog(...a)),cloud:(...a)=>ready(cloudCatalog(...a))});
+ }
+ if(isScalarMode(mode)){try{return await withPacks(await scalarCatalog(key,mode,standard,signal));}catch(error){if(signal?.aborted)throw error;return regularScalarFeed(standard);}}
  if(mode==='wind'||mode==='gust'){
   if(hasWindRaster(key)){
-   try{return await windCatalog(key,mode,standard,signal);}
+   try{return await withPacks(await windCatalog(key,mode,standard,signal));}
    catch(error){if(signal?.aborted)throw error;}
   }
   return regularWindFeed(standard);
  }
  if(['rain','rainSum','radar'].includes(mode)){
-  if(hasRainRaster(key)){try{return await rainCatalog(key,mode,standard,signal);}catch(error){
+  if(hasRainRaster(key)){try{return await withPacks(await rainCatalog(key,mode,standard,signal));}catch(error){
    if(signal?.aborted)throw error;
    if(error?.name==='RainOutage')return {...regularRainFeed(standard),rainUnavailable:error.message};
   }}

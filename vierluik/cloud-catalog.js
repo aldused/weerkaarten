@@ -1,4 +1,4 @@
-import {RainOutage,hasRainOutage} from './rain-gaps.js?v=20261229-nulgraden';
+import {RainOutage,hasRainOutage} from './rain-gaps.js?v=20261229-laden';
 const CLOUD_SOURCES={
  gfs:{meta:'gfs_native_canvas_meta.json',file:/^gfs-native\/\d{10}\/gfs_native_data_bewolking\.bin$/,liveRegional:true},
  iconeu:{meta:'icon_eu_native_canvas_meta.json',file:/^icon-eu-native\/\d{10}\/icon_eu_native_data_bewolking\.bin$/,liveRegional:true},
@@ -46,14 +46,14 @@ export function cloudTime(value){
  for(let i=0;i<3;i++){const p=Object.fromEntries(fmt.formatToParts(new Date(utc)).map(p=>[p.type,p.value]));const local=Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second);const correction=desired-local;if(!correction)return utc;utc+=correction;}
  throw Error('Lokale wolkentijd bestaat niet');
 }
-export function cloudCatalog(key,field='bewolking',signal){
+export function cloudCatalog(key,field='bewolking',signal,fine=preferHighResolutionCloud()){
  if(!['bewolking','wolkenbasis','cloud_total'].includes(field)||field==='cloud_total'&&key!=='ecmwf')throw Error('Onbekend wolkenveld');
- return singleFieldCatalog(key,field,signal);
+ return singleFieldCatalog(key,field,signal,fine);
 }
 export function radarCatalog(key,signal){
  return singleFieldCatalog(key,'radar',signal);
 }
-async function singleFieldCatalog(key,field,signal){
+async function singleFieldCatalog(key,field,signal,fine=false){
  const config=CLOUD_SOURCES[key],base=field==='wolkenbasis',radar=field==='radar',total=field==='cloud_total';
  const filePattern=radar?RADAR_FILES[key]:base?CLOUD_BASE_FILES[key]:total?/^ecmwf-native\/\d{10}\/ecmwf_native_data_cloud_total\.bin$/:config?.file;
  if(!config||(radar&&!filePattern))throw Error('Onbekende modelbron');
@@ -64,7 +64,7 @@ async function singleFieldCatalog(key,field,signal){
  let info=meta.parameters?.[field],highResolution=false;
  const hr=meta.parameters?.[field+'_hr'];
  const hrName=field==='bewolking'?CLOUD_HR_FILES[key]:base&&['harmonie','harmonie46'].includes(key)?key+'_native_wolkenbasis.bin':null;
- if(hr&&hrName&&preferHighResolutionCloud()&&hr.file===hrName&&hr.components===(base?1:3)&&exactCloudGrid(hr.grid)){
+ if(hr&&hrName&&fine&&hr.file===hrName&&hr.components===(base?1:3)&&exactCloudGrid(hr.grid)){
   try{
    const header=await fetch('https://harmonie-data.weerlab.nl/'+hr.file,{method:'HEAD',cache:'no-store',signal});
    if(header.ok&&header.headers.get('ETag')){info=hr;highResolution=true;}

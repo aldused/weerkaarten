@@ -1,18 +1,19 @@
 import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261226-overige';
-import {elevationLabels,freezingLevels,freezingLegend} from './height-levels.js?v=20261229-nulgraden';
-import {readCatalog} from './data-source.js?v=20261229-nulgraden';
+import {elevationLabels,freezingLevels,freezingLegend} from './height-levels.js?v=20261229-laden';
+import {readCatalog} from './data-source.js?v=20261229-laden';
+import {avoidPacks} from './pack-check.js?v=20261229-laden';
 import {moveCard,normalizeCardOrder} from './card-order.js';
-import {visibilityScale} from './visibility-labels.js?v=20261229-nulgraden';
-import {runStatus} from './run-status.js?v=20261229-nulgraden';
-import {intensityScale,accumulationScale,snowScale} from './rain-scale.js?v=20261229-nulgraden';
-import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261229-nulgraden';
-import {momentExplanation,momentTime} from './rain-moment.js?v=20261229-nulgraden';
-import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261229-nulgraden';
-import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261229-nulgraden';
-import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261229-nulgraden';
-import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261229-nulgraden';
+import {visibilityScale} from './visibility-labels.js?v=20261229-laden';
+import {runStatus} from './run-status.js?v=20261229-laden';
+import {intensityScale,accumulationScale,snowScale} from './rain-scale.js?v=20261229-laden';
+import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261229-laden';
+import {momentExplanation,momentTime} from './rain-moment.js?v=20261229-laden';
+import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261229-laden';
+import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261229-laden';
+import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261229-laden';
+import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261229-laden';
 import {precipitationColors,significantColorType} from './precipitation-type.js?v=20261214-blauwe-neerslag';
 'use strict';
 const $ = id => document.getElementById(id);
@@ -51,15 +52,15 @@ const definitions = {...Object.fromEntries(cards.map(c=>[c.model,{...c}])),
 const cloudRamp=which=>Array.from({length:11},(_,i)=>'rgb('+cloudColor(...[0,1,2].map(n=>n===which?i*10:0)).join(',')+')');
 const isCloudLayer=layer=>['clouds','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow'].includes(layer);
 const isWindLayer=layer=>['ws','windDir','gust'].includes(layer);
-import {temperatureLegend,sunColors,sunTicks,scalarLayers} from './scalar-colors.js?v=20261229-nulgraden';
-import {isScalarMode} from './scalar-catalog.js?v=20261229-nulgraden';
-import {significantTicks,significantCloudColors,significantShades} from './significant-detail.js?v=20261229-nulgraden';
+import {temperatureLegend,sunColors,sunTicks,scalarLayers} from './scalar-colors.js?v=20261229-laden';
+import {isScalarMode} from './scalar-catalog.js?v=20261229-laden';
+import {significantTicks,significantCloudColors,significantShades} from './significant-detail.js?v=20261229-laden';
 const isRainLayer=layer=>['rate','rateQuarter','rainNow','radar','ptot'].includes(layer);
 const rainWindowHours=()=>Number($('rain-window').value);
 const catalogModeFor=layer=>layer==='ptot'&&isShortSum(rainWindowHours())?'rain':['weather','ptypeMap'].includes(layer)?'significant':layer==='rate'?'rain':layer==='rateQuarter'?'rainQuarter':layer==='rainNow'?'rainNow':layer==='ptot'?'rainSum':layer==='gust'?'gust':isWindLayer(layer)?'wind':layer==='radar'?'radar':layer==='cloudBase'?'cloudbase':isCloudLayer(layer)?'clouds':isScalarMode(layer)?layer:'standard';
-import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors} from './wind-colors.js?v=20261229-nulgraden';
-import {QUARTER,hasQuarters,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261229-nulgraden';
-import {isShortSum} from './rain-sum.js?v=20261229-nulgraden';
+import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors} from './wind-colors.js?v=20261229-laden';
+import {QUARTER,hasQuarters,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261229-laden';
+import {isShortSum} from './rain-sum.js?v=20261229-laden';
 const layers={cloudBase:'Wolkenbasis',clouds:'Bewolking H/M/L',cloudLowFirst:'Bewolking L/M/H',cloudRgb:'Wolkenlagen (RGB)',cloudHigh:'Hoge bewolking',cloudMiddle:'Middelbare bewolking',cloudLow:'Lage bewolking',vis:'Zicht',td2m:'Dauwpunt',windchill:'Gevoelstemperatuur',rate:'Neerslag',rateQuarter:'Neerslag per kwartier',rainNow:'Regen, moment',radar:'Modelradar',weather:'Significant weer',t2m:'Temperatuur',ws:'Windkracht',windDir:'Windrichting',gust:'Windstoten',ptot:'Neerslagsom',ptypeMap:'Neerslagtype',t850:'Temperatuur 850 hPa',t500:'Temperatuur 500 hPa',frz:'0 °C-niveau',sdep:'Sneeuwhoogte',sun:'Zonduur',sunTotal:'Zonuren · dagsom'};
 const units={cloudBase:'m / ft',clouds:'%',cloudLowFirst:'%',cloudRgb:'%',cloudHigh:'%',cloudMiddle:'%',cloudLow:'%',vis:'m / km',td2m:'°C',windchill:'°C',rate:'mm/u',rateQuarter:'mm/u',rainNow:'mm/u',radar:'dBZ',weather:'°C / mm/u',t2m:'°C',t850:'°C',t500:'°C',ws:'Bft',windDir:'10 m',gust:'km/u',ptot:'mm',frz:'m / ft',sdep:'cm',sun:'min/uur',sunTotal:'uur',ptypeMap:''};
 const MODEL_KEYS=Object.keys(definitions);
@@ -212,6 +213,11 @@ async function prepareSelection(version,cached=false){
      renderLegend();
    }
    clearBusy();
+   if(results.some(result=>result.failed)){
+     results.forEach((result,i)=>{if(result.failed)avoidPacks(selections[i].feed);});
+     scheduleRecovery();
+   }
+   else{recoveries=0;clearTimeout(recoveryTimer);}
    warmFrames(selections);
    if(state.playing)scheduleNext();
  }catch(error){
@@ -401,7 +407,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261229-nulgraden';
+const MAP_URL='map.html?v=20261229-laden';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -435,7 +441,7 @@ function buildCards(){
      frame.addEventListener('load',loaded);loaded();
    });
    $(`model-${i}`).addEventListener('change',e=>{const prior=currentTime().getTime();const previous=c.model;c.model=e.target.value;
-     try{updateComparison(prior,false);if(refreshing){refreshing.controller.abort();refreshing=null;refreshCatalogs();}}
+     try{updateComparison(prior,false);if(refreshing){refreshing.controller.abort();refreshing=null;refreshCatalogs();}else if(Date.now()-(checkedAt.get(c.model)||0)>AUTO_REFRESH)refreshCatalogs();}
      catch(error){c.model=previous;e.target.value=previous;showToast(error.message);}});
    $(`card-${i}`).querySelector('.card-expand').addEventListener('click',()=>toggleFocus(i));
    attachCardReordering($('card-'+i).querySelector('.card-header'),i);
@@ -822,6 +828,25 @@ document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if
 document.addEventListener('keydown',e=>{if(['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName)||document.querySelector('dialog[open]'))return;if(e.key==='Escape'){const card=document.querySelector('.map-card.focused');if(card)toggleFocus(Number(card.id.split('-')[1]));}else if(e.key==='ArrowLeft'){e.preventDefault();stop();setTime(state.index-1,{debounce:24});}else if(e.key==='ArrowRight'){e.preventDefault();stop();setTime(state.index+1,{debounce:24});}else if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();togglePlay();}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();cancelWarm();}});
 
+// The page follows new model runs by itself. File names stay the same between runs,
+// so a map that fails right after a new run only needs the current run index.
+const AUTO_REFRESH=3*60*1000,RECOVERY_DELAYS=[1000,5000,15000,30000,60000];
+const checkedAt=new Map();
+let recoveries=0,recoveryTimer,lastRefresh=Date.now();
+function autoRefresh(){
+ if(document.hidden||refreshing)return;
+ if(activeLoad||cardDrag){clearTimeout(recoveryTimer);recoveryTimer=setTimeout(autoRefresh,2000);return;}
+ refreshCatalogs();
+}
+function scheduleRecovery(){
+ clearTimeout(recoveryTimer);
+ recoveryTimer=setTimeout(autoRefresh,RECOVERY_DELAYS[Math.min(recoveries++,RECOVERY_DELAYS.length-1)]);
+}
+setInterval(()=>{if(Date.now()-lastRefresh>=AUTO_REFRESH)autoRefresh();},30000);
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&(Date.now()-lastRefresh>=60000||!state.catalogs||document.querySelector('.card-time.error')))autoRefresh();
+});
+
 let refreshing=null,lastSignature='',optionalLoad=null,optionalTimer;
 function fetchFeeds(keys,mode,signal){
  return Promise.allSettled(keys.map(async key=>{
@@ -837,6 +862,7 @@ function refreshOptions(mode,selected,controller){
    const results=await fetchFeeds(MODEL_KEYS.filter(key=>!selected.includes(key)),mode,controller.signal);
    if(controller.signal.aborted||state.catalogMode!==mode||optionalLoad!==controller)return;
    const feeds=Object.fromEntries(results.filter(r=>r.status==='fulfilled').map(r=>r.value));
+   for(const key of Object.keys(feeds))checkedAt.set(key,Date.now());
    const chosen=[...new Set(cards.map(c=>c.model))];
    state.catalogs={...feeds,...Object.fromEntries(chosen.map(key=>[key,state.catalogs[key]]))};
    document.querySelectorAll('.model-select option').forEach(option=>{option.disabled=!state.catalogs[option.value];});
@@ -847,7 +873,7 @@ async function refreshCatalogs(){
  const mode=catalogModeFor(state.layer);
  if(refreshing?.mode===mode)return refreshing.promise;
  refreshing?.controller.abort();optionalLoad?.abort();clearTimeout(optionalTimer);
- const controller=new AbortController();
+ const controller=new AbortController();lastRefresh=Date.now();
  const selected=[...new Set(cards.map(c=>c.model))];
  $('refresh-data').disabled=true;
  const promise=(async()=>{
@@ -857,6 +883,7 @@ async function refreshCatalogs(){
    const unavailable=results.findIndex(r=>r.status==='rejected');
    if(unavailable>=0)throw Error(definitions[selected[unavailable]].name+': '+results[unavailable].reason?.message);
    const catalogs=Object.fromEntries(results.map(r=>r.value));
+   for(const key of selected)checkedAt.set(key,Date.now());
    const signature=mode+JSON.stringify(selected.map(k=>[k,catalogs[k].updated,catalogs[k].runs[0].id]));
    const step=isQuarter()?QUARTER:HOUR;
    const stamp=state.followNow?Math.floor(Date.now()/step)*step:(state.times[state.index]??savedTime);
@@ -875,7 +902,7 @@ async function refreshCatalogs(){
    $('snapshot-info').dataset.checkedAt=new Date().toISOString();$('snapshot-info').textContent='Live · gecontroleerd '+timeFormatter.format(new Date());$('snapshot-info').classList.remove('error');$('snapshot-info').title='Handmatig verversen; modelruns staan boven de kaarten.';
   }catch(error){
    if(controller.signal.aborted)return;
-   clearBusy();
+   clearBusy();scheduleRecovery();
    $('snapshot-info').textContent='Verversen mislukt · probeer opnieuw';$('snapshot-info').classList.add('error');$('snapshot-info').title=error.message;
    if(!state.catalogs){
      $('maps').innerHTML='<p class="feed-error">De actuele modelgegevens zijn tijdelijk niet bereikbaar. Gebruik de verversknop om opnieuw te proberen. <button id="reset-tab">Standaardkaarten herstellen</button></p>';
