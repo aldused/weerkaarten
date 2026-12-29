@@ -12,7 +12,9 @@ test('visibility equals the measured colours, from fog to clear',()=>{
  assert.equal(visibilityScale.ticks.length,9);assert.equal(visibilityScale.legend.length,128);
 });
 test('cloud base: red is very low, ordinary stratus yellow, fair-weather cloud green',()=>{
- for(const v of cloudBaseLevels)near(cloudBaseScale.color(v),visibilityScale.color(v*3),4,v);
+ assert.deepEqual(cloudBaseLevels,[30,50,100,200,500,1000,2000,6000]);
+ for(const [v,hex] of cloudBaseScale.stops)near(cloudBaseScale.color(v),rgb(hex),4,v);
+ near(cloudBaseScale.color(0),rgb('#2b0b5b'),0,0);near(cloudBaseScale.color(9000),rgb('#eff4fa'),1,9000);
  const [low,stratus,cumulus]=[120,450,1500].map(cloudBaseScale.color);
  assert.ok(low[0]>150&&low[1]<80);assert.ok(stratus[0]>200&&stratus[1]>180);assert.ok(cumulus[1]>cumulus[0]&&cumulus[1]>cumulus[2]);
  assert.equal(cloudBaseScale.legend.length,(cloudBaseLevels.length-1)*16);

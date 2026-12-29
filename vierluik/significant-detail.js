@@ -1,6 +1,6 @@
 // Independent source grids: retain categorical precipitation data, and never
 // substitute zero for missing data or extrapolate beyond a source raster.
-import {precipitationColors} from './precipitation-type.js?v=20261214-blauwe-neerslag';
+import {fillRain,precipitationColors} from './precipitation-type.js?v=20261229-basis';
 export const significantLevels=[.05,.1,.2,.3,.5,.75,1,1.5,2,3,5,8,12,20,40];
 export const significantTicks=significantLevels.map((v,i)=>i===14?'≥40':[0,2,4,6,8,10,12].includes(i)?String(v).replace('.',','):'');
 export const significantCloudColors=['#fafaf8','#eceeee','#d9dcdf','#c5cacf','#b0b7be'];
@@ -44,7 +44,7 @@ function remap(a,g,target,nearest=false){
 export function combineSignificant(base,grid,rain,cloud){
  const target=rain?.grid||cloud?.grid||grid,n=target.w*target.h,out={...base,significantGrid:target};
  for(const k of ['t2m','td2m','u','v','ws','gust','vis','msl','tcc'])if(base[k])out[k]=remap(base[k],grid,target);
- const standardRate=remap(base.rate,grid,target,true),standardKind=remap(base.precipKind,grid,target,true);
+ const standardRate=remap(base.rate,grid,target,true),standardKind=remap(base.precipKind,grid,target,true),modelKind=remap(base.phase,grid,target,true);
  const rr=rain&&remap(rain.fields.rate,rain.grid,target,true);
  let cc=cloud&&remap(cloud.fields.tcc,cloud.grid,target);
  // The regional layered-cloud estimate is only an alternative when the actual
@@ -67,10 +67,12 @@ export function combineSignificant(base,grid,rain,cloud){
   const r=rr?rr[i]:originalRain.some(a=>Number.isFinite(a[i]))?standardRate?.[i]:NaN;
   out.rate[i]=Number.isFinite(r)&&r>=0?r:NaN;
   if(out.rate[i]<.05||!Number.isFinite(out.rate[i]))continue;
-  const phase=standardKind?.[i];
-  const known=Number.isInteger(phase)&&phase>=1&&phase<=9&&phase!==8&&phase!==7&&standardRate?.[i]>=.045;
-  out.precipKind[i]=known?phase:8;
-  out.precipKindSource[i]=known?1:0;
+  const usable=p=>Number.isInteger(p)&&p>=1&&p<=9&&p!==8&&p!==7;
+  // The amount covers a whole period: keep the model type where the moment itself is dry.
+  const phase=usable(modelKind?.[i])?modelKind[i]:standardRate?.[i]>=.045?standardKind?.[i]:0;
+  const known=usable(phase);
+  out.precipKind[i]=known?phase:fillRain(8,out.t2m?.[i],out.td2m?.[i]);
+  out.precipKindSource[i]=known?1:out.precipKind[i]===8?0:2;
   out.strength[i]=significantBand(out.rate[i]);
  }
  out.rain=out.rate;out.ptypeMap=out.precipKind;

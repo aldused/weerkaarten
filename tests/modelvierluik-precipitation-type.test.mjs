@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {gzipSync} from 'node:zlib';
-import {precipitationKind, precipitationLegend, precipitationColors, precipitationShades} from '../vierluik/precipitation-type.js';
+import {precipitationKind, modelPhase, fillRain, precipitationLegend, precipitationColors, precipitationShades} from '../vierluik/precipitation-type.js';
 
 const native = {ptypeSource: 'knmi-p1-surface-hour', keys: ['ptype']};
 const dwd = {ptypeSource: 'dwd-ww-surface-hour', keys: ['ptype']};
@@ -16,6 +16,7 @@ test('HARMONIE toont alleen neerslagtypen die uit de bronvelden volgen', () => {
     assert.equal(precipitationKind(model, native, 9, 1, 0, 0, 0), 9);
     assert.equal(precipitationKind(model, native, undefined, 1, 0, 0, 0), 8);
     assert.deepEqual(precipitationLegend(model, old, true).types, [8]);
+    assert.deepEqual(precipitationLegend(model, old, true, true).types, [1, 8]);
     assert.ok(precipitationLegend(model, native, true).types.includes(9));
   }
 });
@@ -27,6 +28,7 @@ test('ICON-D2 en ICON-D2-RUC vereisen de DWD-bron', () => {
     assert.equal(precipitationKind(model, dwd, 1, 1, 0, 0, 0), 1);
     assert.equal(precipitationKind(model, dwd, 5, 1, 0, 0, 0), 5);
     assert.deepEqual(precipitationLegend(model, old, true).types, [8]);
+    assert.deepEqual(precipitationLegend(model, old, true, true).types, [1, 8]);
     assert.match(precipitationLegend(model, dwd, true).description, /DWD/);
   }
 });
@@ -45,7 +47,7 @@ test('Beide kaartweergaven blokkeren oudere sneeuwcodes zonder modelbron', async
     assert.notEqual(start, -1, file);
     const decoder = html.slice(start, html.indexOf('\n}', start) + 2);
     const decode = runInNewContext(`${decoder}\ndecodeFrame`, {
-      atob, Blob, DecompressionStream, Response, precipitationKind,
+      atob, Blob, DecompressionStream, Response, precipitationKind, modelPhase,
       models: {harmonie: {grid}, icond2: {grid}},
       intensity: [.05, .2, .5, 1, 2, 5, 10],
       sunHours: () => 1,
@@ -74,4 +76,23 @@ test('neerslag zonder type krijgt een niet-grijze eigen schaal', () => {
   assert.notDeepEqual(precipitationShades[8], precipitationShades[1]);
   assert.equal(precipitationKind('harmonie46', old, 8, .2, 0, 0, 0), 8);
   assert.match(precipitationLegend('harmonie46', old, true).description, /Groenblauw/);
+});
+
+test('zonder modeltype is neerslag duidelijk boven nul regen en rond nul onbekend', () => {
+  assert.equal(fillRain(8, 9, 8), 1);
+  assert.equal(fillRain(8, 5, NaN), 1);
+  assert.equal(fillRain(8, 3, -2), 8);
+  assert.equal(fillRain(8, -1, -2), 8);
+  assert.equal(fillRain(8, NaN, 8), 8);
+  assert.equal(fillRain(2, 9, 8), 2);
+});
+
+test('het modeltype blijft bekend waar het op dat moment droog is', () => {
+  assert.equal(modelPhase('ecmwf', old, 1), 1);
+  assert.equal(modelPhase('ecmwf', old, 7), 5);
+  assert.equal(modelPhase('ecmwf', old, 0), 0);
+  assert.equal(modelPhase('ecmwf', old, 255), 0);
+  assert.equal(modelPhase('harmonie46', old, 2), 0);
+  assert.equal(modelPhase('icond2', dwd, 8), 0);
+  assert.equal(modelPhase('icond2', dwd, 2), 2);
 });
