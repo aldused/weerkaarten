@@ -16,7 +16,7 @@
   const labels = {
     weather:['Significant weer','weather'],t2m:['Temperatuur','temperature'],td2m:['Dauwpunt','temperature'],
     windchill:['Gevoelstemperatuur','temperature'],t850:['Temperatuur 850 hPa','temperature'],t500:['Temperatuur 500 hPa','temperature'],
-    rate:['Neerslag','rain'],rainNow:['Regen, moment','rain'],ptot:['Neerslagsom','rain'],ptypeMap:['Neerslagtype','rain'],radar:['Modelradar','radar'],
+    rate:['Neerslag','rain'],rateQuarter:['Neerslag per kwartier','rain'],rainNow:['Regen, moment','rain'],ptot:['Neerslagsom','rain'],ptypeMap:['Neerslagtype','rain'],radar:['Modelradar','radar'],
     ws:['Windkracht','wind'],windDir:['Windrichting','wind'],gust:['Windstoten','gust'],
     cloudBase:['Wolkenbasis','cloud'],clouds:['Bewolking','cloud'],cloudLowFirst:['Bewolking L/M/H','cloud'],cloudRgb:['Wolkenlagen','cloud'],
     cloudHigh:['Hoge bewolking','cloud'],cloudMiddle:['Middelbare bewolking','cloud'],cloudLow:['Lage bewolking','cloud'],

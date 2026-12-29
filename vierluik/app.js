@@ -2,17 +2,17 @@ import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261226-overige';
 import {elevationLabels,freezingLevels,freezingColors} from './height-levels.js?v=20261226-overige';
-import {readCatalog} from './data-source.js?v=20261229-wolken';
+import {readCatalog} from './data-source.js?v=20261229-kwartier';
 import {moveCard,normalizeCardOrder} from './card-order.js';
-import {visibilityScale} from './visibility-labels.js?v=20261229-wolken';
-import {runStatus} from './run-status.js?v=20261229-wolken';
-import {intensityScale,accumulationScale} from './rain-scale.js?v=20261229-wolken';
-import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261229-wolken';
-import {momentExplanation} from './rain-moment.js?v=20261229-wolken';
-import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261229-wolken';
-import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261229-wolken';
-import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261229-wolken';
-import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261128-uurbestanden';
+import {visibilityScale} from './visibility-labels.js?v=20261229-kwartier';
+import {runStatus} from './run-status.js?v=20261229-kwartier';
+import {intensityScale,accumulationScale} from './rain-scale.js?v=20261229-kwartier';
+import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261229-kwartier';
+import {momentExplanation} from './rain-moment.js?v=20261229-kwartier';
+import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261229-kwartier';
+import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261229-kwartier';
+import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261229-kwartier';
+import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261229-kwartier';
 import {precipitationColors,significantColorType} from './precipitation-type.js?v=20261214-blauwe-neerslag';
 'use strict';
 const $ = id => document.getElementById(id);
@@ -51,16 +51,17 @@ const definitions = {...Object.fromEntries(cards.map(c=>[c.model,{...c}])),
 const cloudRamp=which=>Array.from({length:11},(_,i)=>'rgb('+cloudColor(...[0,1,2].map(n=>n===which?i*10:0)).join(',')+')');
 const isCloudLayer=layer=>['clouds','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow'].includes(layer);
 const isWindLayer=layer=>['ws','windDir','gust'].includes(layer);
-import {temperatureLegend,sunColors,sunTicks,snowColors,snowTicks,scalarLayers} from './scalar-colors.js?v=20261229-wolken';
-import {isScalarMode} from './scalar-catalog.js?v=20261229-wolken';
-import {significantTicks,significantCloudColors,significantShades} from './significant-detail.js?v=20261229-wolken';
-const isRainLayer=layer=>['rate','rainNow','radar','ptot'].includes(layer);
+import {temperatureLegend,sunColors,sunTicks,snowColors,snowTicks,scalarLayers} from './scalar-colors.js?v=20261229-kwartier';
+import {isScalarMode} from './scalar-catalog.js?v=20261229-kwartier';
+import {significantTicks,significantCloudColors,significantShades} from './significant-detail.js?v=20261229-kwartier';
+const isRainLayer=layer=>['rate','rateQuarter','rainNow','radar','ptot'].includes(layer);
 const rainWindowHours=()=>Number($('rain-window').value);
-const catalogModeFor=layer=>layer==='ptot'&&isShortSum(rainWindowHours())?'rain':['weather','ptypeMap'].includes(layer)?'significant':layer==='rate'?'rain':layer==='rainNow'?'rainNow':layer==='ptot'?'rainSum':layer==='gust'?'gust':isWindLayer(layer)?'wind':layer==='radar'?'radar':layer==='cloudBase'?'cloudbase':isCloudLayer(layer)?'clouds':isScalarMode(layer)?layer:'standard';
+const catalogModeFor=layer=>layer==='ptot'&&isShortSum(rainWindowHours())?'rain':['weather','ptypeMap'].includes(layer)?'significant':layer==='rate'?'rain':layer==='rateQuarter'?'rainQuarter':layer==='rainNow'?'rainNow':layer==='ptot'?'rainSum':layer==='gust'?'gust':isWindLayer(layer)?'wind':layer==='radar'?'radar':layer==='cloudBase'?'cloudbase':isCloudLayer(layer)?'clouds':isScalarMode(layer)?layer:'standard';
 import {meanWindColors,meanWindTicks,gustColors,gustTicks} from './wind-colors.js?v=20261226-winddetail';
-import {isShortSum} from './rain-sum.js?v=20261229-wolken';
-const layers={cloudBase:'Wolkenbasis',clouds:'Bewolking H/M/L',cloudLowFirst:'Bewolking L/M/H',cloudRgb:'Wolkenlagen (RGB)',cloudHigh:'Hoge bewolking',cloudMiddle:'Middelbare bewolking',cloudLow:'Lage bewolking',vis:'Zicht',td2m:'Dauwpunt',windchill:'Gevoelstemperatuur',rate:'Neerslag',rainNow:'Regen, moment',radar:'Modelradar',weather:'Significant weer',t2m:'Temperatuur',ws:'Windkracht',windDir:'Windrichting',gust:'Windstoten',ptot:'Neerslagsom',ptypeMap:'Neerslagtype',t850:'Temperatuur 850 hPa',t500:'Temperatuur 500 hPa',frz:'0 °C-niveau',sdep:'Sneeuwhoogte',sun:'Zonduur',sunTotal:'Zonuren · dagsom'};
-const units={cloudBase:'m / ft',clouds:'%',cloudLowFirst:'%',cloudRgb:'%',cloudHigh:'%',cloudMiddle:'%',cloudLow:'%',vis:'m / km',td2m:'°C',windchill:'°C',rate:'mm/u',rainNow:'mm/u',radar:'dBZ',weather:'°C / mm/u',t2m:'°C',t850:'°C',t500:'°C',ws:'Bft',windDir:'10 m',gust:'km/u',ptot:'mm',frz:'m / ft',sdep:'cm',sun:'min/uur',sunTotal:'uur',ptypeMap:''};
+import {QUARTER,quarterModel,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261229-kwartier';
+import {isShortSum} from './rain-sum.js?v=20261229-kwartier';
+const layers={cloudBase:'Wolkenbasis',clouds:'Bewolking H/M/L',cloudLowFirst:'Bewolking L/M/H',cloudRgb:'Wolkenlagen (RGB)',cloudHigh:'Hoge bewolking',cloudMiddle:'Middelbare bewolking',cloudLow:'Lage bewolking',vis:'Zicht',td2m:'Dauwpunt',windchill:'Gevoelstemperatuur',rate:'Neerslag',rateQuarter:'Neerslag per kwartier',rainNow:'Regen, moment',radar:'Modelradar',weather:'Significant weer',t2m:'Temperatuur',ws:'Windkracht',windDir:'Windrichting',gust:'Windstoten',ptot:'Neerslagsom',ptypeMap:'Neerslagtype',t850:'Temperatuur 850 hPa',t500:'Temperatuur 500 hPa',frz:'0 °C-niveau',sdep:'Sneeuwhoogte',sun:'Zonduur',sunTotal:'Zonuren · dagsom'};
+const units={cloudBase:'m / ft',clouds:'%',cloudLowFirst:'%',cloudRgb:'%',cloudHigh:'%',cloudMiddle:'%',cloudLow:'%',vis:'m / km',td2m:'°C',windchill:'°C',rate:'mm/u',rateQuarter:'mm/u',rainNow:'mm/u',radar:'dBZ',weather:'°C / mm/u',t2m:'°C',t850:'°C',t500:'°C',ws:'Bft',windDir:'10 m',gust:'km/u',ptot:'mm',frz:'m / ft',sdep:'cm',sun:'min/uur',sunTotal:'uur',ptypeMap:''};
 const MODEL_KEYS=Object.keys(definitions);
 const state={index:0,layer:'weather',sync:true,playing:false,catalogs:null,times:[],timeMode:'common',followNow:true,catalogMode:'standard'};
 const timeFormatter=new Intl.DateTimeFormat('nl-NL',{timeZone:'Europe/Amsterdam',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -123,7 +124,7 @@ function warmFrames(selections){
    try{
      if(!limit.limited&&!daily){
        await Promise.all(ordered.map(({selection,i})=>
-         $(`frame-${i}`).contentWindow.preloadVierluikAssets(selection,times.slice(0,3),signal)));
+         $(`frame-${i}`).contentWindow.preloadVierluikAssets(selection,times.slice(0,3).map(t=>frameTime(selection,t)),signal)));
      }
      for(const [offset,time] of (daily?times.slice(0,1):times).entries()){
        const decode=offset<(state.playing?4:3);
@@ -131,7 +132,7 @@ function warmFrames(selections){
        const serial=[], parallel=[];
        for(const {selection,i} of ordered){
          const map=$(`frame-${i}`).contentWindow;
-         const warm=()=>map.preloadVierluikMap(selection,time,signal,decode);
+         const warm=()=>map.preloadVierluikMap(selection,frameTime(selection,time),signal,decode);
          if(limit.limited||selection.feed.runs[0].native)serial.push(warm);
          else parallel.push(warm);
        }
@@ -161,15 +162,19 @@ function requestSelection(debounce=0){
  if(debounce&&!cached)selectionTimer=setTimeout(()=>prepareSelection(version),debounce);
  else prepareSelection(version,cached);
 }
+// The map draws quarters as ordinary intensity; `shown` is the layer the page offers.
+const isQuarter=()=>state.layer==='rateQuarter';
+const frameTime=(selection,stamp)=>selection.shown==='rateQuarter'?sourceTime(selection.feed,stamp):stamp;
+const timesFor=(catalogs)=>(isQuarter()?quarterTimes:comparisonTimes)(catalogs,cards.map(c=>c.model),state.timeMode);
 function makeSelections(){
  const stamp=currentTime().getTime();
- return cards.map(({model})=>({model,layer:state.layer,time:stamp,feed:state.catalogs[model],sunStart:state.sunStart,rainHours:state.layer==='ptot'?Number($('rain-window').value):0}));
+ return cards.map(({model})=>({model,shown:state.layer,layer:isQuarter()?'rate':state.layer,time:isQuarter()?sourceTime(state.catalogs[model],stamp):stamp,feed:state.catalogs[model],sunStart:state.sunStart,rainHours:state.layer==='ptot'?Number($('rain-window').value):0}));
 }
 async function prepareSelection(version,cached=false){
  if(version!==selectionVersion||!state.times.length||!state.catalogs||catalogModeFor(state.layer)!==state.catalogMode)return;
  const oldLoad=activeLoad,oldWarm=warmLoad,controller=new AbortController(),signal=controller.signal;
  activeLoad=controller;
- const selections=makeSelections();
+ const selections=makeSelections(),stamp=currentTime().getTime();
  const pending=selections.map(async (selection,i)=>{
    const frame=await frameReady[i];
    signal.throwIfAborted();
@@ -187,7 +192,7 @@ async function prepareSelection(version,cached=false){
    const ready=await Promise.all(pending);
    if(version!==selectionVersion)return;
    const results=ready.map((prepared,i)=>$(`frame-${i}`).contentWindow.presentVierluikMap(prepared));
-   presented={selections,timeMode:state.timeMode};renderRunStatus();
+   presented={selections,time:stamp,timeMode:state.timeMode};renderRunStatus();
    for(const [i,result] of results.entries())updatePresentedCard(i,selections[i],result);
    updateMobileTabs();
    const firstReady=results.find(result=>result.ready);
@@ -209,12 +214,12 @@ async function prepareSelection(version,cached=false){
  }finally{if(activeLoad===controller)activeLoad=null;}
 }
 function updatePresentedTime(){
- const time=new Date(presented.selections[0].time);
+ const time=new Date(presented.time);
  const date=dateFormatter.format(time),iso=time.toISOString();
  $('valid-clock').textContent=timeFormatter.format(time);$('valid-clock').dateTime=iso;
  $('valid-date').textContent=date[0].toUpperCase()+date.slice(1);
  $('time-scope').textContent=presented.timeMode==='all'?'GEKOZEN TIJD':'GELDIG OP ALLE KAARTEN';
- const count=presented.selections.filter(s=>hasForecastTime(s.feed,time.getTime())).length;
+ const count=presented.selections.filter(s=>hasForecastTime(s.feed,frameTime(s,time.getTime()))).length;
  $('time-range-summary').textContent=presented.timeMode==='all'?`${count}/4 modellen op dit tijdstip · ontbrekende uren blijven leeg`:'Alleen tijden die in alle gekozen modellen voorkomen';
 }
 function command(index,values){const frame=$(`frame-${index}`);frame?.contentWindow?.postMessage({type:'map-command',sunStart:state.sunStart,...values},location.origin);}
@@ -222,7 +227,7 @@ function broadcast(values,except=-1){cards.forEach((c,i)=>{if(i!==except)command
 function showToast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>$('toast').hidden=true,2800);}
 function showInfo(title,html){$('info-title').textContent=title;$('info-body').innerHTML=html;$('info-dialog').showModal();}
 function updatePresentedCard(index,selection,result){
- const d=definitions[selection.model],layer=selection.layer,run=new Date(selection.feed.runs[0].time);
+ const d=definitions[selection.model],layer=selection.shown,run=new Date(selection.feed.runs[0].time);
  const card=$(`card-${index}`),time=card.querySelector('.card-time');
  card.style.setProperty('--model',d.color);card.querySelector('.model-mark').textContent=d.short;
  const resolution=card.querySelector('.resolution'),g=result.significantGrid||selection.feed.grid;
@@ -251,13 +256,14 @@ function updatePresentedCard(index,selection,result){
  if(moment)meta.querySelector('.run-label').textContent=dayFormatter.format(run)+' '+runClock.replace(/:00$/,'')+'Z'+(result.available?' · +'+Math.round((selection.time-run)/HOUR)+' u':'');
  card.querySelector('iframe').title=d.name+': '+layers[layer];
  const period=layer==='gust'?result.period:null,baseKind=layer==='cloudBase'?result.cloudBaseKind:null;
- card.querySelector('.map-label-text').textContent=(result.visibilityKind==='estimated'&&layer==='vis'?'Geschat zicht':layers[layer])+(baseKind==='ceiling'?' · ceiling >50%':
+ card.querySelector('.map-label-text').textContent=(result.visibilityKind==='estimated'&&layer==='vis'?'Geschat zicht':layer==='rateQuarter'?'Neerslag':layers[layer])+(baseKind==='ceiling'?' · ceiling >50%':
    moment&&result.available?' '+timeFormatter.format(selection.time):
+   layer==='rateQuarter'?result.rainSourceHours>1?' · '+result.rainSourceHours+'-uursbron':(selection.feed.quarter?' · kwartier ':' · heel uur ')+timeFormatter.format(selection.time-(selection.feed.quarter?QUARTER:HOUR))+'–'+timeFormatter.format(selection.time):
    layer==='radar'&&result.radarKind?' · '+radarSources[result.radarKind]:
    baseKind==='ukv_cbh'?' · ≥2,5 oktas':['weather','rate'].includes(layer)&&result.rainSourceHours>1?' · '+result.rainSourceHours+'-uursbron':period?` · ${period} uur`:layer==='sun'&&result.sunSourceHours>1?' · uurgemiddelde':layer==='ptot'&&result.rainEstimated?' · tijdvak geschat':'')+(result.rainGaps?' · donker gestreept: geen gegevens':'');
  card.querySelector('.layer-unit').textContent=layer==='ws'&&$('wind-style').value==='kmh'?'km/u':units[layer];
- card.dataset.sourceLabel=!!result.rainGaps||(layer==='vis'&&result.visibilityKind==='estimated')||(layer==='ptot'&&result.rainEstimated)||layer==='radar'||moment&&result.available||['weather','rate'].includes(layer)&&result.rainSourceHours>1||!!period||!!baseKind||layer==='sun'&&result.sunSourceHours>1?'yes':'no';
- card.querySelector('.lead-time').textContent=result.ready?`+${Math.round((selection.time-run)/HOUR)}u`:'';
+ card.dataset.sourceLabel=!!result.rainGaps||(layer==='vis'&&result.visibilityKind==='estimated')||(layer==='ptot'&&result.rainEstimated)||layer==='radar'||layer==='rateQuarter'||moment&&result.available||['weather','rate'].includes(layer)&&result.rainSourceHours>1||!!period||!!baseKind||layer==='sun'&&result.sunSourceHours>1?'yes':'no';
+ card.querySelector('.lead-time').textContent=result.ready?leadText(selection.time-run):'';
  if(!card.classList.contains('focused'))card.querySelector('.card-expand').setAttribute('aria-label',`${d.name} vergroten`);
  time.classList.remove('loading');
  time.classList.toggle('error',!!result.failed);time.classList.toggle('missing',!!(result.missing||result.incomplete)&&!result.failed);
@@ -389,7 +395,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261229-wolken';
+const MAP_URL='map.html?v=20261229-kwartier';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -450,6 +456,7 @@ function renderDays(){
 function renderHours(){
  const times=state.times,axis=$('time-axis');
  axis.style.setProperty('--count',times.length);
+ axis.classList.toggle('quarters',times.some(t=>t%HOUR));
  $('time-slider').disabled=times.length<2;
  const days=new Map();
  const clock=stamp=>timeFormatter.format(Math.round(stamp/60000)*60000);
@@ -457,7 +464,7 @@ function renderHours(){
    const day=dayKey(stamp);
    if(!days.has(day))days.set(day,sunTimes(day));
    const sun=days.get(day);
-   const {start,end,midnight}=hourLight(times,i,sun);
+   const {start,end,midnight:night}=hourLight(times,i,sun),midnight=night&&stamp%HOUR===0;
    const b=document.createElement('button'),time=timeFormatter.format(stamp);
    b.type='button';b.dataset.hour=i;
    b.dataset.day=day;
@@ -486,7 +493,7 @@ function shownRuns(){
   .filter(({i})=>layout===1?i===+maps.dataset.focus:layout===2?+$('card-'+i).dataset.position<2:true)
   .sort((a,b)=>$('card-'+a.i).dataset.position-$('card-'+b.i).dataset.position)
   .filter(({selection})=>!seen.has(selection.model)&&seen.add(selection.model))
-  .map(({selection})=>({model:definitions[selection.model],feed:selection.feed,status:runStatus(selection.feed,state.times,{rainHours:selection.rainHours})}));
+  .map(({selection})=>({model:definitions[selection.model],feed:selection.feed,status:runStatus(selection.feed,state.times.map(t=>frameTime(selection,t)),{rainHours:selection.rainHours})}));
 }
 function renderRunStatus(){
  const rows=shownRuns();
@@ -554,7 +561,7 @@ function activateTimeButton(previous,next){
  next?.classList.add('active');next?.setAttribute('aria-pressed','true');
 }
 function updateComparison(stamp=Date.now(),followNow=state.followNow){
- const times=comparisonTimes(state.catalogs,cards.map(c=>c.model),state.timeMode);if(!times.length)throw Error('Geen gezamenlijke actuele geldigheid beschikbaar.');
+ const times=timesFor(state.catalogs);if(!times.length)throw Error('Geen gezamenlijke actuele geldigheid beschikbaar.');
  state.sunStart=Math.max(...cards.map(c=>Date.parse(state.catalogs[c.model].runs[0].steps[0].valid)));
  state.times=times;if(!$('frame-0'))buildCards();setTime(closestIndex(times,stamp),{followNow,send:false});
  requestSelection();
@@ -586,7 +593,7 @@ function selectMenuLayer(value){
 function syncLayerControls(){
  const layer=state.layer;
  syncLayerSelect();
- $('radar-style-label').hidden=!['radar','rate','rainNow','weather','ptot'].includes(layer);
+ $('radar-style-label').hidden=!['radar','rate','rateQuarter','rainNow','weather','ptot'].includes(layer);
  $('wind-style-label').hidden=layer!=='ws';
  $('rain-window-label').hidden=layer!=='ptot';
  document.querySelectorAll('button[data-quick]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.quick===layer)));
@@ -594,7 +601,23 @@ function syncLayerControls(){
 }
 function setLayer(layer){
  if(!layers[layer]||layer===state.layer)return;
- stop();state.layer=layer;syncLayerControls();saveTab();loadLayer();
+ stop();state.layer=layer;showQuarterModel();syncLayerControls();saveTab();loadLayer();
+}
+// Quarters exist for one model only: bring it on screen, and put the earlier
+// model back when the layer is left.
+let replaced=null;
+function putModel(i,model){
+ Object.assign(cards[i],definitions[model]);const select=$('model-'+i);if(select)select.value=model;
+}
+function showQuarterModel(){
+ if(!isQuarter()){
+   if(replaced&&cards[replaced.i].model===quarterModel)putModel(replaced.i,replaced.model);
+   replaced=null;return;
+ }
+ const maps=$('maps'),n=Number(maps.dataset.layout),shown=n===1?[Number(maps.dataset.focus)]:cardOrder.slice(0,n);
+ if(shown.some(i=>cards[i].model===quarterModel))return;
+ const i=shown.at(-1);replaced={i,model:cards[i].model};putModel(i,quarterModel);
+ showToast('ICON-RUC staat nu op de plek van '+definitions[replaced.model].name+': alleen dat model levert kwartieren.');
 }
 function loadLayer(){
  const mode=catalogModeFor(state.layer);
@@ -623,7 +646,7 @@ const precipTypeLegend=(significant=false)=>'<div class="type-key">'+precipLabel
 const rainIntensityColors=significantShades[1].map(color=>`rgb(${color.join(',')})`);
 
 function renderLegend(){
- const layer=presented?.selections[0].layer||state.layer;
+ const layer=presented?.selections[0].shown||state.layer;
  $('legend-title').textContent=layers[layer];let html='';
  switch(layer){
  case 'cloudBase':html=heightScale('Boven de grond · m / ft · gearceerd: geen diagnose',cloudBaseScale.legend,cloudBaseLevels,heightLabels,true);break;
@@ -644,6 +667,7 @@ function renderLegend(){
  case 'radar':html=scale('dBZ · gearceerd buiten raster',radarScale.legend,radarScale.ticks,true);break;
  case 'vis':html=scale('Zicht',visibilityScale.legend,visibilityScale.ticks,true);break;
  case 'rate':html=scale('Neerslagintensiteit · mm/u · droog is kleurloos',intensityScale.legend,intensityScale.ticks,true);break;
+ case 'rateQuarter':html=scale('Neerslagintensiteit per kwartier · mm/u · droog is kleurloos',intensityScale.legend,intensityScale.ticks,true);break;
  case 'rainNow':html=scale('Regen op het gekozen moment · mm/u · droog is kleurloos',intensityScale.legend,intensityScale.ticks,true);break;
  case 'td2m':case 'windchill':case 't2m':case 't850':case 't500':{const legend=temperatureLegend(layer);html=scale(layers[layer]+' · °C',legend.colors,legend.ticks);break;}
  case 'ws':if($('wind-style').value==='kmh'){html=scale('Gemiddelde wind op 10 m · km/u',meanWindColors,meanWindTicks);break;}html=scale('Windkracht · Bft',['#edf4fc','#c5e5fa','#8bd4ed','#49b8be','#55b384','#98c15b','#d4cc54','#f3bb54','#f3914f','#e55d4a','#c84362','#ac267a','#7c236f'],Array.from({length:13},(_,i)=>String(i)));break;
@@ -668,7 +692,7 @@ function renderLegend(){
  case 'sun':html=scale('Zonduur · minuten per uur',sunColors,sunTicks);break;
  }
  $('legend-content').classList.remove('native-summary');
- if(!scalarLayers.has(layer)&&!['weather','ptypeMap','radar','rate','rainNow','ptot','windDir','ws','gust','vis','sun','sunTotal','clouds','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow','cloudBase','frz'].includes(layer)&&actualLegends.has(layer)){
+ if(!scalarLayers.has(layer)&&!['weather','ptypeMap','radar','rate','rateQuarter','rainNow','ptot','windDir','ws','gust','vis','sun','sunTotal','clouds','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow','cloudBase','frz'].includes(layer)&&actualLegends.has(layer)){
    const holder=document.createElement('div');holder.innerHTML=actualLegends.get(layer);
    const bar=holder.querySelector('.scale'),ticks=holder.querySelector('.scale-ticks');
    if(bar&&ticks)html=`<div class="scale-group"><div class="scale-name">${layers[layer]} · ${units[layer]}</div>${bar.outerHTML}${ticks.outerHTML}</div>`;
@@ -694,7 +718,7 @@ function togglePlay(){
  if(state.playing){stop();return;}
  if(!presented||state.times.length<2)return;
  state.playing=true;direction=1;$('play').innerHTML=icon('pause');$('play').setAttribute('aria-label','Animatie pauzeren');
- if(!activeLoad&&presented.selections[0].time===currentTime().getTime()&&presented.selections[0].layer===state.layer){
+ if(!activeLoad&&presented.time===currentTime().getTime()&&presented.selections[0].shown===state.layer){
    warmFrames(presented.selections);scheduleNext();
  }
 }
@@ -762,8 +786,9 @@ const comparisonInfo='<p>Zonuren telt de zonduur in Nederlandse tijd op tot het 
 $('snapshot-info').onclick=()=>showInfo('Jouw live vierluik',comparisonInfo);
 $('help').onclick=()=>{$('options-dialog').close();showInfo('Jouw live vierluik',comparisonInfo);};$('close-info').onclick=()=>$('info-dialog').close();
 $('legend-info').onclick=()=>{
- const layer=presented?.selections[0].layer||state.layer;
+ const layer=presented?.selections[0].shown||state.layer;
  if(layer==='rainNow')return showInfo('Regen op het gekozen moment','<p>'+momentExplanation+'</p>');
+ if(layer==='rateQuarter')return showInfo(layers.rateQuarter,'<p>'+quarterExplanation+'</p>');
  if(layer==='radar')return showInfo(layers.radar,'<p>'+radarExplanation+'</p>');
  if(layer==='ptot')return showInfo(layers.ptot,'<p>Kies 1, 3, 6, 12 of 24 uur: alle modellen tonen de verwachte som in hetzelfde tijdvak, eindigend op de geselecteerde tijd. Ontbreekt een deel van het tijdvak, dan blijft die kaart leeg. Bij een tussenstap kan de verdeling binnen het broninterval geschat zijn. Sneeuw telt mee als waterequivalent.</p><p>Bij Sinds modelstart kan de duur per model verschillen.</p>');
  if(layer==='cloudLowFirst')return showInfo(layers[layer],'<p>'+cloudLowFirstNote+'</p><div id="native-legend"></div>');
@@ -819,11 +844,12 @@ async function refreshCatalogs(){
    if(unavailable>=0)throw Error(definitions[selected[unavailable]].name+': '+results[unavailable].reason?.message);
    const catalogs=Object.fromEntries(results.map(r=>r.value));
    const signature=mode+JSON.stringify(selected.map(k=>[k,catalogs[k].updated,catalogs[k].runs[0].id]));
-   const stamp=state.followNow?Math.floor(Date.now()/HOUR)*HOUR:(state.times[state.index]??savedTime);
-   const nextTimes=comparisonTimes(catalogs,cards.map(c=>c.model),state.timeMode);
+   const step=isQuarter()?QUARTER:HOUR;
+   const stamp=state.followNow?Math.floor(Date.now()/step)*step:(state.times[state.index]??savedTime);
+   const nextTimes=timesFor(catalogs);
    if(!nextTimes.length)throw Error('Geen gezamenlijke actuele geldigheid beschikbaar.');
    if(signature!==lastSignature||JSON.stringify(nextTimes)!==JSON.stringify(state.times)
-     ||presented?.selections[0].layer!==state.layer||document.querySelector('.card-time.error')){
+     ||presented?.selections[0].shown!==state.layer||document.querySelector('.card-time.error')){
     const previous=state.catalogMode===mode?state.catalogs:null;
     state.catalogMode=mode;state.catalogs={...previous,...catalogs};lastSignature=signature;
     updateComparison(stamp,state.followNow);

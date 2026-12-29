@@ -8,7 +8,7 @@ export function validateFeed(feed,key){
  const single=new RegExp('^'+key+'-'+run.id+'-\\d{3}-[a-f0-9]{20}\\.bin$');
  // Een los uurbestand is optioneel; bij een afwijkende naam valt de kaart terug op het zesuursblok.
  run.steps=run.steps.map(s=>s.bin===undefined||single.test(s.bin)?s:(({bin,...rest})=>rest)(s));
- for(const [i,s] of run.steps.entries())if(!Number.isInteger(s.lead)||!Number.isFinite(Date.parse(s.valid))||!Array.isArray(s.keys)||!new RegExp('^'+key+'-'+run.id+'-[a-f0-9]{20}\\.json$').test(s.asset)||(i&&Date.parse(s.valid)<=Date.parse(run.steps[i-1].valid)))throw Error('Ongeldige tijdstap: '+key);
+ for(const [i,s] of run.steps.entries())if(!Number.isInteger(feed.quarter?s.lead*4:s.lead)||!Number.isFinite(Date.parse(s.valid))||!Array.isArray(s.keys)||!new RegExp('^'+key+'-'+run.id+'-[a-f0-9]{20}\\.json$').test(s.asset)||(i&&Date.parse(s.valid)<=Date.parse(run.steps[i-1].valid)))throw Error('Ongeldige tijdstap: '+key);
  return {...feed,runs:[run]};
 }
 export function hourlyTimes(feed){

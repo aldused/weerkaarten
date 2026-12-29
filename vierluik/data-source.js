@@ -1,10 +1,11 @@
 import {nativeCatalog} from './native-catalog.js?v=20261226-regen';
-import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261229-wolken';
-import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261229-wolken';
-import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261229-wolken';
-import {significantCatalog} from './significant-catalog.js?v=20261229-wolken';
-import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261229-wolken';
-import {momentModels,momentMissing,momentFailed} from './rain-moment.js?v=20261229-wolken';
+import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261229-kwartier';
+import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261229-kwartier';
+import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261229-kwartier';
+import {significantCatalog} from './significant-catalog.js?v=20261229-kwartier';
+import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261229-kwartier';
+import {quarterModel,quarterCatalog} from './quarter.js?v=20261229-kwartier';
+import {momentModels,momentMissing,momentFailed} from './rain-moment.js?v=20261229-kwartier';
 const nativeModels=new Set(['arome','ukv','gfs','iconeu']);
 const models=new Set(['harmonie','harmonie46','icond2','icond2ruc','ecmwf',...nativeModels]);
 export async function readCatalog(key,mode='standard',signal){
@@ -21,6 +22,14 @@ export async function readCatalog(key,mode='standard',signal){
      momentUnavailable=outage||momentFailed;
    }
    return {...await readCatalog(key,'standard',signal),momentUnavailable};
+ }
+ // Without quarters the hourly amount is shown, and labelled as a whole hour.
+ if(mode==='rainQuarter'){
+   if(key===quarterModel){
+     try{return await quarterCatalog(signal);}
+     catch(error){if(signal?.aborted)throw error;}
+   }
+   return readCatalog(key,'rain',signal);
  }
  if(mode==='radar'&&hasRadarSource(key)){
    try{return await radarCatalog(key,signal);}
