@@ -1,22 +1,29 @@
 // Independent source grids: retain categorical precipitation data, and never
 // substitute zero for missing data or extrapolate beyond a source raster.
-import {fillRain,precipitationColors} from './precipitation-type.js?v=20261229-wolk';
+import {logScale} from './rain-scale.js?v=20261229-signi';
+import {fillRain,precipitationColors} from './precipitation-type.js?v=20261229-signi';
 export const significantLevels=[.05,.1,.2,.3,.5,.75,1,1.5,2,3,5,8,12,20,40];
 export const significantTicks=significantLevels.map((v,i)=>i===14?'≥40':[0,2,4,6,8,10,12].includes(i)?String(v).replace('.',','):'');
-export const significantCloudColors=['#fafaf8','#eceeee','#d9dcdf','#c5cacf','#b0b7be'];
-const rgb=s=>s.match(/[a-f0-9]{2}/g).map(v=>parseInt(v,16));
-const cloud=significantCloudColors.map(rgb);
-export const cloudLut=Array.from({length:101},(_,i)=>{
- const j=Math.min(3,Math.floor(i/25)),f=(i-j*25)/25;
- return cloud[j].map((v,k)=>Math.round(v+(cloud[j+1][k]-v)*f));
-});
-export const significantShades=precipitationColors.map((c,type)=>c&&significantLevels.map((_,i)=>{
- // Remain in the model-type hue, with greater contrast at light drizzle and
- // progressively darker saturated tones for stronger precipitation.
- if(type===8)c=precipitationColors[1];
+// Colours after woutervanbernebeek.nl (29 December 2026). That site has no
+// single weather map, so this one combines its separate maps: rain follows the
+// blue part of "Precipitation rate" and snow the "Snowfall" legend. Above
+// 1 mm/h rain gets darker blue here instead of green, which would read as
+// another precipitation type.
+const hex=c=>'#'+c.map(v=>v.toString(16).padStart(2,'0')).join('');
+const measured={
+ 1:[[.05,'#dcf0fb'],[.1,'#cbe7f8'],[.2,'#a3d1f2'],[.5,'#5ba8e6'],[1,'#2f7fd6'],[2,'#2163bb'],[5,'#174b9b'],[10,'#103a80'],[20,'#0b2b66'],[40,'#071d4c']],
+ 2:[[.05,'#fcf0f9'],[.1,'#fbeaf7'],[.2,'#f8daf2'],[.3,'#f5ceee'],[.5,'#f3beea'],[.7,'#eeace4'],[1,'#eb9ade'],[1.4,'#df83d7'],[2,'#d26ccd'],[3.2,'#ac3cba'],[5,'#892aa8'],[7,'#692aa0'],[40,'#3a1466']]
+};
+// The other types keep the hue of the precipitation type map.
+const tinted=c=>significantLevels.map((level,i)=>{
  const q=i/(significantLevels.length-1),light=.64*(1-q)**1.4,dark=.72+.28*(1-q);
- return c.map(v=>Math.round((v*dark)*(1-light)+255*light));
-}));
+ return [level,hex(c.map(v=>Math.round((v*dark)*(1-light)+255*light)))];
+});
+const scales=precipitationColors.map((c,type)=>c&&logScale(significantLevels,measured[type===8?1:type]||tinted(c)));
+export const significantColor=(type,rate)=>(scales[type]||scales[8]).color(rate);
+export const significantShades=scales.map(scale=>scale&&significantLevels.map(level=>scale.color(level)));
+// One recognisable tint per type for the legend: the colour at 1 mm/h.
+export const significantSwatch=type=>'rgb('+significantColor(type,1).join(',')+')';
 export const significantBand=v=>Math.max(0,significantLevels.findLastIndex(t=>v>=t));
 // Accumulated rain belongs to the interval ending at the right-hand source
 // step; keep the precipitation code and hourly average of that same interval.

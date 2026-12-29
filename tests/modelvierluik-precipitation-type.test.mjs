@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {gzipSync} from 'node:zlib';
 import {precipitationKind, modelPhase, fillRain, precipitationLegend, precipitationColors, precipitationShades} from '../vierluik/precipitation-type.js';
+import {noFalseFog} from '../vierluik/visibility-labels.js';
 
 const native = {ptypeSource: 'knmi-p1-surface-hour', keys: ['ptype']};
 const dwd = {ptypeSource: 'dwd-ww-surface-hour', keys: ['ptype']};
@@ -47,7 +48,7 @@ test('Beide kaartweergaven blokkeren oudere sneeuwcodes zonder modelbron', async
     assert.notEqual(start, -1, file);
     const decoder = html.slice(start, html.indexOf('\n}', start) + 2);
     const decode = runInNewContext(`${decoder}\ndecodeFrame`, {
-      atob, Blob, DecompressionStream, Response, precipitationKind, modelPhase,
+      atob, Blob, DecompressionStream, Response, precipitationKind, modelPhase, fillRain, noFalseFog,
       models: {harmonie: {grid}, icond2: {grid}},
       intensity: [.05, .2, .5, 1, 2, 5, 10],
       sunHours: () => 1,

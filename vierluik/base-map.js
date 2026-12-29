@@ -3,7 +3,7 @@
 // open  – weather on a light map (precipitation, snow)
 // full  – a colour in every pixel (temperature, wind)
 // cloud – cloud cover, light to dark
-// veil  – one cloud layer in white over green land and dark sea
+// veil  – clouds in white over green land and dark sea, also under the weather map
 // dark  – the RGB cloud composite with light lines
 const light={sea:'#ebf0f3',land:'#fdfdfb',casing:'#ffffffb3',coast:'#1f2c42',border:'#4d5a6e',lake:'#6f7f92',province:'#3c4b5f66'};
 export const baseMaps={
@@ -15,8 +15,8 @@ export const baseMaps={
  dark:{...light,casing:'#15202de0',coast:'#f2f6fa',border:'#d3dde6',lake:'#dfe7ee',lakeCasing:'#15202da0',province:'#e6edf4d0',provinceCasing:'#15202d80'}
 };
 const openLayers=new Set(['rate','rainNow','radar','ptot','ptypeMap','sdep']);
-const cloudLayers=new Set(['weather','clouds']);
-const veilLayers=new Set(['cloudTotal','cloudLowFirst','cloudHigh','cloudMiddle','cloudLow']);
+const cloudLayers=new Set(['clouds']);
+const veilLayers=new Set(['weather','cloudTotal','cloudLowFirst','cloudHigh','cloudMiddle','cloudLow']);
 export function baseMapFor(layer){
  return baseMaps[layer==='cloudRgb'?'dark':veilLayers.has(layer)?'veil':openLayers.has(layer)?'open':cloudLayers.has(layer)?'cloud':'full'];
 }

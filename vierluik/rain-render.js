@@ -1,7 +1,7 @@
 export const weatherCloudColors=['#f6f4eb','#e4e3df','#d2d3d2','#bfbfc4','#adb4bb'];
 export const fogSightLegend=[
- ['Zicht 200 m–1 km','repeating-linear-gradient(135deg,#af6e22 0 2px,#e7ddd0 2px 4px)'],
- ['Zicht <200 m','repeating-linear-gradient(135deg,#853e15 0 2px,#e7ddd0 2px 4px)']
+ ['Zicht 200 m–1 km','repeating-linear-gradient(135deg,#ee7635 0 2px,#f4f4f2 2px 4px)'],
+ ['Zicht <200 m','repeating-linear-gradient(135deg,#8b2fc0 0 2px,#f4f4f2 2px 4px)']
 ];
 
 // Mean 10-m wind, one colour per 5 km/h up to the open-ended top class.

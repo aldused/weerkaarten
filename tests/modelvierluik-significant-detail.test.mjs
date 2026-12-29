@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {combineSignificant,significantPeriodStep,significantShades,significantLevels,significantBand,cloudLut} from '../vierluik/significant-detail.js';
+import {combineSignificant,significantPeriodStep,significantShades,significantLevels,significantBand,significantColor} from '../vierluik/significant-detail.js';
 import {significantCatalog} from '../vierluik/significant-catalog.js';
 const g={lon0:1,lat0:2,dx:1,dy:-1,w:2,h:2};
 const finer={lon0:0,lat0:2,dx:.5,dy:-.5,w:5,h:3};
@@ -29,7 +29,11 @@ test('Significant scale keeps categories and clear distinct',()=>{
  assert.equal(significantLevels.length,15);assert.equal(significantBand(.05),0);assert.equal(significantBand(.1),1);assert.equal(significantBand(40),14);
  assert.equal(new Set(significantShades[1].map(x=>x.join(','))).size,15);
  assert.notDeepEqual(significantShades[1][10],significantShades[2][10]);
- assert.deepEqual(significantShades[8],significantShades[1]);assert.notDeepEqual(cloudLut[0],cloudLut[100]);
+ assert.deepEqual(significantShades[8],significantShades[1]);
+ // Measured blue up to 1 mm/h, and never greener than it is blue.
+ assert.deepEqual(significantColor(1,1),[47,127,214]);assert.deepEqual(significantColor(1,.2),[163,209,242]);
+ for(let v=.05;v<100;v*=1.1){const [r,gr,b]=significantColor(1,v);assert.ok(b>gr&&gr>r,`${v}`);}
+ assert.deepEqual(significantColor(0,1),significantColor(1,1));
 });
 test('Only same-run supplemental data are admitted; base still works when either fails',async()=>{
  const mk=(id,updated)=>({schema:1,key:'harmonie',updated,grid:g,runs:[{id,time:id==='2026122601'?'2026-12-26T01:00Z':'2026-12-26T00:00Z',enc:{},steps:[{lead:1,valid:'2026-12-26T02:00Z',keys:['rain'],asset:'harmonie-'+id+'-00000000000000000000.json'}]}]});
