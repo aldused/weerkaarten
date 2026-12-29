@@ -87,11 +87,14 @@ export function regionalFrames(raw,modelId,now=Date.now()){
  if(!Number.isFinite(run)||!Number.isFinite(now)||!times?.length||times.some((t,i)=>t!==run+(i+1)*HOUR))throw Error('Ongeldige regionale tijdreeks');
  if(modelId==='icond2'&&(run%(3*HOUR)||times.length>48))throw Error('Ongeldige ICON-D2-run of horizon');
  const variables=['cloud_cover','precipitation','temperature_2m','wind_u_component_10m','visibility'];
+ // Only an explicit notice from the source allows a run without precipitation.
+ const precipitationMissing=raw.precipitation_check?.status==='missing'&&!raw.fields?.precipitation;
+ if(precipitationMissing)variables.splice(variables.indexOf('precipitation'),1);
  if(!variables.every(v=>raw.fields?.[v]))throw Error('Onvolledige regionale modelrun');
  if(raw.fields.wind_gusts_10m)variables.push('wind_gusts_10m');
  if(raw.fields.cloud_base)variables.push('cloud_base');
  if(raw.fields.snowfall_water_equivalent)variables.push('snowfall_water_equivalent');
- const meta={modelId,reference_time:raw.reference_time,last_modified_time:raw.last_modified_time,variables,version:raw.version,source:raw};
+ const meta={modelId,reference_time:raw.reference_time,last_modified_time:raw.last_modified_time,variables,version:raw.version,source:raw,...(precipitationMissing?{precipitationMissing}:{})};
  const frames=times.map((time,step)=>({time,iso:new Date(time).toISOString(),hours:1,lead:step+1,url:`${HARMONIE_ORIGIN}/harmonie/${modelId}/${raw.version}/${String(step).padStart(3,'0')}.bin`,modelMeta:meta})).filter(f=>f.time>=Math.ceil(now/HOUR)*HOUR);
  if(!frames.length)throw Error('Deze modelrun bevat geen toekomstige tijdstappen');
  return frames;

@@ -1,3 +1,4 @@
+import {RainOutage,hasRainOutage} from './rain-gaps.js?v=20261228-demo';
 const CLOUD_SOURCES={
  gfs:{meta:'gfs_native_canvas_meta.json',file:/^gfs-native\/\d{10}\/gfs_native_data_bewolking\.bin$/,liveRegional:true},
  iconeu:{meta:'icon_eu_native_canvas_meta.json',file:/^icon-eu-native\/\d{10}\/icon_eu_native_data_bewolking\.bin$/,liveRegional:true},
@@ -69,6 +70,7 @@ async function singleFieldCatalog(key,field,signal){
    if(header.ok&&header.headers.get('ETag')){info=hr;highResolution=true;}
   }catch(error){if(signal?.aborted)throw error;}
  }
+ if(radar&&hasRainOutage(meta))throw new RainOutage();
  const run=base&&info?.source_run_utc?Date.parse(info.source_run_utc):parentRun;
  if(!Number.isFinite(run)||!Number.isFinite(parentRun)||!g||g.n_lat<2||g.n_lon<2||g.n_lat*g.n_lon>1000000||!Array.isArray(meta.tijden)||!meta.tijden.length||meta.tijden.length>400)throw Error('Ongeldige wolkenbron');
  const age=Date.now()-parentRun;

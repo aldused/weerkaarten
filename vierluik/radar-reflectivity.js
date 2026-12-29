@@ -1,9 +1,6 @@
 // One colour scale for both model reflectivity and the precipitation proxy.
 export const radarLevels=[4,8,12,16,20,24,28,32,36,40,45,50,55,60,65,72];
-export const radarColors=[
- '#204786','#24579d','#2f6cb1','#3d8ac2','#4cafb6','#52b984','#76c74d','#a4d844',
- '#f0e951','#ffe66b','#ffb43c','#ff851e','#ef5329','#e92d58','#db319b','#f0a3de'
-];
+export const radarColors=['#d3e7f9','#bcdaf5','#a0c9ef','#84b7e9','#65a2df','#4a8ed4','#3178c4','#1d5ba8','#f9d534','#f5b42b','#f08a24','#d22b2b','#b32843','#9b2670','#7a1f86','#4d145c'];
 export const radarTicks=radarLevels.map(level=>[4,12,20,28,36,45,55,65].includes(level)?String(level):level===72?'72+':'');
 export const radarSources={
   column:'kolommaximum',

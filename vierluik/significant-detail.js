@@ -3,7 +3,7 @@
 import {precipitationColors} from './precipitation-type.js?v=20261214-blauwe-neerslag';
 export const significantLevels=[.05,.1,.2,.3,.5,.75,1,1.5,2,3,5,8,12,20,40];
 export const significantTicks=significantLevels.map((v,i)=>i===14?'≥40':[0,2,4,6,8,10,12].includes(i)?String(v).replace('.',','):'');
-export const significantCloudColors=['#f7f8f6','#e1e4e6','#c4cbd0','#a2adb7','#7e8d9c'];
+export const significantCloudColors=['#fafaf8','#eceeee','#d9dcdf','#c5cacf','#b0b7be'];
 const rgb=s=>s.match(/[a-f0-9]{2}/g).map(v=>parseInt(v,16));
 const cloud=significantCloudColors.map(rgb);
 export const cloudLut=Array.from({length:101},(_,i)=>{
@@ -74,6 +74,6 @@ export function combineSignificant(base,grid,rain,cloud){
   out.strength[i]=significantBand(out.rate[i]);
  }
  out.rain=out.rate;out.ptypeMap=out.precipKind;
- out.significantRain=!!rain;out.rainSourceHours=rain?.fields.rainSourceHours||base.rainSourceHours;
+ out.significantRain=!!rain;if(rain?.fields.rainGaps)out.rainGaps=true;out.rainSourceHours=rain?.fields.rainSourceHours||base.rainSourceHours;
  return out;
 }

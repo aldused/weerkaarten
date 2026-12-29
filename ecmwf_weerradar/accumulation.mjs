@@ -59,6 +59,7 @@ export class AccumulationFields{
    const step=plan.steps[i],data=packet.data;
    if(!result)result={metadata:data.metadata,values:new Float32Array(data.values.length)};
    if(gridIdentity(result.metadata)!==gridIdentity(data.metadata))throw Error('Cumulatieve bronroosters verschillen');
+   if(data.metadata.missingCells)result.metadata={...result.metadata,missingCells:true};
    addInterval(result.values,data,plan.variable,step.hours);onProgress(i+1,plan.steps.length);
   }
   const output={...result,metadata:{...result.metadata,variable},start:plan.start,end:plan.end,run:plan.run};

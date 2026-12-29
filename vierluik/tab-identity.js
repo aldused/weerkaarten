@@ -16,7 +16,7 @@
   const labels = {
     weather:['Significant weer','weather'],t2m:['Temperatuur','temperature'],td2m:['Dauwpunt','temperature'],
     windchill:['Gevoelstemperatuur','temperature'],t850:['Temperatuur 850 hPa','temperature'],t500:['Temperatuur 500 hPa','temperature'],
-    rate:['Neerslag','rain'],ptot:['Neerslagsom','rain'],ptypeMap:['Neerslagtype','rain'],radar:['Modelradar','radar'],
+    rate:['Neerslag','rain'],rainNow:['Regen, moment','rain'],ptot:['Neerslagsom','rain'],ptypeMap:['Neerslagtype','rain'],radar:['Modelradar','radar'],
     ws:['Windkracht','wind'],windDir:['Windrichting','wind'],gust:['Windstoten','gust'],
     cloudBase:['Wolkenbasis','cloud'],clouds:['Bewolking','cloud'],cloudLowFirst:['Bewolking L/M/H','cloud'],cloudRgb:['Wolkenlagen','cloud'],
     cloudHigh:['Hoge bewolking','cloud'],cloudMiddle:['Middelbare bewolking','cloud'],cloudLow:['Lage bewolking','cloud'],
@@ -26,7 +26,7 @@
   const identity = (layer, hours) => {
     if (!Object.hasOwn(labels,layer)) return null;
     const [label, theme] = labels[layer], [color, path] = themes[theme];
-    const suffix = layer==='ptot' && ['0','6','12','24'].includes(String(hours))
+    const suffix = layer==='ptot' && ['0','1','3','6','12','24'].includes(String(hours))
       ? (String(hours)==='0'?' · sinds modelstart':' · '+hours+' uur') : '';
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="'+color+'"/><g stroke="white" fill="none" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">'+path+'</g></svg>';
     return {title:label+suffix+' · Vierluik · Weerlab',icon:'data:image/svg+xml,'+encodeURIComponent(svg)};

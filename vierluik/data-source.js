@@ -1,14 +1,27 @@
 import {nativeCatalog} from './native-catalog.js?v=20261226-regen';
-import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261226-overige';
-import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261226-windfull';
-import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261226-regen';
-import {significantCatalog} from './significant-catalog.js?v=20261226-significant';
-import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261226-overige';
+import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261228-demo';
+import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261228-demo';
+import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261228-demo';
+import {significantCatalog} from './significant-catalog.js?v=20261228-demo';
+import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261228-demo';
+import {momentModels,momentMissing,momentFailed} from './rain-moment.js?v=20261228-demo';
 const nativeModels=new Set(['arome','ukv','gfs','iconeu']);
 const models=new Set(['harmonie','harmonie46','icond2','icond2ruc','ecmwf',...nativeModels]);
 export async function readCatalog(key,mode='standard',signal){
  if(!models.has(key))throw Error('Onbekend model');
  if(mode==='clouds'||mode==='cloudbase')return cloudCatalog(key,mode==='cloudbase'?'wolkenbasis':'bewolking',signal);
+ // Never fall back to an hourly sum here: an empty, labelled panel is honest.
+ if(mode==='rainNow'){
+   let momentUnavailable=momentMissing,outage;
+   if(momentModels.has(key)){
+     try{
+       const feed=await radarCatalog(key,signal);
+       if(feed.runs[0].native.meta.parameters.radar?.radarKind==='instant')return feed;
+     }catch(error){if(signal?.aborted)throw error;if(error?.name==='RainOutage')outage=error.message;}
+     momentUnavailable=outage||momentFailed;
+   }
+   return {...await readCatalog(key,'standard',signal),momentUnavailable};
+ }
  if(mode==='radar'&&hasRadarSource(key)){
    try{return await radarCatalog(key,signal);}
    catch(error){if(signal?.aborted)throw error;}
@@ -27,7 +40,10 @@ export async function readCatalog(key,mode='standard',signal){
   return regularWindFeed(standard);
  }
  if(['rain','rainSum','radar'].includes(mode)){
-  if(hasRainRaster(key)){try{return await rainCatalog(key,mode,standard,signal);}catch(error){if(signal?.aborted)throw error;}}
+  if(hasRainRaster(key)){try{return await rainCatalog(key,mode,standard,signal);}catch(error){
+   if(signal?.aborted)throw error;
+   if(error?.name==='RainOutage')return {...regularRainFeed(standard),rainUnavailable:error.message};
+  }}
   return regularRainFeed(standard);
  }
  return standard;

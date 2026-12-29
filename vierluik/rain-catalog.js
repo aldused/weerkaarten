@@ -1,7 +1,8 @@
 // Use true high-resolution regional rain fields. Keep authoritative dates,
 // precipitation periods, model identity and missing-value handling intact.
-import {cloudTime} from './cloud-catalog.js?v=20261226-regen';
-import {exactWindGrid} from './wind-catalog.js?v=20261226-windfull';
+import {cloudTime} from './cloud-catalog.js?v=20261228-demo';
+import {RainOutage,hasRainOutage,rainGaps} from './rain-gaps.js?v=20261228-demo';
+import {exactWindGrid} from './wind-catalog.js?v=20261228-demo';
 const models={harmonie:'harmonie',harmonie46:'harmonie46',icond2:'icond2',icond2ruc:'icond2ruc'};
 export const hasRainRaster=key=>key==='ecmwf'||Object.hasOwn(models,key);
 export function exactRainGrid(g){
@@ -19,6 +20,7 @@ export async function rainCatalog(key,mode,standard,signal,options={}){
  const meta=await read(),sr=standard.runs[0],parent=Date.parse(meta.run_utc),info=meta.parameters?.[name];
  if(!Number.isFinite(parent)||parent!==Date.parse(sr.time)||!Array.isArray(meta.tijden)||meta.tijden.length<1||meta.tijden.length>400||
    (key==='icond2ruc'&&meta.model!=='ICON-D2-RUC'))throw Error('Neerslagbron hoort niet bij actuele modelrun');
+ if(hasRainOutage(meta))throw new RainOutage();
  const valid=meta.tijden.map(cloudTime),mapping=new Map(valid.map((t,i)=>[t,i]));
  // IFS native hourly export starts at +1. Original +0 is an implicit zero for totals.
  // Keep all original native forecast hours; the existing renderer handles between-hours.
@@ -32,7 +34,7 @@ export async function rainCatalog(key,mode,standard,signal,options={}){
  const r=await fetcher(base+info.file,{method:'HEAD',cache:'no-store',signal});
  const etag=r.headers.get('ETag')?.replace(/^W\//,'');if(!r.ok||!etag)throw Error('Neerslagbron mist versie');
  if(JSON.stringify(await read())!==JSON.stringify(meta))throw Error('Neerslagbron wijzigt tijdens het ophalen');
- const parameter={file:info.file,components:1,grid:info.grid||meta.grid,scale:info.scale,power:info.power,etag};
+ const parameter={file:info.file,components:1,grid:info.grid||meta.grid,scale:info.scale,power:info.power,etag,gaps:rainGaps(meta,name)};
  const signature=JSON.stringify({id:sr.id,mode,updated:meta.bijgewerkt,times:meta.tijden,parameter});
  const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature)))].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,16);
  const steps=eligible.map(s=>{
