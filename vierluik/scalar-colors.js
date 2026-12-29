@@ -1,4 +1,9 @@
 
+// Temperature at 2 m, measured from the legend on woutervanbernebeek.nl
+// (29 December 2026): one colour every 5 degrees, an even blend in between and a
+// jump from pale blue to green at freezing point.
+const air=[[-50,'#efe3ff'],[-45,'#d4b8f7'],[-40,'#b48ae9'],[-35,'#935ed8'],[-30,'#7038c2'],[-25,'#4f24ad'],[-20,'#2d2aa6'],[-15,'#1f4fd2'],[-10,'#1c7ff0'],[-5,'#2fb4f2'],[-1e-6,'#b4ecfb'],
+ [0,'#26a269'],[5,'#4dbf3c'],[10,'#a5da29'],[15,'#f5e21c'],[20,'#ffb11a'],[25,'#ff7414'],[30,'#e8331c'],[35,'#b50d2f'],[40,'#7d0c55'],[45,'#b5399f'],[50,'#f2b4e7']];
 const surface=[[-30,'#23113e'],[-20,'#57258d'],[-10,'#303ab0'],[-5,'#397ad5'],[-1,'#99cefa'],[0,'#d3edf9'],[.5,'#dcf2dc'],[2.5,'#a9dcb4'],[5,'#6cc190'],[7.5,'#3ba377'],[10,'#7fb95a'],[12.5,'#b4cf58'],[15,'#e3de69'],[20,'#ffde64'],[25,'#f2a443'],[30,'#e5653b'],[35,'#c22a42'],[40,'#941a65'],[48,'#55143f']];
 const upper850=[[-45,'#21143e'],[-30,'#543394'],[-20,'#3c65d2'],[-10,'#42b0ec'],[-3,'#a5defa'],[0,'#d3f1ff'],[1,'#dcecba'],[8,'#ffd970'],[15,'#f19649'],[22,'#df5848'],[32,'#972959']];
 const upper500=[[-70,'#2b1248'],[-55,'#5a3ea9'],[-45,'#4167c6'],[-35,'#408fd2'],[-25,'#71c6df'],[-15,'#dff1c0'],[-5,'#fed671'],[5,'#ec9852'],[15,'#cc554c']];
@@ -14,11 +19,12 @@ function blend(stops,value){
 }
 const css=c=>'rgb('+c.join(',')+')';
 const table=(start,end,step,stops)=>({start,end,step,colors:Array.from({length:Math.round((end-start)/step)+1},(_,i)=>blend(stops,start+i*step))});
-export const temperatureScales={t2m:table(-30,48,.5,surface),td2m:table(-30,48,.5,surface),windchill:table(-50,10,.5,surface),t850:table(-45,32,.5,upper850),t500:table(-70,15,.5,upper500)};
+export const temperatureScales={t2m:table(-50,50,.1,air),td2m:table(-30,48,.5,surface),windchill:table(-50,10,.5,surface),t850:table(-45,32,.5,upper850),t500:table(-70,15,.5,upper500)};
 export function temperatureColor(layer,v){const t=temperatureScales[layer];if(!t||!Number.isFinite(v))return null;return t.colors[Math.min(t.colors.length-1,Math.max(0,Math.floor((v-t.start)/t.step)))];}
 export function temperatureLegend(layer){
- const t=temperatureScales[layer];const labels=layer==='t850'?[-45,-35,-25,-15,-5,0,10,20,32]:layer==='t500'?[-70,-60,-50,-40,-30,-20,-10,0,15]:layer==='windchill'?[-50,-40,-30,-20,-10,0,10]:[-30,-20,-10,0,10,20,30,40,48];
- return {colors:t.colors.map(css),ticks:labels.map(n=>String(n).replace('-','−'))};
+ const t=temperatureScales[layer];const labels=layer==='t2m'?[-50,-40,-30,-20,-10,0,10,20,30,40,50]:layer==='t850'?[-45,-35,-25,-15,-5,0,10,20,32]:layer==='t500'?[-70,-60,-50,-40,-30,-20,-10,0,15]:layer==='windchill'?[-50,-40,-30,-20,-10,0,10]:[-30,-20,-10,0,10,20,30,40,48];
+ const every=Math.round(.5/t.step);
+ return {colors:t.colors.filter((_,i)=>i%every===0).map(css),ticks:labels.map(n=>String(n).replace('-','−'))};
 }
 export const sunLevels=Array.from({length:13},(_,i)=>i*5);
 export const sunColors=sunLevels.map(v=>css(blend(solar,v)));

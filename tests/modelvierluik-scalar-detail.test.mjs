@@ -36,8 +36,17 @@ test('sneeuwdikte en temperatuur 850 zijn aparte, echte bronvelden; zonduur per 
  const z=await scalarCatalog('icond2','sunTotal',standard('icond2'),undefined,fixture('icond2').opt);assert.equal(z.runs[0].steps[0].sunHours,1);assert.equal(z.runs[0].steps[0].sunEstimated,false);
 });
 test('gedeelde detaillegenda’s hebben geldige kleuren en meerdere klassen rond nul',()=>{
- for(const layer of Object.keys(temperatureScales)){assert.equal(temperatureScales[layer].step,.5);assert.ok(temperatureLegend(layer).colors.length>100);assert.equal(temperatureColor(layer,NaN),null);}
+ for(const layer of Object.keys(temperatureScales)){assert.equal(temperatureScales[layer].step,layer==='t2m'?.1:.5);assert.ok(temperatureLegend(layer).colors.length>100);assert.equal(temperatureColor(layer,NaN),null);}
  assert.notDeepEqual(temperatureColor('t2m',-.1),temperatureColor('t2m',.1));
  assert.equal(sunLevels.length,sunColors.length);assert.equal(snowLevels.length,snowColors.length);assert.equal(band(snowLevels,.3),2);assert.equal(band(sunLevels,NaN),-1);
  assert.equal(discreteRasterLayer('vis'),false);assert.equal(discreteRasterLayer('ptypeMap'),true);assert.equal(discreteRasterLayer('t2m'),false);
+});
+
+test('Air temperature follows the measured scale, with a jump at freezing point',()=>{
+ const near=(v,want)=>temperatureColor('t2m',v).forEach((c,i)=>assert.ok(Math.abs(c-want[i])<=2,v+': '+temperatureColor('t2m',v)));
+ near(-20,[45,42,166]);near(-.05,[177,235,251]);near(0,[38,162,105]);near(5,[77,191,60]);near(7.5,[121,205,51]);near(15,[245,226,28]);near(30,[232,51,28]);near(60,[242,180,231]);
+ const legend=temperatureLegend('t2m');assert.equal(legend.colors.length,201);assert.equal(legend.ticks[5],'0');
+});
+test('Dew point and wind chill keep their own colours',()=>{
+ assert.deepEqual(temperatureColor('td2m',5),[108,193,144]);assert.deepEqual(temperatureColor('windchill',5),[108,193,144]);
 });
