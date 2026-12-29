@@ -63,8 +63,8 @@ test('Temperature at 500 hPa follows its own measured scale, with a jump at -25'
  near(-60,[239,227,255]);near(-40,[112,56,194]);near(-30,[28,127,240]);near(-25.05,[177,235,251]);near(-25,[38,162,105]);near(-15,[165,218,41]);near(0,[255,116,20]);near(10,[181,13,47]);near(-75,temperatureColor('t500',-60));
  const legend=temperatureLegend('t500');assert.equal(legend.colors.length,141);assert.equal(legend.ticks[6],'0');
 });
-test('Snow depth follows the measured snowfall scale and starts at half a centimetre',()=>{
+test('Snow depth follows the measured snow depth scale and starts at half a centimetre',()=>{
  const near=(v,want)=>snowScale.color(v).forEach((c,i)=>assert.ok(Math.abs(c-want[i])<=4,v+': '+snowScale.color(v)));
- assert.equal(snowScale.min,.5);near(1,[243,191,234]);near(5,[212,108,206]);near(20,[138,42,168]);near(50,[81,51,172]);near(100,[49,135,230]);near(400,snowScale.color(150));
- assert.deepEqual(snowScale.ticks,['0,5','1','2','5','10','20','50','100','150']);
+ assert.equal(snowScale.min,.5);near(1,[243,191,234]);near(5,[212,108,206]);near(20,[138,42,168]);near(50,[81,51,172]);near(100,[49,135,230]);near(150,[127,185,239]);near(400,snowScale.color(200));
+ assert.deepEqual(snowScale.ticks,['0,5','1','2','5','10','20','50','100','200']);
 });
