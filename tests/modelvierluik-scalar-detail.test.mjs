@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {scalarCatalog,scalarGrid,regularScalarFeed} from '../vierluik/scalar-catalog.js';
-import {temperatureScales,temperatureColor,humidityColor,humidityLegend,relativeHumidity,temperatureLegend,sunLevels,sunColors,band,discreteRasterLayer} from '../vierluik/scalar-colors.js';
+import {temperatureScales,temperatureColor,capeColor,capeLegend,humidityColor,humidityLegend,relativeHumidity,temperatureLegend,sunLevels,sunColors,band,discreteRasterLayer} from '../vierluik/scalar-colors.js';
 import {snowScale} from '../vierluik/rain-scale.js';
 import {freezingColor,freezingLevels,freezingLegend} from '../vierluik/height-levels.js';
 const g=(n_lat=195,n_lon=186)=>({lat_min:49,lat_max:56.002,lon_min:.522,lon_max:11.281,n_lat,n_lon});
@@ -84,4 +84,11 @@ test('Relative humidity follows from temperature and dew point, in the measured 
 test('Humidity uses one shared grid for temperature and dew point',async()=>{
  const f=await scalarCatalog('harmonie','rh',standard(),undefined,{...fixture().opt,preferHR:false});
  assert.deepEqual(f.runs[0].native.fields,['temp','dauwpunt']);assert.equal(f.grid.h,195);
+});
+test('CAPE follows the measured scale and its unevenly spaced ticks',()=>{
+ assert.deepEqual(capeColor(0),[246,247,245]);assert.deepEqual(capeColor(100),[124,180,210]);assert.deepEqual(capeColor(1000),[242,152,47]);assert.deepEqual(capeColor(9000),[53,208,230]);assert.equal(capeColor(NaN),null);
+ assert.equal(capeLegend.ticks.length,10);assert.equal(capeLegend.colors.length,180);
+});
+test('CAPE has its own source field, and a model without it is refused',async()=>{
+ await assert.rejects(scalarCatalog('harmonie','cape',standard(),undefined,fixture().opt),/ontbreekt/);
 });

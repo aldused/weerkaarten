@@ -42,10 +42,17 @@ export function relativeHumidity(t,dew){
  const e=x=>17.625*x/(243.04+x);
  return Math.min(100,100*Math.exp(e(dew)-e(t)));
 }
+// CAPE in J/kg, measured from the same source. Every interval between two ticks
+// has the same width in the legend; within an interval the scale is linear.
+const energy=[[0,'#f6f7f5'],[35,'#cfd2d8'],[60,'#b1bec9'],[100,'#7cb4d2'],[175,'#57a3bb'],[250,'#2f8f9e'],[375,'#2f8d7a'],[500,'#2d8957'],[625,'#72c338'],[750,'#f6d739'],[1000,'#f2982f'],[1250,'#ec712e'],[1500,'#e5482f'],[2000,'#b3172b'],[2500,'#d24bd3'],[3000,'#7e3fd9'],[4000,'#5a88e0'],[5000,'#35d0e6']];
+const energyTicks=[0,100,250,500,750,1000,1500,2000,3000,5000];
+const energyTable=table(0,5000,5,energy);
+export const capeColor=v=>Number.isFinite(v)?energyTable.colors[Math.min(1000,Math.max(0,Math.round(v/5)))]:null;
+export const capeLegend={colors:energyTicks.slice(1).flatMap((next,k)=>Array.from({length:20},(_,i)=>css(blend(energy,energyTicks[k]+(next-energyTicks[k])*(i+.5)/20)))),ticks:energyTicks.map(String)};
 export const sunLevels=Array.from({length:13},(_,i)=>i*5);
 export const sunColors=sunLevels.map(v=>css(blend(solar,v)));
 export const sunRGB=sunLevels.map(v=>blend(solar,v));
 export const sunTicks=['0','','10','','20','','30','','40','','50','','60'];
 export const band=(levels,v)=>Number.isFinite(v)&&v>=levels[0]?levels.findLastIndex(x=>v>=x):-1;
-export const scalarLayers=new Set(['t2m','td2m','rh','windchill','t850','t500','vis','cloudBase','frz','sdep','sun','sunTotal','ptypeMap']);
+export const scalarLayers=new Set(['t2m','td2m','rh','cape','windchill','t850','t500','vis','cloudBase','frz','sdep','sun','sunTotal','ptypeMap']);
 export const discreteRasterLayer=layer=>layer==='ptypeMap';

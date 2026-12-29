@@ -26,7 +26,7 @@ MODELS = ('harmonie', 'harmonie46', 'icond2', 'icond2ruc')
 FIELDS = ('windstoten_hr','wind_hr','bewolking_hr','temp_hr','neerslag','cumul',
           'zicht_hr','wolkenbasis_hr','radar','windstoten','wind','bewolking',
           'temp','zicht','wolkenbasis','dauwpunt','zon','temperature_850hPa',
-          'snow_depth','cloud_total')
+          'snow_depth','cloud_total','cape')
 FILE = re.compile(r'^(?:harmonie(?:46)?_(?:data|native)_|wolken_native_|icond2(?:ruc)?_data_)[a-z0-9_]+\.bin$')
 CLOUD_SLOT = re.compile(r'^(icond2(?:ruc)?_data_wolkenbasis)_\d{10}_[a-f0-9]{12}\.bin$')
 MAX_BYTES = 400 * 1024**2
