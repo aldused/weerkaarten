@@ -1,7 +1,7 @@
-export const cloudColors={high:[83,171,228],middle:[244,203,43],low:[209,43,62]};
+export const cloudColors={high:[112,189,245],middle:[226,177,12],low:[164,21,26]};
 // Eight explicit color anchors. Mix by each independent cloud layer's
 // percentage, never by an estimated total-cloud amount or a hidden layer.
-const clear=[242,247,250],HM=[68,169,111],HL=[137,86,195],ML=[232,127,33],HML=[82,96,123];
+const clear=[242,247,250],HM=[68,169,111],HL=[137,86,195],ML=[205,100,28],HML=[82,96,123];
 const frac=cover=>Math.max(0,Math.min(1,cover/100));
 export function cloudColor(high,middle,low){
  if(![high,middle,low].every(Number.isFinite))return null;
@@ -28,18 +28,29 @@ export const cloudRgbLegend = [
   ['Laag + hoog', 100, 0, 100], ['Alle lagen', 100, 100, 100]
 ].map(([label, ...covers]) => [label, 'rgb(' + cloudRgbColor(...covers).join(',') + ')']);
 
-// View from below: first paint the farthest (high) cloud layer, then middle,
-// then the nearest (low). Model cover is used only as alpha for this rendering;
-// the juxtaposition of actual clouds or total cover cannot be inferred.
+// View from below, after "Cloud layers" on woutervanbernebeek.nl (measured 29
+// December 2026): low cloud over middle over high, on green land and dark sea.
+// Each layer runs from pale to deep with its cover, and hides what is behind it
+// in proportion to that cover. Actual overlap cannot be inferred from the model.
+const hex=list=>list.split(' ').map(c=>[0,2,4].map(i=>parseInt(c.slice(i,i+2),16)));
+const cloudRamps={
+ low:hex('f5a9a5 f2948e ef7e78 eb6962 e65851 de4942 d63a34 cc2d28 be2524 b21d1f a4151a'),
+ middle:hex('f9e294 f8db7b f6d45f f4ce44 efc42f e8ba1e e2b10c d9a600 cb9b01 be9002 b18400'),
+ high:hex('e2f3ff d8eeff cde9ff c2e4ff b7dffe aad9fe 9fd4fc 94cefa 87c8f9 7cc3f7 70bdf5')};
+const rampColor=(ramp,f)=>{const n=Math.min(9,Math.floor(f*10)),p=f*10-n;return ramp[n].map((v,i)=>v+(ramp[n+1][i]-v)*p);};
+// Returns red, green, blue and opacity (0-255) for drawing over the base map.
 export function cloudLowFirstColor(high,middle,low){
  if(![high,middle,low].every(v=>Number.isFinite(v)&&v>=0&&v<=100))return null;
- const h=frac(high),m=frac(middle),l=frac(low),H=cloudColors.high,M=cloudColors.middle,L=cloudColors.low;
- return clear.map((v,i)=>Math.round(((v*(1-h)+H[i]*h)*(1-m)+M[i]*m)*(1-l)+L[i]*l));
+ const sum=[0,0,0];let opacity=0;
+ for(const [cover,ramp] of [[low,cloudRamps.low],[middle,cloudRamps.middle],[high,cloudRamps.high]]){
+  const f=cover/100,weight=(1-opacity)*f;if(!weight)continue;
+  rampColor(ramp,f).forEach((v,i)=>sum[i]+=v*weight);opacity+=weight;
+ }
+ return [...sum.map(v=>opacity?Math.round(v/opacity):0),Math.round(255*opacity)];
 }
-export const cloudLowFirstLegend=[
- ['Helder',0,0,0],['Hoog',100,0,0],['Midden voorop',100,100,0],['Laag voorop',100,100,100]
-].map(([label,...values])=>[label,'rgb('+cloudLowFirstColor(...values).join(',')+')']);
-export const cloudLowFirstNote='Kijk van onderaf: lage bewolking (rood) heeft voorrang, dan midden (geel), dan hoog (blauw). Volledige lage bedekking maskeert de hogere lagen; bij gedeeltelijke bedekking mengen de kleuren. Dit is een kleurweergave van de drie afzonderlijke modelpercentages, geen berekening van het zicht of de totale bewolking. De getallen zijn van boven naar beneden laag, midden en hoog: de echte bronpercentages.';
+export const cloudLowFirstLegend=[['Laag','low'],['Midden','middle'],['Hoog','high']]
+ .map(([label,key])=>[label,Array.from({length:20},(_,i)=>'rgb('+rampColor(cloudRamps[key],(i+.5)/20).map(Math.round).join(',')+')')]);
+export const cloudLowFirstNote='Kijk van onderaf: lage bewolking (rood) heeft voorrang, dan midden (goudgeel), dan hoog (blauw). Een donkerdere kleur is meer bedekking. Volledige lage bedekking maskeert de hogere lagen; bij gedeeltelijke bedekking schijnen de lagen erboven en het groene land of de donkere zee erdoor. Dit is een kleurweergave van de drie afzonderlijke modelpercentages, geen berekening van het zicht of de totale bewolking. De getallen zijn van boven naar beneden laag, midden en hoog: de echte bronpercentages.';
 
 // One cloud layer as a satellite view, after woutervanbernebeek.nl: white over
 // green land and dark sea. Measured there: full cover hides 94.5% of the map,

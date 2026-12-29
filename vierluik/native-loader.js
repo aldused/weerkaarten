@@ -1,8 +1,8 @@
 import {createFrameCache} from './frame-cache.js?v=20261127-kaartbuffer';
-import {cloudBaseData} from './cloud-base.js?v=20261229-basis';
-import {noFalseFog} from './visibility-labels.js?v=20261229-basis';
-import {missingCells} from './rain-gaps.js?v=20261229-basis';
-import {nativeHeader,resampleNative} from './native-format.js?v=20261229-basis';
+import {cloudBaseData} from './cloud-base.js?v=20261229-wolk';
+import {noFalseFog} from './visibility-labels.js?v=20261229-wolk';
+import {missingCells} from './rain-gaps.js?v=20261229-wolk';
+import {nativeHeader,resampleNative} from './native-format.js?v=20261229-wolk';
 import {packSourcePattern,packSlot,validateHourIndex,expandHourBlock} from './hour-pack.js?v=20261227-uurblokken';
 const headers=new Map(),frames=new Map();
 const rangeHeaders=createFrameCache(32768,64,()=>256,async ({url,info,meta},signal,priority)=>{
@@ -131,6 +131,7 @@ export async function loadNativeFrame(step,run,target,signal,priority){
  if(raw.druk)f.msl=Float32Array.from(raw.druk[0],p=>p/100);
  if(raw.bewolking){[f.cloudHigh,f.cloudMiddle,f.cloudLow]=raw.bewolking.map(layer=>Float32Array.from(layer,v=>Number.isFinite(v)&&v>=0&&v<=1?100*v:NaN));f.clouds=f.cloudHigh;}
  if(raw.bewolking&&!f.tcc)f.tcc=Float32Array.from(raw.bewolking[0],(_,i)=>100*(1-raw.bewolking.reduce((v,layer)=>v*(1-fraction(layer[i])),1)));
+ if(raw.bewolking||raw.cloud_total)f.cloudTotal=f.tcc;
  if(f.rain){
   const n=f.rain.length;f.rate=Float32Array.from(f.rain,v=>Math.max(0,v));f.precipKind=new Uint8Array(n);f.strength=new Uint8Array(n);
   for(let i=0;i<n;i++)if(f.rate[i]>=.045){f.precipKind[i]=8;f.strength[i]=Math.max(0,[.05,.2,.5,1,2,5,10].findLastIndex(v=>f.rate[i]>=v));}

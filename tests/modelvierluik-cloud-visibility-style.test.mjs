@@ -33,6 +33,6 @@ test('a cloud layer is white over green land and dark sea; missing is not clear'
  const over=(ground,cover)=>rgb(ground).map(v=>Math.round(v+(255-v)*cloudVeilAlpha(cover)/255));
  near(over(baseMaps.veil.land,100),rgb('#f6f7f5'),2,'land');near(over(baseMaps.veil.sea,100),rgb('#f2f3f6'),3,'zee');
  assert.equal(cloudVeilLegend.length,40);
- for(const layer of ['cloudHigh','cloudMiddle','cloudLow'])assert.equal(baseMapFor(layer),baseMaps.veil);
+ for(const layer of ['cloudTotal','cloudLowFirst','cloudHigh','cloudMiddle','cloudLow'])assert.equal(baseMapFor(layer),baseMaps.veil);
  assert.notEqual(baseMapFor('clouds'),baseMaps.veil);
 });

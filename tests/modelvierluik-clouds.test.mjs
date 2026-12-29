@@ -83,15 +83,16 @@ test('RGB houdt elke bronlaag in zijn eigen kanaal en verhoogt contrast bij lage
 });
 
 test('L/M/H kijkt van onderaf met lage wolken voorop, zonder bronpercentages te wijzigen',()=>{
- const low=cloudColor(0,0,100),mid=cloudColor(0,100,0),high=cloudColor(100,0,0),clear=cloudColor(0,0,0);
+ const low=[164,21,26,255],mid=[177,132,0,255],high=[112,189,245,255];
  assert.deepEqual(cloudLowFirstColor(100,100,100),low);
  assert.deepEqual(cloudLowFirstColor(100,100,0),mid);
  assert.deepEqual(cloudLowFirstColor(100,0,0),high);
- assert.deepEqual(cloudLowFirstColor(0,0,0),clear);
- assert.deepEqual(cloudLowFirstColor(100,0,50),high.map((v,i)=>Math.round((v+low[i])/2)));
- assert.deepEqual(cloudLowFirstColor(100,50,50),high.map((v,i)=>Math.round((v+mid[i])/4+low[i]/2)));
- assert.notDeepEqual(cloudLowFirstColor(100,100,100),cloudColor(100,100,100));
+ assert.equal(cloudLowFirstColor(0,0,0)[3],0);
+ // Opacity follows the cover; a half-covering low layer lets the high layer through.
+ assert.deepEqual(cloudLowFirstColor(0,0,50),[222,73,66,128]);
+ assert.deepEqual(cloudLowFirstColor(100,0,50),high.map((v,i)=>Math.round((v+[222,73,66,255][i])/2)));
+ assert.equal(cloudLowFirstColor(50,50,0)[3],191);
  assert.equal(cloudLowFirstColor(100,NaN,100),null);
  assert.equal(cloudLowFirstColor(100,0,101),null);
- assert.deepEqual(cloudLowFirstLegend.map(([_,rgb])=>rgb),[clear,high,mid,low].map(c=>'rgb('+c.join(',')+')'));
+ assert.deepEqual(cloudLowFirstLegend.map(([label,ramp])=>[label,ramp.length]),[['Laag',20],['Midden',20],['Hoog',20]]);
 });

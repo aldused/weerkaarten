@@ -1,6 +1,6 @@
 // Independent source grids: retain categorical precipitation data, and never
 // substitute zero for missing data or extrapolate beyond a source raster.
-import {fillRain,precipitationColors} from './precipitation-type.js?v=20261229-basis';
+import {fillRain,precipitationColors} from './precipitation-type.js?v=20261229-wolk';
 export const significantLevels=[.05,.1,.2,.3,.5,.75,1,1.5,2,3,5,8,12,20,40];
 export const significantTicks=significantLevels.map((v,i)=>i===14?'≥40':[0,2,4,6,8,10,12].includes(i)?String(v).replace('.',','):'');
 export const significantCloudColors=['#fafaf8','#eceeee','#d9dcdf','#c5cacf','#b0b7be'];

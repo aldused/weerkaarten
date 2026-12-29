@@ -15,8 +15,8 @@ export const baseMaps={
  dark:{...light,casing:'#15202de0',coast:'#f2f6fa',border:'#d3dde6',lake:'#dfe7ee',lakeCasing:'#15202da0',province:'#e6edf4d0',provinceCasing:'#15202d80'}
 };
 const openLayers=new Set(['rate','rainNow','radar','ptot','ptypeMap','sdep']);
-const cloudLayers=new Set(['weather','clouds','cloudLowFirst']);
-const veilLayers=new Set(['cloudHigh','cloudMiddle','cloudLow']);
+const cloudLayers=new Set(['weather','clouds']);
+const veilLayers=new Set(['cloudTotal','cloudLowFirst','cloudHigh','cloudMiddle','cloudLow']);
 export function baseMapFor(layer){
  return baseMaps[layer==='cloudRgb'?'dark':veilLayers.has(layer)?'veil':openLayers.has(layer)?'open':cloudLayers.has(layer)?'cloud':'full'];
 }

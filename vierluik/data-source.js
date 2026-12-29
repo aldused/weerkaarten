@@ -1,18 +1,18 @@
-import {nativeCatalog} from './native-catalog.js?v=20261229-basis';
-import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261229-basis';
-import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261229-basis';
-import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261229-basis';
-import {significantCatalog} from './significant-catalog.js?v=20261229-basis';
-import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261229-basis';
-import {hasQuarters,quarterCatalog} from './quarter.js?v=20261229-basis';
-import {hasMomentFile,momentCatalog,momentModels,momentMissing,momentFailed} from './rain-moment.js?v=20261229-basis';
-import {hasStandard,packsReady} from './pack-check.js?v=20261229-basis';
+import {nativeCatalog} from './native-catalog.js?v=20261229-wolk';
+import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261229-wolk';
+import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261229-wolk';
+import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261229-wolk';
+import {significantCatalog} from './significant-catalog.js?v=20261229-wolk';
+import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261229-wolk';
+import {hasQuarters,quarterCatalog} from './quarter.js?v=20261229-wolk';
+import {hasMomentFile,momentCatalog,momentModels,momentMissing,momentFailed} from './rain-moment.js?v=20261229-wolk';
+import {hasStandard,packsReady} from './pack-check.js?v=20261229-wolk';
 const nativeModels=new Set(['arome','ukv','gfs','iconeu']);
 const models=new Set(['harmonie','harmonie46','icond2','icond2ruc','ecmwf',...nativeModels]);
 export async function readCatalog(key,mode='standard',signal){
  if(!models.has(key))throw Error('Onbekend model');
- if(mode==='clouds'||mode==='cloudbase'){
-   const field=mode==='cloudbase'?'wolkenbasis':'bewolking',feed=await cloudCatalog(key,field,signal);
+ if(['clouds','cloudtotal','cloudbase'].includes(mode)){
+   const field=mode==='cloudbase'?'wolkenbasis':mode==='cloudtotal'&&key==='ecmwf'?'cloud_total':'bewolking',feed=await cloudCatalog(key,field,signal);
    const fine=Object.values(feed.runs[0].native.meta.parameters).some(p=>p.highResolution);
    return fine&&!await packsReady(feed,signal)?cloudCatalog(key,field,signal,false):feed;
  }
