@@ -1,4 +1,4 @@
-import {intensityScale} from './rain-scale.js?v=20261229-sneeuw2';
+import {intensityScale} from './rain-scale.js?v=20261229-nulgraden';
 // Reflectivity uses the colours of the intensity scale: a dBZ value gets the
 // colour of the rain rate it stands for (Marshall-Palmer, Z = 200 R^1.6).
 // 7 dBZ = 0.1 mm/h, 23 = 1, 39 = 10 and 55 = 100 mm/h; higher keeps the last colour.

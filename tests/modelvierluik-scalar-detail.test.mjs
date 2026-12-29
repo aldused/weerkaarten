@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {scalarCatalog,scalarGrid,regularScalarFeed} from '../vierluik/scalar-catalog.js';
 import {temperatureScales,temperatureColor,temperatureLegend,sunLevels,sunColors,band,discreteRasterLayer} from '../vierluik/scalar-colors.js';
 import {snowScale} from '../vierluik/rain-scale.js';
+import {freezingColor,freezingLevels,freezingLegend} from '../vierluik/height-levels.js';
 const g=(n_lat=195,n_lon=186)=>({lat_min:49,lat_max:56.002,lon_min:.522,lon_max:11.281,n_lat,n_lon});
 const run='2026-12-26T02:00:00Z',times=['2026-12-26T04:00','2026-12-26T05:00'];
 const standard=(key='harmonie',time=run)=>({schema:1,key,grid:{w:269,h:221,dx:.025,dy:-.025,lon0:1.7,lat0:54.3},runs:[{id:time.slice(0,13).replace(/[-T]/g,''),time,steps:[{lead:1,valid:'2026-12-26T03:00:00Z'},{lead:2,valid:'2026-12-26T04:00:00Z'}]}]});
@@ -67,4 +68,10 @@ test('Snow depth follows the measured snow depth scale and starts at half a cent
  const near=(v,want)=>snowScale.color(v).forEach((c,i)=>assert.ok(Math.abs(c-want[i])<=4,v+': '+snowScale.color(v)));
  assert.equal(snowScale.min,.5);near(1,[243,191,234]);near(5,[212,108,206]);near(20,[138,42,168]);near(50,[81,51,172]);near(100,[49,135,230]);near(150,[127,185,239]);near(400,snowScale.color(200));
  assert.deepEqual(snowScale.ticks,['0,5','1','2','5','10','20','50','100','200']);
+});
+test('Freezing level runs smoothly from blue at the ground to red at 5000 m',()=>{
+ assert.deepEqual(freezingColor(0),[45,42,166]);assert.deepEqual(freezingColor(-20),freezingColor(0));
+ assert.deepEqual(freezingColor(3000),[245,226,28]);assert.deepEqual(freezingColor(5000),[181,13,47]);assert.deepEqual(freezingColor(7000),freezingColor(5000));
+ for(let m=0;m<5000;m+=10)freezingColor(m).forEach((c,i)=>assert.ok(Math.abs(c-freezingColor(m+10)[i])<=4,'jump at '+m));
+ assert.equal(freezingLegend.length,101);assert.equal(freezingLevels.at(-1),5000);
 });

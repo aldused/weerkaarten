@@ -2,8 +2,8 @@
 // HARMONIE stores dBZ derived from the rain rate with Z = 200 R^1.6; inverting
 // that relation gives the model's own rate back. ICON-D2 and ECMWF have their own
 // file with the rate itself (scripts/momentregen.py). Snow is left out everywhere.
-import {HOUR} from './forecast-core.js?v=20261229-sneeuw2';
-import {exactRainGrid} from './rain-catalog.js?v=20261229-sneeuw2';
+import {HOUR} from './forecast-core.js?v=20261229-nulgraden';
+import {exactRainGrid} from './rain-catalog.js?v=20261229-nulgraden';
 const sources={icond2:['ICON-D2',1],ecmwf:['ECMWF IFS',3]};
 export const hasMomentFile=key=>Object.hasOwn(sources,key);
 export const momentModels=new Set(['harmonie','harmonie46',...Object.keys(sources)]);

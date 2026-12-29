@@ -1,6 +1,6 @@
-import {rainCatalog,hasRainRaster} from './rain-catalog.js?v=20261229-sneeuw2';
-import {cloudCatalog} from './cloud-catalog.js?v=20261229-sneeuw2';
-import {validateFeed} from './forecast-core.js?v=20261229-sneeuw2';
+import {rainCatalog,hasRainRaster} from './rain-catalog.js?v=20261229-nulgraden';
+import {cloudCatalog} from './cloud-catalog.js?v=20261229-nulgraden';
+import {validateFeed} from './forecast-core.js?v=20261229-nulgraden';
 export async function significantCatalog(key,standard,signal,options={}){
  const run=standard.runs[0];
  let rainUnavailable;
