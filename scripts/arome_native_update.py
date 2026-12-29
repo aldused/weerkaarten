@@ -20,7 +20,8 @@ BASE = 'https://meteofrance-pnt.s3.rbx.io.cloud.ovh.net/pnt'
 UTC = timezone.utc
 LOCAL = ZoneInfo('Europe/Amsterdam')
 GROUPS = [(0, 6)] + [(h, min(h+5,51)) for h in range(7,52,6)]
-LATS = np.round(np.arange(49.0,55.0001,.02),6)
+# The source ends at 55.4 north; its north-east corner has gaps from 55.08.
+LATS = np.round(np.arange(49.0,55.4001,.02),6)
 LONS = np.round(np.arange(.5,11.3001,.02),6)
 GRID = dict(n_lat=len(LATS),n_lon=len(LONS),lat_min=float(LATS[0]),lat_max=float(LATS[-1]),lon_min=float(LONS[0]),lon_max=float(LONS[-1]))
 

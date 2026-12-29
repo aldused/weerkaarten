@@ -12,7 +12,7 @@ from ruc_zon import map_indices
 
 def source(step_km):
     """Bronrooster met overal dezelfde afstand in km, dus meer lengtegraden in het noorden."""
-    x, lat = np.meshgrid(np.arange(-420, 420, step_km), np.arange(48, 55.5, step_km/111.2))
+    x, lat = np.meshgrid(np.arange(-520, 520, step_km), np.arange(48, 57, step_km/111.2))
     return lat.ravel(), (5.05+x/111.2/np.cos(np.radians(lat))).ravel()
 
 

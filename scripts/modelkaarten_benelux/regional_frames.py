@@ -25,7 +25,7 @@ NATIVE = {
     'icond2': ('ICON-D2', 'DWD · 2,2 km'),
     'icond2ruc': ('ICON-D2-RUC', 'DWD · 2,2 km'),
 }
-GRID = {'lon0': 1.7, 'lat0': 54.3, 'dx': .025, 'dy': -.025, 'w': 269, 'h': 221}
+GRID = {'lon0': 0.5, 'lat0': 56.0, 'dx': .025, 'dy': -.025, 'w': 433, 'h': 281}
 ENC = {
     't2m': dict(kind='linear', offset=-50.5, scale=.5, lo=1),
     'td2m': dict(kind='linear', offset=-50.5, scale=.5, lo=1),

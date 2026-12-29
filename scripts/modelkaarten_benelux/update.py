@@ -21,7 +21,7 @@ UTC = timezone.utc
 REMOTE = 'r2:weerlab-data/modelkaarten-benelux'
 KEEP = 5  # Nieuwste run plus vier eerdere runs.
 SCHEMA = 1
-ECMWF_MODELS = {'ecmwf025': 'ecmwf025-grib', 'ecmwf': 'ecmwf-grib'}
+ECMWF_MODELS = {'ecmwf025': 'ecmwf025-grib-breed', 'ecmwf': 'ecmwf-grib-breed'}
 
 
 def json_bytes(value):
@@ -275,7 +275,7 @@ def update(key, args, seeds):
     folder.mkdir(parents=True,exist_ok=True)
     history = folder/'history.json'
     previous = read(history) if history.exists() else seeds.get(key,{}).get('runs',[])
-    cache = args.state/ECMWF_MODELS.get(key,'regionaal-grib')
+    cache = args.state/ECMWF_MODELS.get(key,'regionaal-grib-breed')
     if key in ECMWF_MODELS:
         grid,runs = ecmwf(key,args.project,cache,previous)
     else:

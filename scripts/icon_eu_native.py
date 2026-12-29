@@ -23,8 +23,8 @@ REMOTE = 'r2:weerlab-harmonie'
 PREFIX = 'icon-eu-native'
 STEM = 'icon_eu_native'
 STATE_DIR = Path('/Volumes/WEERLAB/Modeldata/ICON-EU')
-LAT = np.arange(48.75, 54.375, .0625)
-LON = np.arange(1.6875, 8.5, .0625)
+LAT = np.arange(48.75, 56.01, .0625)
+LON = np.arange(.5, 11.34, .0625)
 PARAMETERS = {
     'T_2M': 'K', 'TD_2M': 'K', 'U_10M': 'm s-1', 'V_10M': 'm s-1',
     'VMAX_10M': 'm s-1', 'PMSL': 'Pa', 'TOT_PREC': 'kg m-2',

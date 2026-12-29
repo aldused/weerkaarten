@@ -1,4 +1,4 @@
-import {RainOutage,hasRainOutage} from './rain-gaps.js?v=20261229-cape';
+import {RainOutage,hasRainOutage} from './rain-gaps.js?v=20261229-vol';
 const CLOUD_SOURCES={
  gfs:{meta:'gfs_native_canvas_meta.json',file:/^gfs-native\/\d{10}\/gfs_native_data_bewolking\.bin$/,liveRegional:true},
  iconeu:{meta:'icon_eu_native_canvas_meta.json',file:/^icon-eu-native\/\d{10}\/icon_eu_native_data_bewolking\.bin$/,liveRegional:true},
@@ -97,6 +97,6 @@ async function singleFieldCatalog(key,field,signal,fine=false){
  const end=Date.parse(info?.valid_until),steps=Number.isFinite(end)?allSteps.filter(s=>Date.parse(s.valid)<=end):allSteps;
  const exact=field==='bewolking'||radar||total||base&&info?exactCloudGrid(info?.grid||g):null;
  if(radar&&exact){delete exact.nativeCloud;exact.nativeRain=true;}
- const target=exact||{lon0:1.7,lat0:54.3,dx:.025,dy:-.025,w:269,h:221};
+ const target=exact||{lon0:.5,lat0:56,dx:.025,dy:-.025,w:433,h:281};
  return {schema:1,key,updated:field+'-'+hash,grid:target,runs:[{id,time:new Date(run).toISOString(),enc:{},regional:true,steps,native:{key,version:hash,singleField:field,wholeFile:!!info&&!info.file.includes('/'),meta:{grid:g,parameters:parameter?{[field]:parameter}:{},times:allSteps.map(s=>s.valid),source:meta.source,attribution:meta.attribution}}}]};
 }

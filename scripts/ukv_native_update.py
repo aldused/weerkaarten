@@ -8,9 +8,12 @@ import h5py
 import numpy as np
 from pyproj import CRS, Transformer
 from scipy.interpolate import RegularGridInterpolator
-from arome_native_update import write_bin, LATS, LONS, GRID, VOLUME_UUID, old_runs
+from arome_native_update import write_bin, LONS, GRID as AROME_GRID, VOLUME_UUID, old_runs
 ROOT=Path('/Volumes/WEERLAB/Modeldata/UKMO-UKV')
 BASE='https://met-office-atmospheric-model-data.s3.eu-west-2.amazonaws.com/uk-deterministic-2km'
+# Same longitudes as AROME, but UKV itself reaches 56 north.
+LATS=np.round(np.arange(49.0,56.0001,.02),6)
+GRID=dict(AROME_GRID,n_lat=len(LATS),lat_max=float(LATS[-1]))
 UTC=timezone.utc
 LOCAL=ZoneInfo('Europe/Amsterdam')
 # Output units match the existing four-panel binary reader.

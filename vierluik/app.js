@@ -1,19 +1,19 @@
 import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261226-overige';
-import {elevationLabels,freezingLevels,freezingLegend} from './height-levels.js?v=20261229-cape';
-import {readCatalog} from './data-source.js?v=20261229-cape';
-import {avoidPacks} from './pack-check.js?v=20261229-cape';
+import {elevationLabels,freezingLevels,freezingLegend} from './height-levels.js?v=20261229-vol';
+import {readCatalog} from './data-source.js?v=20261229-vol';
+import {avoidPacks} from './pack-check.js?v=20261229-vol';
 import {moveCard,normalizeCardOrder} from './card-order.js';
-import {visibilityScale} from './visibility-labels.js?v=20261229-cape';
-import {runStatus} from './run-status.js?v=20261229-cape';
-import {intensityScale,accumulationScale,snowScale} from './rain-scale.js?v=20261229-cape';
-import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261229-cape';
-import {momentExplanation,momentTime} from './rain-moment.js?v=20261229-cape';
-import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261229-cape';
-import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261229-cape';
-import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261229-cape';
-import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261229-cape';
+import {visibilityScale} from './visibility-labels.js?v=20261229-vol';
+import {runStatus} from './run-status.js?v=20261229-vol';
+import {intensityScale,accumulationScale,snowScale} from './rain-scale.js?v=20261229-vol';
+import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261229-vol';
+import {momentExplanation,momentTime} from './rain-moment.js?v=20261229-vol';
+import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261229-vol';
+import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261229-vol';
+import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261229-vol';
+import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261229-vol';
 import {precipitationColors,significantColorType} from './precipitation-type.js?v=20261214-blauwe-neerslag';
 'use strict';
 const $ = id => document.getElementById(id);
@@ -52,15 +52,15 @@ const definitions = {...Object.fromEntries(cards.map(c=>[c.model,{...c}])),
 const cloudRamp=which=>Array.from({length:11},(_,i)=>'rgb('+cloudColor(...[0,1,2].map(n=>n===which?i*10:0)).join(',')+')');
 const isCloudLayer=layer=>['clouds','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow'].includes(layer);
 const isWindLayer=layer=>['ws','windDir','gust'].includes(layer);
-import {capeLegend,humidityLegend,temperatureLegend,sunColors,sunTicks,scalarLayers} from './scalar-colors.js?v=20261229-cape';
-import {isScalarMode} from './scalar-catalog.js?v=20261229-cape';
-import {significantTicks,significantCloudColors,significantShades} from './significant-detail.js?v=20261229-cape';
+import {capeLegend,humidityLegend,temperatureLegend,sunColors,sunTicks,scalarLayers} from './scalar-colors.js?v=20261229-vol';
+import {isScalarMode} from './scalar-catalog.js?v=20261229-vol';
+import {significantTicks,significantCloudColors,significantShades} from './significant-detail.js?v=20261229-vol';
 const isRainLayer=layer=>['rate','rateQuarter','rainNow','radar','ptot'].includes(layer);
 const rainWindowHours=()=>Number($('rain-window').value);
 const catalogModeFor=layer=>layer==='ptot'&&isShortSum(rainWindowHours())?'rain':['weather','ptypeMap'].includes(layer)?'significant':layer==='rate'?'rain':layer==='rateQuarter'?'rainQuarter':layer==='rainNow'?'rainNow':layer==='ptot'?'rainSum':layer==='gust'?'gust':isWindLayer(layer)?'wind':layer==='radar'?'radar':layer==='cloudBase'?'cloudbase':isCloudLayer(layer)?'clouds':isScalarMode(layer)?layer:'standard';
-import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors} from './wind-colors.js?v=20261229-cape';
-import {QUARTER,hasQuarters,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261229-cape';
-import {isShortSum} from './rain-sum.js?v=20261229-cape';
+import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors} from './wind-colors.js?v=20261229-vol';
+import {QUARTER,hasQuarters,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261229-vol';
+import {isShortSum} from './rain-sum.js?v=20261229-vol';
 const layers={cloudBase:'Wolkenbasis',clouds:'Bewolking H/M/L',cloudLowFirst:'Bewolking L/M/H',cloudRgb:'Wolkenlagen (RGB)',cloudHigh:'Hoge bewolking',cloudMiddle:'Middelbare bewolking',cloudLow:'Lage bewolking',vis:'Zicht',td2m:'Dauwpunt',rh:'Luchtvochtigheid',cape:'CAPE',windchill:'Gevoelstemperatuur',rate:'Neerslag',rateQuarter:'Neerslag per kwartier',rainNow:'Regen, moment',radar:'Modelradar',weather:'Significant weer',t2m:'Temperatuur',ws:'Windkracht',windDir:'Windrichting',gust:'Windstoten',ptot:'Neerslagsom',ptypeMap:'Neerslagtype',t850:'Temperatuur 850 hPa',t500:'Temperatuur 500 hPa',frz:'0 °C-niveau',sdep:'Sneeuwhoogte',sun:'Zonduur',sunTotal:'Zonuren · dagsom'};
 const units={cloudBase:'m / ft',clouds:'%',cloudLowFirst:'%',cloudRgb:'%',cloudHigh:'%',cloudMiddle:'%',cloudLow:'%',vis:'m / km',td2m:'°C',rh:'%',cape:'J/kg',windchill:'°C',rate:'mm/u',rateQuarter:'mm/u',rainNow:'mm/u',radar:'dBZ',weather:'°C / mm/u',t2m:'°C',t850:'°C',t500:'°C',ws:'Bft',windDir:'10 m',gust:'km/u',ptot:'mm',frz:'m / ft',sdep:'cm',sun:'min/uur',sunTotal:'uur',ptypeMap:''};
 const MODEL_KEYS=Object.keys(definitions);
@@ -73,7 +73,9 @@ const runFormatter=new Intl.DateTimeFormat('nl-NL',{timeZone:'UTC',hour:'2-digit
 const currentTime=()=>new Date(state.times[state.index]??Date.now());
 const pointInfoStorage='weerlab.vierluik.point-info.v1';
 try{$('point-info').checked=localStorage.getItem(pointInfoStorage)==='1';}catch{}
-const details=()=>({pointInfo:$('point-info').checked,values:$('show-values').checked,province:$('provinces').checked,direction:$('arrows').checked,pressure:$('pressure').checked,fog:$('fog').checked,windKmh:$('wind-style').value==='kmh',radarCells:$('radar-style').value==='cells',quad:$('maps').dataset.layout==='4'});
+// AROME has gaps north of 55.08. With that map open, all maps stop there together.
+const northLimit=()=>shownModels().includes('arome')?55.05:55.95;
+const details=()=>({northLimit:northLimit(),pointInfo:$('point-info').checked,values:$('show-values').checked,province:$('provinces').checked,direction:$('arrows').checked,pressure:$('pressure').checked,fog:$('fog').checked,windKmh:$('wind-style').value==='kmh',radarCells:$('radar-style').value==='cells',quad:$('maps').dataset.layout==='4'});
 const actualLegends = new Map();
 let lastLegend;
 const policy=()=>preloadPolicy(navigator.connection,navigator.deviceMemory,matchMedia('(max-width: 700px)').matches);
@@ -407,7 +409,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261229-cape';
+const MAP_URL='map.html?v=20261229-vol';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -576,6 +578,7 @@ function updateComparison(stamp=Date.now(),followNow=state.followNow){
  const times=timesFor(state.catalogs);if(!times.length)throw Error('Geen gezamenlijke actuele geldigheid beschikbaar.');
  state.sunStart=Math.max(...shownModels().map(key=>Date.parse(state.catalogs[key].runs[0].steps[0].valid)));
  state.times=times;if(!$('frame-0'))buildCards();setTime(closestIndex(times,stamp),{followNow,send:false});
+ broadcast({details:details()});
  requestSelection();
 }
 
