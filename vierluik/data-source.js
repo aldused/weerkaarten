@@ -1,11 +1,11 @@
 import {nativeCatalog} from './native-catalog.js?v=20261226-regen';
-import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261229-moment';
-import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261229-moment';
-import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261229-moment';
-import {significantCatalog} from './significant-catalog.js?v=20261229-moment';
-import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261229-moment';
-import {quarterModel,quarterCatalog} from './quarter.js?v=20261229-moment';
-import {hasMomentFile,momentCatalog,momentModels,momentMissing,momentFailed} from './rain-moment.js?v=20261229-moment';
+import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261229-d2kwartier';
+import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261229-d2kwartier';
+import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261229-d2kwartier';
+import {significantCatalog} from './significant-catalog.js?v=20261229-d2kwartier';
+import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261229-d2kwartier';
+import {hasQuarters,quarterCatalog} from './quarter.js?v=20261229-d2kwartier';
+import {hasMomentFile,momentCatalog,momentModels,momentMissing,momentFailed} from './rain-moment.js?v=20261229-d2kwartier';
 const nativeModels=new Set(['arome','ukv','gfs','iconeu']);
 const models=new Set(['harmonie','harmonie46','icond2','icond2ruc','ecmwf',...nativeModels]);
 export async function readCatalog(key,mode='standard',signal){
@@ -26,8 +26,8 @@ export async function readCatalog(key,mode='standard',signal){
  }
  // Without quarters the hourly amount is shown, and labelled as a whole hour.
  if(mode==='rainQuarter'){
-   if(key===quarterModel){
-     try{return await quarterCatalog(signal);}
+   if(hasQuarters(key)){
+     try{return await quarterCatalog(key,signal);}
      catch(error){if(signal?.aborted)throw error;}
    }
    return readCatalog(key,'rain',signal);

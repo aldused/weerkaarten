@@ -2,17 +2,17 @@ import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261226-overige';
 import {elevationLabels,freezingLevels,freezingColors} from './height-levels.js?v=20261226-overige';
-import {readCatalog} from './data-source.js?v=20261229-moment';
+import {readCatalog} from './data-source.js?v=20261229-d2kwartier';
 import {moveCard,normalizeCardOrder} from './card-order.js';
-import {visibilityScale} from './visibility-labels.js?v=20261229-moment';
-import {runStatus} from './run-status.js?v=20261229-moment';
-import {intensityScale,accumulationScale} from './rain-scale.js?v=20261229-moment';
-import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261229-moment';
-import {momentExplanation,momentTime} from './rain-moment.js?v=20261229-moment';
-import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261229-moment';
-import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261229-moment';
-import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261229-moment';
-import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261229-moment';
+import {visibilityScale} from './visibility-labels.js?v=20261229-d2kwartier';
+import {runStatus} from './run-status.js?v=20261229-d2kwartier';
+import {intensityScale,accumulationScale} from './rain-scale.js?v=20261229-d2kwartier';
+import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261229-d2kwartier';
+import {momentExplanation,momentTime} from './rain-moment.js?v=20261229-d2kwartier';
+import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261229-d2kwartier';
+import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261229-d2kwartier';
+import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261229-d2kwartier';
+import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261229-d2kwartier';
 import {precipitationColors,significantColorType} from './precipitation-type.js?v=20261214-blauwe-neerslag';
 'use strict';
 const $ = id => document.getElementById(id);
@@ -51,15 +51,15 @@ const definitions = {...Object.fromEntries(cards.map(c=>[c.model,{...c}])),
 const cloudRamp=which=>Array.from({length:11},(_,i)=>'rgb('+cloudColor(...[0,1,2].map(n=>n===which?i*10:0)).join(',')+')');
 const isCloudLayer=layer=>['clouds','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow'].includes(layer);
 const isWindLayer=layer=>['ws','windDir','gust'].includes(layer);
-import {temperatureLegend,sunColors,sunTicks,snowColors,snowTicks,scalarLayers} from './scalar-colors.js?v=20261229-moment';
-import {isScalarMode} from './scalar-catalog.js?v=20261229-moment';
-import {significantTicks,significantCloudColors,significantShades} from './significant-detail.js?v=20261229-moment';
+import {temperatureLegend,sunColors,sunTicks,snowColors,snowTicks,scalarLayers} from './scalar-colors.js?v=20261229-d2kwartier';
+import {isScalarMode} from './scalar-catalog.js?v=20261229-d2kwartier';
+import {significantTicks,significantCloudColors,significantShades} from './significant-detail.js?v=20261229-d2kwartier';
 const isRainLayer=layer=>['rate','rateQuarter','rainNow','radar','ptot'].includes(layer);
 const rainWindowHours=()=>Number($('rain-window').value);
 const catalogModeFor=layer=>layer==='ptot'&&isShortSum(rainWindowHours())?'rain':['weather','ptypeMap'].includes(layer)?'significant':layer==='rate'?'rain':layer==='rateQuarter'?'rainQuarter':layer==='rainNow'?'rainNow':layer==='ptot'?'rainSum':layer==='gust'?'gust':isWindLayer(layer)?'wind':layer==='radar'?'radar':layer==='cloudBase'?'cloudbase':isCloudLayer(layer)?'clouds':isScalarMode(layer)?layer:'standard';
 import {meanWindColors,meanWindTicks,gustColors,gustTicks} from './wind-colors.js?v=20261226-winddetail';
-import {QUARTER,quarterModel,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261229-moment';
-import {isShortSum} from './rain-sum.js?v=20261229-moment';
+import {QUARTER,hasQuarters,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261229-d2kwartier';
+import {isShortSum} from './rain-sum.js?v=20261229-d2kwartier';
 const layers={cloudBase:'Wolkenbasis',clouds:'Bewolking H/M/L',cloudLowFirst:'Bewolking L/M/H',cloudRgb:'Wolkenlagen (RGB)',cloudHigh:'Hoge bewolking',cloudMiddle:'Middelbare bewolking',cloudLow:'Lage bewolking',vis:'Zicht',td2m:'Dauwpunt',windchill:'Gevoelstemperatuur',rate:'Neerslag',rateQuarter:'Neerslag per kwartier',rainNow:'Regen, moment',radar:'Modelradar',weather:'Significant weer',t2m:'Temperatuur',ws:'Windkracht',windDir:'Windrichting',gust:'Windstoten',ptot:'Neerslagsom',ptypeMap:'Neerslagtype',t850:'Temperatuur 850 hPa',t500:'Temperatuur 500 hPa',frz:'0 °C-niveau',sdep:'Sneeuwhoogte',sun:'Zonduur',sunTotal:'Zonuren · dagsom'};
 const units={cloudBase:'m / ft',clouds:'%',cloudLowFirst:'%',cloudRgb:'%',cloudHigh:'%',cloudMiddle:'%',cloudLow:'%',vis:'m / km',td2m:'°C',windchill:'°C',rate:'mm/u',rateQuarter:'mm/u',rainNow:'mm/u',radar:'dBZ',weather:'°C / mm/u',t2m:'°C',t850:'°C',t500:'°C',ws:'Bft',windDir:'10 m',gust:'km/u',ptot:'mm',frz:'m / ft',sdep:'cm',sun:'min/uur',sunTotal:'uur',ptypeMap:''};
 const MODEL_KEYS=Object.keys(definitions);
@@ -401,7 +401,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261229-moment';
+const MAP_URL='map.html?v=20261229-d2kwartier';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -620,21 +620,22 @@ function setLayer(layer){
  if(!layers[layer]||layer===state.layer)return;
  stop();state.layer=layer;showQuarterModel();syncLayerControls();saveTab();loadLayer();
 }
-// Quarters exist for one model only: bring it on screen, and put the earlier
-// model back when the layer is left.
+// Quarters exist for ICON-RUC and ICON-D2. With several maps ICON-RUC comes on
+// screen beside ICON-D2; a single map only changes when its model has none. The
+// earlier model returns when the layer is left.
 let replaced=null;
 function putModel(i,model){
  Object.assign(cards[i],definitions[model]);const select=$('model-'+i);if(select)select.value=model;
 }
 function showQuarterModel(){
  if(!isQuarter()){
-   if(replaced&&cards[replaced.i].model===quarterModel)putModel(replaced.i,replaced.model);
+   if(replaced&&cards[replaced.i].model==='icond2ruc')putModel(replaced.i,replaced.model);
    replaced=null;return;
  }
  const shown=shownCards();
- if(shown.some(i=>cards[i].model===quarterModel))return;
- const i=shown.at(-1);replaced={i,model:cards[i].model};putModel(i,quarterModel);
- showToast('ICON-RUC staat nu op de plek van '+definitions[replaced.model].name+': van dat model zijn er kwartieren.');
+ if(shown.some(i=>cards[i].model==='icond2ruc')||shown.length===1&&hasQuarters(cards[shown[0]].model))return;
+ const i=shown.findLast(i=>!hasQuarters(cards[i].model))??shown.at(-1);replaced={i,model:cards[i].model};putModel(i,'icond2ruc');
+ showToast('ICON-RUC staat nu op de plek van '+definitions[replaced.model].name+'. Kwartieren zijn er voor ICON-RUC en ICON-D2.');
 }
 function loadLayer(){
  const mode=catalogModeFor(state.layer);
