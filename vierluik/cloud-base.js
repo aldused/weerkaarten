@@ -1,5 +1,5 @@
 import {elevationLabels} from './height-levels.js';
-import {logScale} from './rain-scale.js?v=20261230-zicht';
+import {logScale} from './rain-scale.js?v=20261230-wind';
 export {METERS_PER_FOOT} from './height-levels.js';
 // Measured from the "Cloud base" legend on woutervanbernebeek.nl (29 December 2026):
 // purple and red for low cloud, yellow at 500 m, green at 1 to 2 km, pale blue above.

@@ -77,3 +77,8 @@ test('ECMWF full geographic grid for wind and gust preserves run and original gu
  const {meta,standard}=inputs('ecmwf'); meta.grid=g(71,109); meta.parameters={wind:{file:'ecmwf-native/'+id+'/ecmwf_native_data_wind.bin',components:2},windstoten:{file:'ecmwf-native/'+id+'/ecmwf_native_data_windstoten.bin',components:2}};
  for(const mode of ['wind','gust']){const f=await windCatalog('ecmwf',mode,standard,undefined,{fetcher:mock(meta)}); assert.deepEqual([f.grid.lat0,f.grid.lon0,f.grid.h,f.grid.w],[56,.5,71,109]); assert.equal(f.runs[0].native.wholeFile,false);assert.equal(f.runs[0].steps[0].gustPeriod,1);assert.ok(validateFeed(f,'ecmwf'));}
 });
+test('numbers turn white exactly where the gust scale jumps to red',async()=>{
+ const {gustColors,redGust}=await import('../vierluik/wind-colors.js'),rgb=c=>c.match(/[0-9a-f]{2}/g).map(v=>parseInt(v,16));
+ const [below,above]=[rgb(gustColors[redGust-1]),rgb(gustColors[redGust])];
+ assert.equal(redGust,75);assert.ok(below[1]>140&&above[1]<115,below+' / '+above);
+});

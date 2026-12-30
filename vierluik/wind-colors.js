@@ -12,6 +12,8 @@ function ramp(stops,value){
 const mean=[[0,'#f9fbfc'],[6.3,'#eaf0f8'],[9.3,'#d4e4f3'],[13.1,'#afd1ec'],[19.6,'#94d0d4'],[26.9,'#87cc99'],[34.8,'#60b874'],[41.8,'#7ec055'],[50.2,'#c6d75a'],[56,'#f0dc5c'],[62.7,'#f5b248'],[69.5,'#ef7d36'],[75,'#e4582f'],[79.3,'#db3e2c'],[87.9,'#b21e34'],[99.9,'#b23593'],[114.7,'#8b2fc0'],[129.9,'#5d1ea6'],[150,'#2b0b5b']];
 const gust=[[0,'#f9fbfc'],[5.8,'#ecf2f8'],[10.7,'#c8def0'],[12.9,'#b2d1ec'],[19.9,'#94d0d3'],[26.9,'#87cc99'],[34.7,'#60b874'],[42,'#80c055'],[50,'#c5d65a'],[57.8,'#f2dc5c'],[75,'#f39b3a'],
  [75,'#ee6731'],[83.1,'#db332b'],[91.1,'#b7192c'],[100,'#8a0b26'],[100,'#ce68d8'],[112.1,'#a53dd0'],[125.6,'#7825ba'],[143.1,'#4f1798'],[180,'#22094a']];
+// From here the scale is red or purple, and the source map writes its numbers in white.
+export const redGust=75;
 const perKmh=(stops,end)=>Array.from({length:end},(_,i)=>ramp(stops,i+.5));
 export const meanWindColors=perKmh(mean,150),gustColors=perKmh(gust,180);
 // Evenly spaced labels; the scale itself runs in equal steps too.
