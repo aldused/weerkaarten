@@ -72,3 +72,23 @@ test('Snowfall without a source gives a labelled empty panel',async()=>{
   assert.match((await readCatalog('harmonie46','snow3')).momentUnavailable,/tijdelijk/);
  }finally{globalThis.fetch=original;}
 });
+test('ICON-D2 radar and rain rate always come from the same run, also when the large update lags',async()=>{
+ const hour=Math.floor(Date.now()/HOUR)*HOUR,run=new Date(hour-2*HOUR),old=new Date(hour-5*HOUR),id=run.toISOString().replace(/[-:T]/g,'').slice(0,10);
+ const file=(name,extra)=>({file:'moment_icond2_'+id+name+'.bin',components:1,scale:16,power:2,vanaf_uur:1,...extra});
+ const m={...meta('icond2','ICON-D2',1),run_utc:run.toISOString(),tijden_utc:Array.from({length:48},(_,i)=>new Date(+run+(i+1)*HOUR).toISOString()),
+  parameters:{regen:file(''),radar:file('_radar',{scale:3,power:1,label:'Gesimuleerde radar dbz_cmax (dBZ, instantaan)'})}};
+ const original=globalThis.fetch,asked=[];
+ globalThis.fetch=async url=>{url=String(url);asked.push(url);
+  if(url.endsWith('moment_icond2_meta.json'))return {ok:true,json:async()=>m};
+  if(url.includes('icond2_canvas_meta'))return {ok:true,json:async()=>({run_utc:old.toISOString()})};
+  return {ok:true,headers:new Headers({ETag:'"x"'})};};
+ try{
+  const rain=validateFeed(await readCatalog('icond2','rainNow'),'icond2'),radar=validateFeed(await readCatalog('icond2','radar'),'icond2');
+  assert.equal(rain.runs[0].id,id);assert.equal(radar.runs[0].id,rain.runs[0].id);
+  assert.deepEqual(radar.runs[0].steps.map(s=>s.valid),rain.runs[0].steps.map(s=>s.valid));
+  assert.deepEqual(radar.runs[0].steps[0].keys,['radar']);assert.equal(radar.runs[0].native.meta.parameters.radar.radarKind,'column');
+  assert.ok(!asked.some(u=>u.includes('icond2_canvas_meta')));
+ }finally{globalThis.fetch=original;}
+ const swapped=structuredClone(m);swapped.parameters.radar.label='iets anders';
+ assert.throws(()=>momentFeed('icond2',swapped,'"a"','https://harmonie-data.weerlab.nl/',+run,'radar'));
+});

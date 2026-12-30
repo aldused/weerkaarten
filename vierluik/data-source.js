@@ -1,12 +1,12 @@
-import {nativeCatalog} from './native-catalog.js?v=20261230-radar';
-import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261230-radar';
-import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261230-radar';
-import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261230-radar';
-import {significantCatalog} from './significant-catalog.js?v=20261230-radar';
-import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261230-radar';
-import {hasQuarters,quarterCatalog} from './quarter.js?v=20261230-radar';
-import {hasMomentFile,momentCatalog,momentModels,momentMissing,momentFailed,isSnowfall,snowfallMissing,snowfallFailed} from './rain-moment.js?v=20261230-radar';
-import {hasStandard,packsReady} from './pack-check.js?v=20261230-radar';
+import {nativeCatalog} from './native-catalog.js?v=20261230-d2run';
+import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261230-d2run';
+import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261230-d2run';
+import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261230-d2run';
+import {significantCatalog} from './significant-catalog.js?v=20261230-d2run';
+import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261230-d2run';
+import {hasQuarters,quarterCatalog} from './quarter.js?v=20261230-d2run';
+import {hasMomentFile,momentCatalog,momentModels,momentMissing,momentFailed,isSnowfall,snowfallMissing,snowfallFailed} from './rain-moment.js?v=20261230-d2run';
+import {hasStandard,packsReady} from './pack-check.js?v=20261230-d2run';
 const nativeModels=new Set(['arome','ukv','gfs','iconeu']);
 const models=new Set(['harmonie','harmonie46','icond2','icond2ruc','ecmwf',...nativeModels]);
 export async function readCatalog(key,mode='standard',signal){
@@ -46,8 +46,9 @@ export async function readCatalog(key,mode='standard',signal){
    }
    return readCatalog(key,'rain',signal);
  }
- if(mode==='radar'&&key.startsWith('harmonie')){
-   try{return await momentCatalog(key,signal);}
+ // Radar and rain rate come from one index, so they never show two different runs.
+ if(mode==='radar'&&(key.startsWith('harmonie')||key==='icond2')){
+   try{return await momentCatalog(key,signal,'radar');}
    catch(error){if(signal?.aborted)throw error;}
  }
  if(mode==='radar'&&hasRadarSource(key)){

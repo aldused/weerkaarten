@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from momentregen import Harmonie, snowfall  # noqa: E402
+from momentregen import Harmonie, pack, snowfall  # noqa: E402
 
 
 def grib1(parameter, level_type=105, level=0, tri=0):
@@ -40,6 +40,13 @@ class Velden(unittest.TestCase):
             self.assertEqual(self.kind(grib2(66, template)), (7000, 'som'))
         for head in (grib2(65, 11), grib2(66, 1, surface=103), grib2(66, 1, category=0), grib2(66, 1, discipline=2)):
             self.assertIsNone(self.kind(head)[1])
+
+
+class Opslag(unittest.TestCase):
+    def test_radar_lineair_en_neerslag_wortel(self):
+        dbz = np.array([-150., 0, 12.3, 60]).reshape(1, 2, 2)
+        self.assertTrue(np.allclose(np.frombuffer(pack(dbz, 3, 1)[16:], 'u1') / 3, [0, 0, 12.3, 60], atol=.17))
+        self.assertEqual(list(pack(np.array([0., 1, 4, 9]).reshape(1, 2, 2))[16:]), [0, 16, 32, 48])
 
 
 class Sneeuwval(unittest.TestCase):

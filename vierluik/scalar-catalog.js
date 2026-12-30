@@ -1,5 +1,5 @@
 
-import {cloudTime,preferHighResolutionCloud} from './cloud-catalog.js?v=20261230-radar';
+import {cloudTime,preferHighResolutionCloud} from './cloud-catalog.js?v=20261230-d2run';
 const sources={harmonie:'harmonie',harmonie46:'harmonie46',icond2:'icond2',icond2ruc:'icond2ruc',ecmwf:'ecmwf_native'};
 export const scalarFields={t2m:['temp'],td2m:['dauwpunt'],rh:['temp','dauwpunt'],cape:['cape'],windchill:['temp','wind'],vis:['zicht'],t850:['temperature_850hPa'],sdep:['snow_depth'],sun:['zon'],sunTotal:['zon']};
 export const isScalarMode=mode=>Object.hasOwn(scalarFields,mode);

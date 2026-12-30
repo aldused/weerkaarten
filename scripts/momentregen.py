@@ -6,7 +6,8 @@ sneeuwval in cm over 1 uur, 3 uur en sinds de start van de run. Sneeuwval is de 
 het model in mm water, met 1 mm water = 1 cm sneeuw. Korrelhagel telt daarin niet mee.
 
 HARMONIE 43 en 46: KNMI P1, elk uur, op het eigen modelraster.
-ICON-D2: PRR_GSP + PRS_GSP + PRG_GSP en SNOW_GSP, elk uur.
+ICON-D2: PRR_GSP + PRS_GSP + PRG_GSP en SNOW_GSP, elk uur, plus de eigen radar van het model
+         (DBZ_CMAX), zodat radar en momentneerslag altijd uit dezelfde run komen.
 ECMWF:   tprate en sf, elke 3 uur (dus geen sneeuwval over 1 uur).
 De intensiteiten zijn in de bron momentwaarden (stepType instant), geen uursommen.
 
@@ -77,6 +78,7 @@ def message(data, run, step, name, kind='instant'):
 
 class IconD2:
     steps, workers = range(1, 49), 4
+    extra = ('radar',)
     grid = dict(n_lat=351, n_lon=541)
 
     def __init__(self):
@@ -90,12 +92,22 @@ class IconD2:
         self.size, self.index = lat.size, near[k]
 
     def latest(self):
-        names = re.findall(r'href="([^"?]+)/"', get(DWD + 'SNOW_GSP/r/').decode())
+        names = re.findall(r'href="([^"?]+)/"', get(DWD + 'DBZ_CMAX/r/').decode())
         runs = sorted(n for n in map(urllib.parse.unquote, names) if re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d', n))
         for name in reversed(runs):
-            if f'PT{self.steps[-1]:03d}H00M.grib2' in get(f'{DWD}SNOW_GSP/r/{urllib.parse.quote(name)}/s/').decode():
+            last = f'PT{self.steps[-1]:03d}H00M.grib2'
+            if all(self.listed(field, name, last) for field in ('SNOW_GSP', 'DBZ_CMAX')):
                 return datetime.strptime(name, '%Y-%m-%dT%H:%M').replace(tzinfo=timezone.utc)
         raise RuntimeError('Geen complete ICON-D2-run')
+
+    @staticmethod
+    def listed(field, name, last):
+        try:
+            return last in get(f'{DWD}{field}/r/{urllib.parse.quote(name)}/s/').decode()
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise
+            return False
 
     def fields(self, run, step):
         folder = urllib.parse.quote(run.strftime('%Y-%m-%dT%H:%M'))
@@ -106,7 +118,7 @@ class IconD2:
                 raise ValueError('Roosterbestand past niet')
             return v[self.index].reshape(351, 541)
         rate = read('PRR_GSP', 'lsrr') + read('PRS_GSP', 'lssfr') + read('PRG_GSP', 'PRG_GSP')
-        return rate * 3600, read('SNOW_GSP', 'lsfwe', 'accum')
+        return rate * 3600, read('SNOW_GSP', 'lsfwe', 'accum'), read('DBZ_CMAX', 'DBZ_CMAX')
 
 
 class Ecmwf:
@@ -254,7 +266,7 @@ class Harmonie:
         return sum(found[p] for p in self.PARTS) * 3600, found['som']
 
 
-MODELS = {'icond2': (IconD2, 'ICON-D2', 'DWD ICON-D2 PRR_GSP, PRS_GSP, PRG_GSP en SNOW_GSP'),
+MODELS = {'icond2': (IconD2, 'ICON-D2', 'DWD ICON-D2 PRR_GSP, PRS_GSP, PRG_GSP, SNOW_GSP en DBZ_CMAX'),
           'ecmwf': (Ecmwf, 'ECMWF IFS', 'ECMWF IFS 0,1° tprate en sf (CC-BY-4.0)'),
           'harmonie': (lambda: Harmonie(43), 'HARMONIE 43', 'KNMI HARMONIE-AROME Cy43 P1 (CC-BY-4.0)'),
           'harmonie46': (lambda: Harmonie(46), 'HARMONIE 46', 'KNMI HARMONIE-AROME Cy46 P1 (CC-BY-4.0)')}
@@ -276,9 +288,9 @@ def snowfall(total, steps):
     return result
 
 
-def pack(values):
+def pack(values, scale=SCALE, power=POWER):
     n, rows, cols = values.shape
-    data = np.clip(np.rint(SCALE * np.sqrt(np.maximum(values, 0))), 0, 255).astype(np.uint8)
+    data = np.clip(np.rint(scale * np.maximum(values, 0) ** (1 / power)), 0, 255).astype(np.uint8)
     return np.array([rows, cols, n, 1], '<u2').tobytes() + bytes([1]) + bytes(7) + data.tobytes()
 
 
@@ -293,7 +305,8 @@ def update(key, folder=None):
     if s3:
         try:
             online = json.loads(s3.get_object(Bucket=BUCKET, Key=index)['Body'].read())
-            if online['run_utc'] >= run_utc and 'sneeuwsom' in online['parameters']:
+            wanted = {'sneeuwsom', *getattr(source, 'extra', ())}
+            if online['run_utc'] >= run_utc and wanted <= set(online['parameters']):
                 return f'{key} {run_utc} staat al online'
         except ClientError as error:
             if error.response['Error']['Code'] not in ('NoSuchKey', '404'):
@@ -302,9 +315,9 @@ def update(key, folder=None):
     if hasattr(source, 'open'):
         source.open(run)
     with ThreadPoolExecutor(source.workers) as pool:
-        rate, total = map(np.stack, zip(*pool.map(lambda h: source.fields(run, h), source.steps)))
-    for name, values, most in (('mm/u', rate, 1000), ('cm sneeuw', total, 1000)):
-        if not np.isfinite(values).all() or values.min() < -.1 or values.max() > most:
+        rate, total, *radar = map(np.stack, zip(*pool.map(lambda h: source.fields(run, h), source.steps)))
+    for name, values, most in (('mm/u', rate, 1000), ('cm sneeuw', total, 1000), *(('dBZ', v, 90) for v in radar)):
+        if not np.isfinite(values).all() or values.min() < (-200 if name == 'dBZ' else -.1) or values.max() > most:
             raise RuntimeError(f'Ongeldige waarden: {values.min()} tot {values.max()} {name}')
     stem, files, parameters = f'moment_{key}_{run:%Y%m%d%H}', {}, {}
     labels = {'regen': 'Neerslagintensiteit op het moment (mm/u)', 'sneeuw1': 'Sneeuwval in 1 uur (cm)',
@@ -314,6 +327,10 @@ def update(key, folder=None):
         files[file] = pack(values)
         parameters[name] = {'file': file, 'components': 1, 'scale': SCALE, 'power': POWER, 'vanaf_uur': first,
                             'label': labels[name]}
+    for values in radar:
+        files[stem + '_radar.bin'] = pack(values, 3, 1)
+        parameters['radar'] = {'file': stem + '_radar.bin', 'components': 1, 'scale': 3, 'power': 1,
+                               'vanaf_uur': source.steps[0], 'label': 'Gesimuleerde radar dbz_cmax (dBZ, instantaan)'}
     n = len(source.steps)
     meta = json.dumps({
         'model': model, 'run_utc': run_utc, 'bijgewerkt': datetime.now(timezone.utc).isoformat(timespec='seconds'),
@@ -333,7 +350,7 @@ def update(key, folder=None):
         found = s3.list_objects_v2(Bucket=BUCKET, Prefix=f'moment_{key}_').get('Contents', [])
         runs = {}
         for o in found:
-            if m := re.fullmatch(rf'moment_{key}_(\d{{10}})(_sneeuw(1|3|som))?\.bin', o['Key']):
+            if m := re.fullmatch(rf'moment_{key}_(\d{{10}})(_sneeuw(1|3|som)|_radar)?\.bin', o['Key']):
                 runs.setdefault(m[1], []).append(o['Key'])
         for old in sorted(runs)[:-KEEP]:
             for file in runs[old]:

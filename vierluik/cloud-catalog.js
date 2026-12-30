@@ -1,4 +1,4 @@
-import {RainOutage,hasRainOutage} from './rain-gaps.js?v=20261230-radar';
+import {RainOutage,hasRainOutage} from './rain-gaps.js?v=20261230-d2run';
 const CLOUD_SOURCES={
  gfs:{meta:'gfs_native_canvas_meta.json',file:/^gfs-native\/\d{10}\/gfs_native_data_bewolking\.bin$/,liveRegional:true},
  iconeu:{meta:'icon_eu_native_canvas_meta.json',file:/^icon-eu-native\/\d{10}\/icon_eu_native_data_bewolking\.bin$/,liveRegional:true},
