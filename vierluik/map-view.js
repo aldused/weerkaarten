@@ -19,11 +19,12 @@ export function shownCentre(want,{width,height,scale,horizontal,limits,header=0}
 // Numbers stay clear of the model name and the label below it. Above the map (no header
 // space) only that label is left; in a 2x2 pane both are as narrow as their text.
 export const behindHeader=(x,y,header=0,narrow=false)=>y<(header?92:46)&&(!!header&&!narrow||x<350);
-export function mapScale(zoom,{width,height,horizontal,limits,header=0,quad=false}){
+export function mapScale(zoom,{width,height,horizontal,limits,header=0,quad=false,fill=false}){
  const overview=Math.min(width/(4.25*horizontal),height/4.4);
  const high=header?(height-header)/2.95:height/(quad?3.08:3.25);
  const paneFill=width/height>1.55?Math.min(width/(7.2*horizontal),high):overview;
  // Fill the pane with data, but on very wide panes keep the whole country in view.
  const cover=Math.max(height/(limits.north-limits.south),Math.min(width/((limits.east-limits.west)*horizontal),height/2.95));
- return Math.max(overview*zoom,paneFill*zoom,cover);
+ // A video never shows a strip beside the model area, however wide it is.
+ return Math.max(overview*zoom,paneFill*zoom,cover,fill?width/((limits.east-limits.west)*horizontal):0);
 }

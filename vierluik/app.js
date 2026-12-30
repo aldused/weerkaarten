@@ -1,21 +1,22 @@
 import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261226-overige';
-import {elevationLabels,freezingLevels,freezingLegend} from './height-levels.js?v=20261230-download';
-import {readCatalog} from './data-source.js?v=20261230-download';
-import {VISIBLE_REFRESH,refreshAfter,followVersion} from './self-update.js?v=20261230-download';
-import {avoidPacks} from './pack-check.js?v=20261230-download';
+import {elevationLabels,freezingLevels,freezingLegend} from './height-levels.js?v=20261230-animatie';
+import {readCatalog} from './data-source.js?v=20261230-animatie';
+import {VISIBLE_REFRESH,refreshAfter,followVersion} from './self-update.js?v=20261230-animatie';
+import {avoidPacks} from './pack-check.js?v=20261230-animatie';
 import {moveCard,normalizeCardOrder} from './card-order.js';
-import {visibilityScale} from './visibility-labels.js?v=20261230-download';
-import {runStatus} from './run-status.js?v=20261230-download';
-import {intensityScale,accumulationScale,snowScale,snowfallScaleFor} from './rain-scale.js?v=20261230-download';
-import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261230-download';
-import {momentExplanation,momentTime,isMoment,isSnowfall,snowfallExplanation} from './rain-moment.js?v=20261230-download';
-import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261230-download';
-import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261230-download';
-import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261230-download';
-import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261230-download';
-import {precipitationColors,precipitationShades,precipitationGroups,precipitationTicks} from './precipitation-type.js?v=20261230-download';
+import {visibilityScale} from './visibility-labels.js?v=20261230-animatie';
+import {runStatus} from './run-status.js?v=20261230-animatie';
+import {intensityScale,accumulationScale,snowScale,snowfallScaleFor} from './rain-scale.js?v=20261230-animatie';
+import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261230-animatie';
+import {momentExplanation,momentTime,isMoment,isSnowfall,snowfallExplanation} from './rain-moment.js?v=20261230-animatie';
+import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261230-animatie';
+import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261230-animatie';
+import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261230-animatie';
+import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261230-animatie';
+import {precipitationColors,precipitationShades,precipitationGroups,precipitationTicks} from './precipitation-type.js?v=20261230-animatie';
+import {SIZES,videoTimes,videoSeconds,makeVideo} from './video.js?v=20261230-animatie';
 'use strict';
 const $ = id => document.getElementById(id);
 const iconPaths = {
@@ -29,6 +30,7 @@ const iconPaths = {
   wind:'<path d="M3 8h12a3 3 0 1 0-3-3M3 12h16a2.5 2.5 0 1 1-2.5 2.5M3 16h6a2.5 2.5 0 1 1-2.5 2.5"/>',
   droplet:'<path d="M12 3C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-12Z"/>',
   download:'<path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/>',
+  film:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3Z"/>',
   link:'<path d="m10 14 4-4m-5 7-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0m-2 10a4 4 0 0 0 6 0l5-5a4 4 0 0 0-6-6l-1 1"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',
   locate:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
@@ -53,17 +55,17 @@ const definitions = {...Object.fromEntries(cards.map(c=>[c.model,{...c}])),
 };
 const cloudRamp=which=>Array.from({length:11},(_,i)=>'rgb('+cloudColor(...[0,1,2].map(n=>n===which?i*10:0)).join(',')+')');
 const isCloudLayer=layer=>['clouds','cloudTotal','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow'].includes(layer);
-import {isWindExtra,windExtraExplanation} from './wind-extra.js?v=20261230-download';
+import {isWindExtra,windExtraExplanation} from './wind-extra.js?v=20261230-animatie';
 const isWindLayer=layer=>['ws','windDir','gust'].includes(layer)||isWindExtra(layer);
-import {capeLegend,humidityLegend,temperatureLegend,sunColors,sunTicks,scalarLayers} from './scalar-colors.js?v=20261230-download';
-import {isScalarMode} from './scalar-catalog.js?v=20261230-download';
-import {significantTicks,significantSwatch,significantShades} from './significant-detail.js?v=20261230-download';
+import {capeLegend,humidityLegend,temperatureLegend,sunColors,sunTicks,scalarLayers} from './scalar-colors.js?v=20261230-animatie';
+import {isScalarMode} from './scalar-catalog.js?v=20261230-animatie';
+import {significantTicks,significantSwatch,significantShades} from './significant-detail.js?v=20261230-animatie';
 const isRainLayer=layer=>['rate','rateQuarter','rainNow','radar','ptot','snow1','snow3','snowSum'].includes(layer);
 const rainWindowHours=()=>Number($('rain-window').value);
 const catalogModeFor=layer=>layer==='ptot'&&isShortSum(rainWindowHours())?'rain':['weather','ptypeMap'].includes(layer)?'significant':layer==='rate'?'rain':layer==='rateQuarter'?'rainQuarter':isMoment(layer)||isWindExtra(layer)?layer:layer==='ptot'?'rainSum':layer==='gust'?'gust':isWindLayer(layer)?'wind':layer==='radar'?'radar':layer==='cloudBase'?'cloudbase':layer==='cloudTotal'?'cloudtotal':isCloudLayer(layer)?'clouds':isScalarMode(layer)?layer:'standard';
-import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors,jetColors,jetTicks,windForceMarks} from './wind-colors.js?v=20261230-download';
-import {QUARTER,hasQuarters,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261230-download';
-import {isShortSum} from './rain-sum.js?v=20261230-download';
+import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors,jetColors,jetTicks,windForceMarks} from './wind-colors.js?v=20261230-animatie';
+import {QUARTER,hasQuarters,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261230-animatie';
+import {isShortSum} from './rain-sum.js?v=20261230-animatie';
 const layers={cloudBase:'Wolkenbasis',clouds:'Bewolking H/M/L',cloudTotal:'Totale bewolking',cloudLowFirst:'Bewolking L/M/H',cloudRgb:'Wolkenlagen (RGB)',cloudHigh:'Hoge bewolking',cloudMiddle:'Middelbare bewolking',cloudLow:'Lage bewolking',vis:'Zicht',td2m:'Dauwpunt',rh:'Luchtvochtigheid',cape:'CAPE',windchill:'Gevoelstemperatuur',rate:'Neerslag',rateQuarter:'Neerslag per kwartier',rainNow:'Neerslag, moment',radar:'Gesimuleerde radar',weather:'Significant weer',t2m:'Temperatuur',ws:'Windkracht',windDir:'Windrichting',gust:'Windstoten',gustMax:'Hoogste windstoot sinds modelstart',wind100:'Wind op 100 m',wind300:'Wind op 300 hPa',ptot:'Neerslagsom',ptypeMap:'Neerslagtype',t850:'Temperatuur 850 hPa',t500:'Temperatuur 500 hPa',frz:'0 °C-niveau',sdep:'Sneeuwhoogte',snow1:'Sneeuwval 1 uur',snow3:'Sneeuwval 3 uur',snowSum:'Sneeuwval sinds modelstart',sun:'Zonduur',sunTotal:'Zonuren · dagsom'};
 const units={cloudBase:'m / ft',clouds:'%',cloudTotal:'%',cloudLowFirst:'%',cloudRgb:'%',cloudHigh:'%',cloudMiddle:'%',cloudLow:'%',vis:'m / km',td2m:'°C',rh:'%',cape:'J/kg',windchill:'°C',rate:'mm/u',rateQuarter:'mm/u',rainNow:'mm/u',radar:'dBZ',weather:'°C / mm/u',t2m:'°C',t850:'°C',t500:'°C',ws:'Bft',windDir:'10 m',gust:'km/u',gustMax:'km/u',wind100:'km/u',wind300:'kt',ptot:'mm',frz:'m / ft',sdep:'cm',snow1:'cm',snow3:'cm',snowSum:'cm',sun:'min/uur',sunTotal:'uur',ptypeMap:''};
 const MODEL_KEYS=Object.keys(definitions);
@@ -179,8 +181,7 @@ function shownCards(){
 }
 const shownModels=()=>shownCards().map(i=>cards[i].model);
 const timesFor=catalogs=>(isQuarter()?quarterTimes:comparisonTimes)(catalogs,shownModels());
-function makeSelections(){
- const stamp=currentTime().getTime();
+function makeSelections(stamp=currentTime().getTime()){
  return cards.map(({model})=>{const selection={model,shown:state.layer,layer:isQuarter()?'rate':state.layer,time:layerTime(state.layer,state.catalogs[model],stamp),feed:state.catalogs[model],sunStart:state.sunStart,rainHours:state.layer==='ptot'?Number($('rain-window').value):0};selection.missingNote=endNote(selection);return selection;});
 }
 async function prepareSelection(version,cached=false){
@@ -413,7 +414,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261230-download';
+const MAP_URL='map.html?v=20261230-animatie';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -430,7 +431,7 @@ function mapSource(){
 }
 mapSource();
 function buildCards(){
- $('maps').innerHTML=cards.map((c,i)=>`<article class="map-card" id="card-${i}" style="--model:${c.color}" aria-label="Modelkaart ${i+1}"><header class="card-header"><button type="button" class="icon-button card-grip" title="Sleep deze kaart naar een andere plek">${icon('grip')}</button><span class="model-mark" aria-hidden="true">${c.short}</span><div class="model-picker"><label class="sr" for="model-${i}">Model voor kaart ${i+1}</label><select class="model-select" id="model-${i}">${Object.entries(definitions).map(([key,d])=>`<option value="${key}" ${key===c.model?'selected':''} ${state.catalogs[key]?'':'disabled'}>${d.name}</option>`).join('')}</select><div class="model-meta"><span class="resolution">${c.resolution}</span><span class="run-label"></span></div></div><button type="button" class="card-download" title="Deze kaart opslaan als afbeelding" aria-label="Kaart downloaden als PNG">${icon('download')}<span>Download</span></button><button class="icon-button card-expand" aria-label="${c.name} vergroten" title="Deze kaart vergroten">${icon('maximize')}</button></header><div class="map-window"><iframe id="frame-${i}" title="${c.name}: ${layers[state.layer]}" loading="eager"></iframe><div class="map-label"><span class="map-label-text">Significant weer</span><span class="layer-unit"></span></div></div><div class="card-bottom"><span class="card-time loading">Kaart laden…</span><span class="lead-time"></span></div></article>`).join('');
+ $('maps').innerHTML=cards.map((c,i)=>`<article class="map-card" id="card-${i}" style="--model:${c.color}" aria-label="Modelkaart ${i+1}"><header class="card-header"><button type="button" class="icon-button card-grip" title="Sleep deze kaart naar een andere plek">${icon('grip')}</button><span class="model-mark" aria-hidden="true">${c.short}</span><div class="model-picker"><label class="sr" for="model-${i}">Model voor kaart ${i+1}</label><select class="model-select" id="model-${i}">${Object.entries(definitions).map(([key,d])=>`<option value="${key}" ${key===c.model?'selected':''} ${state.catalogs[key]?'':'disabled'}>${d.name}</option>`).join('')}</select><div class="model-meta"><span class="resolution">${c.resolution}</span><span class="run-label"></span></div></div><button type="button" class="card-download" title="Deze kaart opslaan als afbeelding" aria-label="Kaart downloaden als PNG">${icon('download')}<span>Download</span></button><button type="button" class="card-download card-video" title="Animatie van deze kaart opslaan als video (16:9)" aria-label="Animatie maken als video">${icon('film')}<span>Animatie</span></button><button class="icon-button card-expand" aria-label="${c.name} vergroten" title="Deze kaart vergroten">${icon('maximize')}</button></header><div class="map-window"><iframe id="frame-${i}" title="${c.name}: ${layers[state.layer]}" loading="eager"></iframe><div class="map-label"><span class="map-label-text">Significant weer</span><span class="layer-unit"></span></div></div><div class="card-bottom"><span class="card-time loading">Kaart laden…</span><span class="lead-time"></span></div></article>`).join('');
  mapSource().then(src=>cards.forEach((c,i)=>{$(`frame-${i}`).src=`${src}#model=${c.model}&kaart=weather`;}));
  document.querySelector('.mobile-models').innerHTML=cards.map((c,i)=>`<button data-card="${i}">${c.short}</button>`).join('');
  cards.forEach((c,i)=>{
@@ -816,12 +817,56 @@ $('point-info').onchange=()=>{
  broadcast({details:details()});
 };
 $('maps').addEventListener('click',async e=>{
- const card=e.target.closest('.card-download')?.closest('.map-card'),select=$('layer-select');
+ const button=e.target.closest('.card-download'),card=button?.closest('.map-card'),select=$('layer-select');
  if(!card)return;
+ if(button.matches('.card-video')){openVideo(Number(card.id.slice(5)));return;}
  let saved=false;
  try{saved=!card.querySelector('.card-time').classList.contains('loading')&&await card.querySelector('iframe').contentWindow.downloadVierluikMap({title:select.selectedOptions[0].textContent.trim(),name:select.value});}catch{}
  showToast(saved?'Kaart opgeslagen als PNG.':'Deze kaart is nu niet beschikbaar om te downloaden.');
 });
+let video=null;
+const videoChoice=()=>{
+ const {i}=video,at=state.times.filter(t=>hasForecastTime(makeSelections(t)[i].feed,makeSelections(t)[i].time));
+ return {times:videoTimes(at,currentTime().getTime(),Number($('video-hours').value)),perSecond:Number($('video-speed').value),size:SIZES[$('video-size').value]};
+};
+function describeVideo(){
+ const {times,perSecond}=videoChoice(),moment=t=>`${dateFormatter.format(new Date(t))} ${timeFormatter.format(new Date(t))}`;
+ $('video-start').disabled=times.length<2;
+ $('video-status').textContent=times.length<2?'Kies een eerder tijdstip: vanaf hier zijn er te weinig kaarten.':
+  `${moment(times[0])} tot ${moment(times.at(-1))} · ${times.length} kaarten · ${Math.round(videoSeconds(times.length,perSecond))} seconden`;
+}
+function openVideo(i){
+ if(!state.catalogs||!presented)return;
+ stop();video={i};
+ $('video-title').textContent=`Animatie ${definitions[cards[i].model].name}`;
+ $('video-bar').hidden=true;describeVideo();$('video-dialog').showModal();
+}
+for(const id of ['video-hours','video-speed','video-size'])$(id).onchange=describeVideo;
+$('video-cancel').onclick=()=>$('video-dialog').close();
+$('video-dialog').addEventListener('close',()=>video?.controller?.abort());
+$('video-start').onclick=async()=>{
+ const job=video,{i}=job,{times,perSecond,size}=videoChoice(),{signal}=job.controller=new AbortController();
+ const select=$('layer-select'),title=select.selectedOptions[0].textContent.trim(),name=select.value,map=$(`frame-${i}`).contentWindow;
+ // Fixed at the start, so a newer model run cannot slip in halfway.
+ const selections=new Map(times.map(t=>[t,makeSelections(t)[i]])),legend={},canvas=document.createElement('canvas');
+ const fields=['video-hours','video-speed','video-size','video-start'];
+ fields.forEach(id=>$(id).disabled=true);$('video-bar').hidden=false;$('video-bar').value=0;$('video-status').textContent='Animatie maken…';
+ cancelWarm();
+ try{
+  const result=await makeVideo({canvas,size,times,perSecond,signal,
+   draw:(t,n)=>{
+    for(const next of times.slice(n+1,n+3))map.preloadVierluikMap(selections.get(next),selections.get(next).time,signal,true);
+    return map.drawVierluikVideoFrame(selections.get(t),canvas,{title,legend,signal,progress:times.length>1?n/(times.length-1):1});
+   },
+   onProgress:(n,total)=>{$('video-bar').value=n/total;$('video-status').textContent=`Kaart ${n} van ${total}`;}});
+  const {model,feed}=selections.get(times[0]),a=document.createElement('a'),url=URL.createObjectURL(result.blob);
+  a.href=url;a.download=[model,name,feed.runs[0].id,'animatie',size.label,'weerlab'].join('-')+'.mp4';
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  $('video-dialog').close();showToast('Animatie opgeslagen als MP4.');
+ }catch(error){
+  if(!signal.aborted){console.error(error);$('video-bar').hidden=true;$('video-status').textContent=/[Bb]rowser|videomodule|periode/.test(error.message)?error.message:'De animatie is niet gelukt. Probeer het opnieuw.';}
+ }finally{fields.forEach(id=>$(id).disabled=false);canvas.width=canvas.height=0;}
+};
 $('fullscreen').onclick=async()=>{if(parent!==window){parent.postMessage({type:'weerlab-fullscreen-toggle'},location.origin);return;}try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{showToast('Gebruik de beeldvullende modus van je browser.');}};
 const comparisonInfo='<p>Zonuren telt de zonduur in Nederlandse tijd op tot het gekozen uur. Op een dag met beperkte dekking begint de som op het eerste tijdstip dat alle gekozen runs bestrijken. Een deel van een meeruursvak wordt naar tijdsduur meegerekend op basis van het gemiddelde van dat vak.</p><p>Wolkenbasis wordt getoond in meters en voeten boven de grond. ICON-D2 toont ceiling bij meer dan 50% laagbedekking; UKV de basis vanaf 2,5 oktas. De eigen bronrun staat boven de kaart. Diagnosecodes en de bovengrenswaarde 20.000 m worden zonder hoogte weergegeven. Wit betekent dat het model geen wolkenbasis geeft; mist is daarbij niet uitgesloten. ICON-EU gebruikt de ceiling van DWD. AROME en GFS leveren hier geen wolkenbasis.</p><p>Wolkenlagen (RGB) mengt lage bewolking in rood, middelbare in groen en hoge in blauw. Helder is zwart, drie volledig bewolkte lagen zijn wit. De helderheid van lage en middelhoge percentages is versterkt voor beter zicht op dunne wolkenvelden; de getallen blijven de echte bronpercentages.</p><p>Bewolking H/M/L gebruikt de afzonderlijke bronvelden: hoog in blauw, midden in geel en laag in rood. De drie percentages staan als H/M/L op vaste locaties. Kies Hoge, Middelbare of Lage bewolking om één laag los te bekijken. Deze kaarten gebruiken de nieuwste wolkenrun en het aangeleverde wolkenrooster. Bij HARMONIE wordt de volledige resolutie gebruikt als de verbinding en het geheugen dit toelaten; anders het standaardrooster. Bij overlappende lagen blijft ook hoge en middelbare bewolking zichtbaar. Bewolking L/M/H toont dezelfde bronvelden van onderaf: lage bewolking heeft voorrang in de kleurweergave, dan de middelbare en ten slotte de hoge. De run en werkelijke roosterafstand staan boven iedere kaart. ECMWF-tussenuren zijn geïnterpoleerd.</p><p>Extra modellen: AROME HD 1.3 (Météo-France, Licence Ouverte 2.0) en UKMO UKV 2 km (British Crown copyright, Met Office, CC BY-SA 4.0). Bronvelden worden naar hetzelfde kaartrooster als de overige modellen vertaald. UKV gebruikt schermtemperatuur op 1,5 meter. AROME levert geen zichtveld aan; ook andere ontbrekende bronlagen krijgen een melding.</p><p>GFS gebruikt NOAA-data op 0,25°. ICON-EU gebruikt DWD-data op het Europese rooster van circa 7 km. Voor ICON-EU worden velden met drie-uurlijkse stappen na +78 uur per uur geïnterpoleerd. De neerslag uit een drie-uursvak wordt daarbij gelijk over de uren verdeeld.</p><p>De compacte bediening geeft de kaarten meer ruimte. Bij significant weer staan temperatuur en neerslag als getallen op vaste locaties; bij andere kaartlagen zie je de waarde van die laag. De uurknoppen onder de slider werken zoals in het oude vierluik.</p><p>De kaarten tonen scherpere kustlijnen, water en provinciegrenzen, zonder plaatsnamen. Temperatuur, dauwpunt, gevoelstemperatuur en zicht gebruiken waar mogelijk de originele bronvelden. Ook wolkenbasis, sneeuwhoogte en zonduur zijn verfijnd. De kaartkop vermeldt het aangeleverde rooster; standaard betekent een weergaverooster. Ontbrekende waarden blijven herkenbaar gearceerd. Gevoelstemperatuur blijft beperkt tot het JAG/TI-bereik. Kies bij neerslag tussen vloeiende kleuren en rastercellen. Dit verandert alleen de weergave, niet het modelrooster. Neerslagintensiteit, neerslagsommen en modelradar gebruiken waar beschikbaar het originele fijnere neerslagrooster; de opgegeven roosterafstand is de werkelijke bronafstand. Ook ECMWF gebruikt waar beschikbaar het originele volledige 0,1°-raster, met behoud van dezelfde modelrun, meeruursvakken en bestaande tussenuren. De radarkaart is een modelverwachting, geen waargenomen radar. Neerslagtype behoudt de oorspronkelijke modelcodes, zonder extra verzonnen detail. Bij Wind kies je tussen Beaufort en detailklassen van 2,5 km/u. Wind en windstoten gebruiken voor HARMONIE waar beschikbaar de volle modelresolutie; ICON-D2/RUC het aangeleverde windrooster. In de kaartkop staat de werkelijke roosterafstand. ECMWF behoudt de oorspronkelijke 0,1°-gegevens en de bestaande tijdvakberekening van windstoten. De vaste windstootschaal onderscheidt 75 km/u en hogere uitschieters; de kleuren zijn geen officiële waarschuwing.</p><p>Dit vierluik haalt bij openen de nieuwste modelruns op en controleert elke 90 seconden opnieuw zolang de pagina zichtbaar is. De tijdbalk past zich vanzelf aan de modellen in beeld aan: hij loopt door zolang er minstens twee te vergelijken zijn, en bij één kaart zo ver als dat model gaat. Is een model eerder afgelopen, dan blijft die kaart leeg en staat erbij tot wanneer het loopt. Bij een tijdelijke storing blijven reeds geladen kaarten staan en wordt de fout vermeld. ECMWF-velden tussen bronstappen worden volgens de bestaande kaartcode geïnterpoleerd.</p><p>Alle kaarten volgen dezelfde lokale tijd. De modelruns en verwachtingstermijnen kunnen verschillen. Het vierluik houdt alle vier de kaarten op één rij. Op een smal scherm schuif je zijwaarts of spring je met de modelknoppen naar een andere kaart. Dezelfde tijd geldt voor alle kaarten.</p><p>Sleep de greep in een kaartkop om de kaarten te herschikken. Sleep op de kaart zelf om de kaart te verschuiven. Gebruik + en − om te zoomen, of zet Infovenster bij de muis aan in Kaartopties om lokale waarden te zien.</p>';
 $('snapshot-info').onclick=()=>showInfo('Jouw live vierluik',comparisonInfo);
