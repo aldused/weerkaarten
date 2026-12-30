@@ -27,6 +27,7 @@ import {installMovableMenu} from './movable-menu.mjs';
 import {visibleTimeout} from './frame-scheduler.mjs';
 import {FOG_BANDS,fogBand,visibilityText} from './fog-style.mjs';
 import {precipitationLegend,PRECIPITATION_THRESHOLD} from './precipitation-colors.mjs';
+import {hasPrecipitation,PRECIPITATION_OUTAGE,PRECIPITATION_GAPS} from './precipitation-gaps.mjs';
 import {precipitationPeriod} from './precipitation.mjs';
 import { forecastLabel, frameSpacingHours, groupForecastDays, chooseDayEntry, nowFrameIndex } from './timeline.mjs';
 import {combinedForecastFrames,discoverCachedForecastRuns,isNewerForecastRun} from './forecast-runs.mjs';
@@ -520,14 +521,23 @@ new ResizeObserver(entries=>{
 }).observe(document.querySelector('.bottom-area'));
 // Refinements of the same frame: they must not delay the first usable map.
 const OPTIONAL_LAYERS=['visibility','snowfall_water_equivalent','thunderstorm'];
+// 'run': no precipitation at all; 'cells': single gaps in this view; else null.
+function precipitationState(frame){
+  if(!['weather','significant','rain','rain_total'].includes(frame.mode))return null;
+  if(!hasPrecipitation(frame.modelMeta))return 'run';
+  return Object.values(frame.samples).some(s=>s?.packed?.missingCells)?'cells':null;
+}
 function variablesForMode(modelMeta=meta,frame){
+  // A run without precipitation keeps its other layers; never request the field.
+  const rain=hasPrecipitation(modelMeta);
+  if(!rain&&['significant','rain','rain_total'].includes(mode))return [];
   if(mode==='significant')return ['significant_weather'];
   if(mode==='rain_total')return ['precipitation_total'];
   if(mode==='snow_total')return ['snowfall_total'];
   if(mode==='temperature'){const v=tempVariable(modelFor(modelMeta));return !frame||fieldFile(frame,v)?[v]:[];}
   if(mode==='wind') return ['wind_u_component_10m'];
   if(mode==='weather'&&$('clouds').checked&&cloudDisplay()==='base')return ['cloud_cover'];
-  return [...(mode==='weather'&&$('clouds').checked?['cloud_cover',...($('fog').checked&&modelMeta.variables.includes('visibility')?['visibility']:[])]:[]),'precipitation',...($('snow').checked&&modelMeta.variables.includes('snowfall_water_equivalent')?['snowfall_water_equivalent']:[]),...(mode==='weather'&&thunderVariables(modelMeta).length?['thunderstorm']:[])];
+  return [...(mode==='weather'&&$('clouds').checked?['cloud_cover',...($('fog').checked&&modelMeta.variables.includes('visibility')?['visibility']:[])]:[]),...(rain?['precipitation']:[]),...($('snow').checked&&modelMeta.variables.includes('snowfall_water_equivalent')?['snowfall_water_equivalent']:[]),...(mode==='weather'&&thunderVariables(modelMeta).length?['thunderstorm']:[])];
 }
 function sampleVariables(layerVariables,modelMeta){
   const labels=$('city-labels').checked?(mode==='wind'?(modelMeta.variables.includes('wind_gusts_10m')?['wind_gusts_10m']:[]):(mode==='temperature'||mode.endsWith('_total'))?[]:['temperature_2m']):[];
@@ -791,6 +801,9 @@ function syncUI(){
   $('snow').disabled=!metadata.variables.includes('snowfall_water_equivalent');
   $('isobars').disabled=!hasIsobars(metadata);
   $('isobars-note').textContent=hasIsobars(metadata)?'Luchtdruk op zeeniveau · lijnen om de 4 hPa.':'Isobaren zijn beschikbaar bij ECMWF en GFS.';
+  const missingRain=precipitationState(f);
+  $('precipitation-notice').textContent=missingRain==='run'?PRECIPITATION_OUTAGE:missingRain?PRECIPITATION_GAPS:'';
+  $('precipitation-notice').classList.toggle('outage',missingRain==='run');
   const legend=$('legend');legend.querySelector('.legend-colors').hidden=f.mode==='significant';legend.querySelector('.legend-numbers').hidden=f.mode==='significant';let title,unit,numbers,gradient;
   if(f.mode==='temperature'){const v=tempVariable(modelId),l=temperatureLegend(v);title=v==='temperature_2m'?'Temperatuur':`Temperatuur ${v.slice(12,15)} hPa`;unit='°C';numbers=l.labels;gradient=l.gradient;}
   else if(f.mode==='significant'){title='Significant weer';unit='weertype';numbers=['Helder','Wolken','Mist','Regen','Sneeuw'];gradient='linear-gradient(to right,'+SIGNIFICANT_WEATHER.map(s=>`rgb(${s.color.slice(0,3)})`).join(',')+')';}
@@ -1013,7 +1026,7 @@ async function exportPNG(crop=null){
     const canvas=composePNG(captureMap($('map'),exportPlaces,crop),{
       title:`${MODELS[modelId].label} · ${frame.mode==='temperature'?'Temperatuur '+(frame.level==='2m'?'2 m':frame.level+' hPa'):modeNames[frame.mode]}${$('isobars').checked&&hasIsobars(frame.modelMeta)?' · Isobaren (4 hPa)':''}`,
       time:frame.mode.endsWith('_total')?$('accumulation-note').textContent:label.full,run:label.runLabel,lead:label.leadLabel+(frame.between?' · berekend tussenuur':''),source:MODELS[modelId].attribution,opacity:$('opacity').value,
-      legends:exportLegends({mode:frame.mode,variables:variablesForMode(frame.modelMeta,frame),cloudVisible:cloudVisibility(),cloudDisplay:cloudDisplay(),hasBase:!!frame.samples.cloud_cover?.cloudBase,cloudOptics:opticalCloudActive(frame)}),
+      legends:exportLegends({mode:frame.mode,variables:variablesForMode(frame.modelMeta,frame),cloudVisible:cloudVisibility(),cloudDisplay:cloudDisplay(),hasBase:!!frame.samples.cloud_cover?.cloudBase,cloudOptics:opticalCloudActive(frame),missingRain:precipitationState(frame)}),
     });
     const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(Error('PNG maken is niet gelukt.')),'image/png'));
     if(!$('png-dialog').open)return;
@@ -1228,7 +1241,7 @@ function updatePoint(fetchMissing=true){
   if(current.mode.endsWith('_total'))$('point-note').textContent=$('accumulation-note').textContent+' '+MODELS[modelFor(current.modelMeta)].resolution;
   Object.assign($('point').dataset,{precipitationRate:String(rain),precipitationAmount:String(total),periodStart:period.start,periodEnd:period.end,run:period.run});
   if(fetchMissing){
-    const frame=current,missing=entries.map(e=>e[0]).filter(v=>!frame.samples[v]);
+    const frame=current,missing=entries.map(e=>e[0]).filter(v=>!frame.samples[v]&&(hasPrecipitation(frame.modelMeta)||!['precipitation','precipitation_total'].includes(v)));
     if(missing.length){pointController?.abort();pointController=new AbortController();const pointSignal=pointController.signal;Promise.allSettled(missing.map(async v=>{const file=fieldFile(frame,v);if(!file)return;const field=await readField(file,v,pointSignal);if(current===frame)frame.samples[v]=field;})).then(()=>{if(current===frame&&selectedPoint===p)updatePoint(false);});}
   }
 }

@@ -2,6 +2,7 @@ import {createGaussianAreaSampler} from './gaussian-sampler.mjs';
 import {weatherSymbol} from './weather-symbols.mjs';
 import {PRECIPITATION_THRESHOLD} from './precipitation-colors.mjs';
 import {cloudIconType} from './cloud-style.mjs';
+import {hasPrecipitation,insideGrid,sampleAroundGap,MISSING_WEATHER} from './precipitation-gaps.mjs';
 import {fogBand} from './fog-style.mjs';
 export const SIGNIFICANT_WEATHER=[
  // Helder weer laat dezelfde land-/zeeondergrond zien als de andere kaarten.
@@ -25,7 +26,7 @@ export function thunderstormIndication({cape,showers,cin,temperature500}){
  if(!Number.isFinite(cape)||!Number.isFinite(showers)||!Number.isFinite(cin)||cin<0||cin>=50)return false;
  return cape>=800&&showers>=.1||Number.isFinite(temperature500)&&temperature500<=-23&&cape>=100&&showers>=.3;
 }
-export function significantVariables(meta){return ['precipitation','cloud_cover',...thunderVariables(meta),...['visibility','snowfall_water_equivalent'].filter(v=>meta.variables.includes(v))];}
+export function significantVariables(meta){return [...(hasPrecipitation(meta)?['precipitation']:[]),'cloud_cover',...thunderVariables(meta),...['visibility','snowfall_water_equivalent'].filter(v=>meta.variables.includes(v))];}
 export function significantCode(input){if(thunderstormIndication(input))return 9;const type=weatherSymbol(input);return type&&['clear','filtered'].includes(type)&&input.high>=30&&input.low<25&&input.mid<25?8:codes[type]??NaN;}
 // Same result as significantCode(all inputs), but fields that cannot change
 // the outcome are not interpolated: thunder needs CAPE >= 100, and rain or
@@ -64,18 +65,19 @@ function* significantRows(fields,bounds,resolutionKm=9){
    if(array){const sampler=createGaussianAreaSampler(field.grid,array,longitudes,latitudes,shared);if(sampler)samplers.set(array,sampler);}
   }
  }
+ const gaps=!!fields.precipitation?.data.metadata?.missingCells;
  const sampledRows=new Map();let column=0;
- const sample=(v,lat,lon,array)=>{const f=fields[v];if(!f)return NaN;const values=array||f.data.values;return sampledRows.has(values)?sampledRows.get(values)[column]:f.grid.getInterpolatedValue(values,lat,lon,'monotone');};
+ const sample=(v,lat,lon,array)=>{const f=fields[v];if(!f)return NaN;const values=array||f.data.values,value=sampledRows.has(values)?sampledRows.get(values)[column]:f.grid.getInterpolatedValue(values,lat,lon,'monotone');return gaps&&v==='precipitation'?sampleAroundGap(value,f,values,lat,lon):value;};
  for(let y=0;y<ny;y++){
  for(const [array,sampler] of samplers)sampledRows.set(array,sampler.row(y));
  for(let x=0;x<nx;x++){
   column=x;
   const lat=south+y*(north-south)/(ny-1),lon=west+x*(east-west)/(nx-1);
-  values[y*nx+x]=lazySignificantCode(sample,fields.cloud_cover,lat,lon);
+  values[y*nx+x]=gaps&&insideGrid(fields.precipitation.grid,lat,lon)&&!Number.isFinite(sample('precipitation',lat,lon))?MISSING_WEATHER:lazySignificantCode(sample,fields.cloud_cover,lat,lon);
  }
  yield;
  }
- return {values,metadata:{kind:'regular',grid,bounds,variable:'significant_weather'}};
+ return {values,metadata:{kind:'regular',grid,bounds,variable:'significant_weather',...(gaps?{missingCells:true}:{})}};
 }
 
 // Thunderstorm-only layer: the same indication as significantCode (which tests

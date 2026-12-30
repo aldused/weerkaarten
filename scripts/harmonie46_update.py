@@ -22,8 +22,10 @@ from zoneinfo import ZoneInfo
 import eccodes
 import numpy as np
 import requests
-from harmonie_precip import rain_rate_mm_h, rain_rate_to_dbz, hourly_from_accumulation, RADAR_METHOD
+from harmonie_precip import rain_rate_mm_h, rain_rate_to_dbz, RADAR_METHOD
 from knmi_credentials import open_data_sleutel
+from neerslag_controle import Neerslag, controleer, ontbrekende_cellen
+from run_administratie import Administratie, RunAfgekeurd
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,7 +59,7 @@ def atomic(path: Path, mode: str = "wb"):
         raise
 
 
-def latest_file(session: requests.Session) -> str:
+def latest_file(session: requests.Session, name: str | None = None) -> dict:
     url = f"https://api.dataplatform.knmi.nl/open-data/v1/datasets/{DATASET}/versions/{VERSION}/files"
     response = session.get(
         url,
@@ -68,7 +70,15 @@ def latest_file(session: requests.Session) -> str:
     files = response.json().get("files") or []
     if not files:
         raise RuntimeError("KNMI levert nog geen Cy46-bestand")
-    return files[0]["filename"]
+    if name:
+        # Alleen voor een proef: haal de gegevens van precies dit bestand op.
+        begin = name.replace(".tar", "")[:-1]
+        response = session.get(url, params={"maxKeys": 100, "startAfterFilename": begin}, timeout=30)
+        response.raise_for_status()
+        files = [f for f in response.json().get("files") or [] if f["filename"] == name]
+        if not files:
+            raise RuntimeError(f"Bestand niet gevonden bij KNMI: {name}")
+    return files[0]
 
 
 def run_datetime(filename: str) -> datetime:
@@ -102,7 +112,7 @@ def grib_files(directory: Path) -> list[Path]:
         if path.is_file() and path.name.endswith(("_GB", ".grib", ".grib2"))
     )
     if [int(p.name.split("_")[-2]) for p in found] != list(range(0, 6100, 100)):
-        raise RuntimeError("Cy46: verwacht alle uurstappen +0 tot +60")
+        raise RunAfgekeurd("Cy46: verwacht alle uurstappen +0 tot +60")
     if len(found) < 2:
         raise RuntimeError(f"Onvoldoende Cy46-tijdstappen: {len(found)}")
     return found
@@ -212,7 +222,7 @@ def read_steps(files: list[Path]):
         required = ("temp", "cum", "regenrate", "hoog", "mid", "laag", "uw", "vw", "ug", "vg", "zicht", "rv", "druk", "dauwpunt")
         missing = [key for key in required if fields[key] is None]
         if missing:
-            raise RuntimeError(f"{path.name}: ontbrekende velden: {', '.join(missing)}")
+            raise RunAfgekeurd(f"{path.name}: ontbrekende velden: {', '.join(missing)}")
         zero = np.zeros((nj, ni), dtype=np.float64)
         for key, value in fields.items():
             series[key].append(value if value is not None else zero)
@@ -235,7 +245,25 @@ def read_steps(files: list[Path]):
     return lats, lons, series, temp_profile, wind_profile
 
 
-def export(run: datetime, lats, lons, series, temp_profile, wind_profile) -> list[Path]:
+def rain_report(rain: Neerslag, lat_idx, lon_idx) -> dict:
+    """Uitkomst van de neerslagcontrole voor de metadata.
+
+    De bytebestanden kennen geen code voor 'geen gegevens' en bevatten daar een 0.
+    'ontbrekend' noemt per uur de cellen (rij * n_lon + kolom in het neerslagrooster)
+    die een lezer leeg moet laten. De som sinds de start ontbreekt in zo'n cel vanaf
+    het eerste genoemde uur. Zie neerslag_controle.lees_uur.
+    """
+    report = {"status": rain.status, "foute_cellen": rain.cellen,
+              "foute_fractie": round(rain.fractie, 5), "foute_uren": rain.uren}
+    if rain.status == "weg":
+        report["melding"] = "Neerslag van deze run weggelaten: te veel fouten in het KNMI-bestand."
+    elif rain.status == "deels":
+        report["melding"] = "Neerslag ontbreekt in losse cellen door fouten in het KNMI-bestand."
+        report["ontbrekend"] = ontbrekende_cellen([v[np.ix_(lat_idx, lon_idx)] for v in rain.uur])
+    return report
+
+
+def export(run: datetime, lats, lons, series, temp_profile, wind_profile) -> tuple[list[Path], Neerslag]:
     lon_min, lon_max, lat_min, lat_max = EXTENT
     lat_full = np.where((lats >= lat_min) & (lats <= lat_max))[0]
     lon_full = np.where((lons >= lon_min) & (lons <= lon_max))[0]
@@ -269,9 +297,8 @@ def export(run: datetime, lats, lons, series, temp_profile, wind_profile) -> lis
         outputs.append(path)
         return path
 
-    # Cy46 source totals contain 1/32 mm downward quantization steps.
-    # Allow at most 0.05 mm; larger resets and missing values still abort.
-    hourly_precip = hourly_from_accumulation(series["cum"], negative_tolerance=0.05)
+    # Een fout in de neerslag mag de andere velden niet tegenhouden.
+    rain = controleer(series["cum"])
     hourly_radiation = [
         np.maximum((series["straling"][idx] - series["straling"][idx - 1]) / 3600.0, 0)
         for idx in range(1, len(series["straling"]))
@@ -293,22 +320,17 @@ def export(run: datetime, lats, lons, series, temp_profile, wind_profile) -> lis
         outputs.append(path)
         return path
 
-    write_u8sqrt("neerslag", hourly_precip, 50, 3)
+    with_rain = rain.status != "weg"
+    if with_rain:
+        write_u8sqrt("neerslag", rain.uur, 50, 3)
     # De meta biedt dit bestand aan als 'radar' in dBZ, maar rprate levert een
     # regenintensiteit in mm/u. Die ging ongewijzigd de dBZ-kleurschaal in,
     # waardoor 30 mm/u als 30 dBZ werd geverfd en alles onder 4 mm/u onder de
     # laagste dBZ-klasse verdween: het radarpaneel van V46 bleef leeg. Nu
     # dezelfde Marshall-Palmer-omrekening als bij V43 en AROME.
-    if any(r is None for r in series["regenrate"][1:]):
-        raise ValueError('Momentane regenintensiteit ontbreekt; radar niet publiceren')
-    _dbz = [rain_rate_to_dbz(r) for r in series["regenrate"][1:]]
-    write_u8sqrt("regenrate", _dbz, 3, 1)
-    accum = []
-    total = None
-    for value in hourly_precip:
-        total = value.copy() if total is None else total + value
-        accum.append(total.copy())
-    write_u8sqrt("cumul", accum, 32, 3)
+    if with_rain:
+        write_u8sqrt("regenrate", [rain_rate_to_dbz(r) for r in series["regenrate"][1:]], 3, 1)
+        write_u8sqrt("cumul", rain.som, 32, 3)
     write_float("temp", series["temp"][1:])
     write_float("bewolking", list(zip(series["hoog"][1:], series["mid"][1:], series["laag"][1:])), 3)
     write_float("wind", list(zip(series["uw"][1:], series["vw"][1:])), 2)
@@ -368,6 +390,9 @@ def export(run: datetime, lats, lons, series, temp_profile, wind_profile) -> lis
         "straling": {"file": f"{PREFIX}_data_straling.bin", "components": 1, "label": "Globale straling (W/m²)"},
         "profiel": {"file": f"{PREFIX}_data_profiel.bin", "components": 10, "label": "Temperatuur/windprofiel 2-300 m", "grid": grid(profile_lat, profile_lon), "levels": {"temperature_m": list(TEMP_LEVELS), "wind_speed_m": list(WIND_LEVELS)}},
     }
+    if not with_rain:
+        for key in ("neerslag", "radar", "cumul"):
+            del params[key]
     for key, (name, _, components) in native.items():
         params[key] = {"file": f"{PREFIX}_native_{name}.bin", "components": components,
                        "label": params[key[:-3]]["label"] + " · volle modelresolutie", "grid": precip_grid}
@@ -385,49 +410,101 @@ def export(run: datetime, lats, lons, series, temp_profile, wind_profile) -> lis
         "grid": base_grid,
         "parameters": params,
         "overlay": "harmonie_overlay.png",
+        "neerslag_controle": rain_report(rain, lat_full, lon_full),
     }
     with atomic(META_FILE, "w") as handle:
         json.dump(meta, handle, ensure_ascii=False, indent=2)
     outputs.append(META_FILE)
-    return outputs
+    return outputs, rain
+
+
+def use_directory(directory: Path) -> None:
+    """Schrijf alle uitvoer naar deze map in plaats van naar de projectmap."""
+    global ROOT, META_FILE
+    directory.mkdir(parents=True, exist_ok=True)
+    ROOT, META_FILE = directory.resolve(), directory.resolve() / f"{PREFIX}_canvas_meta.json"
+
+
+def process(session: requests.Session, source: dict, run: datetime, timeseries: bool) -> tuple[list[Path], Neerslag]:
+    filename = source["filename"]
+    with tempfile.TemporaryDirectory(prefix="harmonie46_") as name:
+        directory = Path(name)
+        archive = directory / filename
+        download_archive(session, filename, archive)
+        size = archive.stat().st_size
+        print(f"Archief: {size / 1024 / 1024:.0f} MB")
+        if size != source["size"]:
+            # Afgebroken download: geen oordeel over de run, volgende keer opnieuw.
+            raise RuntimeError(f"Download onvolledig: {size} van {source['size']} bytes")
+        try:
+            with tarfile.open(archive, "r") as tar:
+                tar.extractall(directory, filter="data")
+        except tarfile.TarError as exc:
+            raise RunAfgekeurd(f"Archief is beschadigd: {exc}") from exc
+        archive.unlink()
+        files = grib_files(directory)
+        print(f"GRIB2-tijdstappen: {len(files)}")
+        try:
+            lats, lons, series, temp_profile, wind_profile = read_steps(files)
+            outputs, rain = export(run, lats, lons, series, temp_profile, wind_profile)
+        except (ValueError, eccodes.CodesInternalError) as exc:
+            raise RunAfgekeurd(f"{type(exc).__name__}: {exc}") from exc
+        if timeseries:
+            # Modeltijdseries: puntopslag uit dezelfde uitgepakte GRIB2-bestanden (geen tweede download).
+            # Fouten hier raken de kaartpublicatie niet.
+            try:
+                import subprocess
+                subprocess.run(['/usr/local/bin/python3', '-m', 'tijdseries.harmonie', '--cycle', '46', '--grib-dir', str(directory), '--publish'],
+                               cwd='/Users/aldus/KNMI_Project', check=True, timeout=900)
+            except Exception as exc:  # noqa: BLE001
+                print(f'[waarschuwing] modeltijdseries HARMONIE 46 mislukt: {exc}')
+    return outputs, rain
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--proef", type=Path, help="schrijf alles naar deze map; geen modeltijdseries")
+    parser.add_argument("--bestand", help="verwerk dit KNMI-bestand (alleen met --proef)")
     args = parser.parse_args()
+    if args.bestand and not args.proef:
+        parser.error("--bestand kan alleen samen met --proef")
+    if args.proef:
+        use_directory(args.proef)
+    records = Administratie(ROOT, PREFIX)
     session = requests.Session()
     session.headers.update({"Authorization": api_key()})
-    filename = latest_file(session)
+    source = latest_file(session, args.bestand)
+    filename = source["filename"]
     run = run_datetime(filename)
-    if META_FILE.exists() and not args.force:
-        old = json.loads(META_FILE.read_text(encoding="utf-8"))
-        if (old.get("run_utc") == run.strftime("%Y-%m-%dT%H:%M:%SZ") and
-                old.get("parameters", {}).get("radar", {}).get("source_method") == RADAR_METHOD):
-            print(f"HARMONIE 46 {old['run_utc']} is al verwerkt")
+    label = run.strftime("%Y-%m-%dT%HZ")
+    if not args.force:
+        if META_FILE.exists():
+            old = json.loads(META_FILE.read_text(encoding="utf-8"))
+            method = old.get("parameters", {}).get("radar", {}).get("source_method")
+            without_rain = old.get("neerslag_controle", {}).get("status") == "weg"
+            if old.get("run_utc") == run.strftime("%Y-%m-%dT%H:%M:%SZ") and (method == RADAR_METHOD or without_rain):
+                print(f"HARMONIE 46 {old['run_utc']} is al verwerkt")
+                return 10
+        reason = records.reden(source)
+        if reason:
+            print(f"HARMONIE 46 {label} is eerder afgekeurd en wordt niet opnieuw opgehaald: {reason}")
             return 10
 
     print(f"HARMONIE 46 downloaden: {filename}")
-    with tempfile.TemporaryDirectory(prefix="harmonie46_") as name:
-        directory = Path(name)
-        archive = directory / filename
-        download_archive(session, filename, archive)
-        print(f"Archief: {archive.stat().st_size / 1024 / 1024:.0f} MB")
-        with tarfile.open(archive, "r") as tar:
-            tar.extractall(directory, filter="data")
-        files = grib_files(directory)
-        print(f"GRIB2-tijdstappen: {len(files)}")
-        lats, lons, series, temp_profile, wind_profile = read_steps(files)
-        outputs = export(run, lats, lons, series, temp_profile, wind_profile)
-        # Modeltijdseries: puntopslag uit dezelfde uitgepakte GRIB2-bestanden (geen tweede download).
-        # Fouten hier raken de kaartpublicatie niet.
-        try:
-            import subprocess
-            subprocess.run(['/usr/local/bin/python3', '-m', 'tijdseries.harmonie', '--cycle', '46', '--grib-dir', str(directory), '--publish'],
-                           cwd='/Users/aldus/KNMI_Project', check=True, timeout=900)
-        except Exception as exc:  # noqa: BLE001
-            print(f'[waarschuwing] modeltijdseries HARMONIE 46 mislukt: {exc}')
-    print(f"HARMONIE 46 klaar: {run:%Y-%m-%d %HZ}, {len(outputs)} bestanden")
+    try:
+        outputs, rain = process(session, source, run, timeseries=not args.proef)
+    except RunAfgekeurd as exc:
+        records.keur_af(source, str(exc))
+        records.log(label, "AFGEKEURD", str(exc))
+        print(f"HARMONIE 46 {label} afgekeurd: {exc}")
+        return 1
+    except Exception as exc:
+        records.log(label, "MISLUKT, wordt opnieuw geprobeerd", f"{type(exc).__name__}: {exc}")
+        raise
+    detail = "" if rain.status == "goed" else f"{rain.cellen} foute cellen ({rain.fractie:.2%}), uren {rain.uren}"
+    records.log(label, {"goed": "goed", "deels": "neerslag deels leeg", "weg": "zonder neerslag"}[rain.status], detail)
+    print(f"HARMONIE 46 klaar: {run:%Y-%m-%d %HZ}, {len(outputs)} bestanden, neerslag {rain.status} {detail}".rstrip())
     return 0
 
 

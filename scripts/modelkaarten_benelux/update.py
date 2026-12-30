@@ -127,7 +127,7 @@ def regional(key, project, cache, previous):
     phase_source = PRECIP_TYPE_SOURCES.get(key)
 
     def has_phase(step):
-        return not phase_source or step['lead']==0 or step.get('ptypeSource')==phase_source
+        return not phase_source or step['lead']==0 or step.get('rainMissing') or step.get('ptypeSource')==phase_source
 
     if prior and prior.get('_complete') and all(
         {'frz','td2m'} <= set(s['keys']) and has_phase(s)
@@ -223,7 +223,14 @@ def wire(key, grid, runs, assets):
             name = f'{key}-{run["id"]}-{digest(payload)[:20]}.json'
             if not (assets/name).exists():
                 atomic(assets/name,payload)
-            frames.extend({k:v for k,v in s.items() if k!='data'} | {'asset':name} for s in batch)
+            for s in batch:
+                # Per uur een los gzip-bestand zonder base64: het vierluik hoeft voor
+                # één kaart dan niet het hele zesuursblok op te halen.
+                raw = base64.b64decode(s['data'])
+                single = f'{key}-{run["id"]}-{int(s["lead"]):03d}-{digest(raw)[:20]}.bin'
+                if not (assets/single).exists():
+                    atomic(assets/single,raw)
+                frames.append({k:v for k,v in s.items() if k!='data'} | {'asset':name,'bin':single})
         thin.append({k:v for k,v in run.items() if k!='steps' and not k.startswith('_')} | {'steps':frames})
     return {'schema':SCHEMA,'key':key,'grid':grid,'runs':thin}
 
@@ -257,7 +264,7 @@ def clean_published_assets(key, args):
         oldest = min(run_ids)
         assets_remote = f'{model_remote}/assets'
         names = subprocess.check_output([args.rclone,'lsf',assets_remote,'--files-only'],text=True).splitlines()
-        generated = re.compile(re.escape(key)+r'-(\d{10})-[a-f0-9]{20}\.json')
+        generated = re.compile(re.escape(key)+r'-(\d{10})-(?:\d{3}-)?[a-f0-9]{20}\.(?:json|bin)')
         expired = [name for name in names if (match:=generated.fullmatch(name)) and match[1]<oldest]
         if expired:
             with tempfile.TemporaryDirectory(dir=folder) as temp:
@@ -275,6 +282,7 @@ def update(key, args, seeds):
     folder.mkdir(parents=True,exist_ok=True)
     history = folder/'history.json'
     previous = read(history) if history.exists() else seeds.get(key,{}).get('runs',[])
+    # Cached fields have the size of the map area, so a new area needs its own folder.
     cache = args.state/ECMWF_MODELS.get(key,'regionaal-grib-breed')
     if key in ECMWF_MODELS:
         grid,runs = ecmwf(key,args.project,cache,previous)

@@ -1,7 +1,7 @@
 // Independent source grids: retain categorical precipitation data, and never
 // substitute zero for missing data or extrapolate beyond a source raster.
-import {logScale} from './rain-scale.js?v=20261229-signi';
-import {fillRain,precipitationColors} from './precipitation-type.js?v=20261229-signi';
+import {logScale} from './rain-scale.js?v=20261230-harm46';
+import {fillRain,precipitationColors} from './precipitation-type.js?v=20261230-harm46';
 export const significantLevels=[.05,.1,.2,.3,.5,.75,1,1.5,2,3,5,8,12,20,40];
 export const significantTicks=significantLevels.map((v,i)=>i===14?'≥40':[0,2,4,6,8,10,12].includes(i)?String(v).replace('.',','):'');
 // Colours after woutervanbernebeek.nl (29 December 2026). That site has no

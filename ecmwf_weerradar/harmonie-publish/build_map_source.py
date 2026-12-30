@@ -8,6 +8,19 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 PARAMETERS={'precipitation':'neerslag','temperature_2m':'temp','cloud_cover':'bewolking','wind_u_component_10m':'wind','visibility':'zicht','wind_gusts_10m':'windstoten','cloud_base':'wolkenbasis'}
+def precipitation_check(meta,steps):
+    """Missing precipitation cells per step (0 = first hour); nothing for a sound run.
+
+    The byte files hold 0 in those cells. The manifest must say so, otherwise
+    the map shows missing data as dry weather.
+    """
+    source=meta.get('neerslag_controle') or {}
+    if source.get('status')=='weg':return {'status':'missing'}
+    if source.get('status')!='deels':return None
+    grid=meta['parameters']['neerslag'].get('grid',meta['grid']);size=grid['n_lat']*grid['n_lon']
+    missing={str(int(lead)-1):[int(i) for i in cells] for lead,cells in sorted(source['ontbrekend'].items(),key=lambda x:int(x[0])) if cells}
+    if not missing or any(not 0<=int(step)<steps or min(cells)<0 or max(cells)>=size for step,cells in missing.items()):raise ValueError('Ongeldige lijst met ontbrekende neerslag')
+    return {'status':'partial','missing':missing}
 def build(model, meta_path, output):
     meta_path=Path(meta_path); raw=meta_path.read_bytes(); meta=json.loads(raw)
     run=datetime.fromisoformat(meta['run_utc'].replace('Z','+00:00'))
@@ -21,12 +34,15 @@ def build(model, meta_path, output):
         if not valid: raise ValueError('Tijdreeks sluit niet aan op de run: '+wall)
         times.append(instant.isoformat().replace('+00:00','Z'))
     if len(times)!=meta['uren'] or not times: raise ValueError('Onvolledige tijdreeks')
+    check=precipitation_check(meta,len(times))
+    without_rain=bool(check) and check['status']=='missing'
     fields={}; sources=[]; offset=0
     for variable,key in PARAMETERS.items():
         # Full model resolution when the exporter provides it (<key>_hr);
         # the ~4 km canvas fields are only a fallback for older runs.
         if key+'_hr' in meta['parameters']:key=key+'_hr'
         info=meta['parameters'].get(key)
+        if variable=='precipitation' and without_rain:continue
         if not info:continue
         path=meta_path.parent/info['file']; stamp=path.stat(); stream=path.open('rb'); data=mmap.mmap(stream.fileno(),0,access=mmap.ACCESS_READ)
         ny,nx,steps,components=struct.unpack_from('<4H',data);dtype=data[8];size=1 if dtype in (1,2) else 4
@@ -36,8 +52,11 @@ def build(model, meta_path, output):
         length=ny*nx*components*size
         fields[variable]={'grid':grid,'offset':offset,'length':length,'dtype':dtype,'bytes':size,'components':components,'scale':info.get('scale',16),'power':info.get('power',2),'source_parameter':key}
         sources.append((path,stamp,stream,data,length));offset+=length
-    if any(v not in fields for v in PARAMETERS if v not in ('wind_gusts_10m','cloud_base')):raise ValueError('Een vereist weerveld ontbreekt')
+    if any(v not in fields for v in PARAMETERS if v not in ('wind_gusts_10m','cloud_base') and not (v=='precipitation' and without_rain)):raise ValueError('Een vereist weerveld ontbreekt')
     contract={'schema':1,'model':model,'reference_time':run.isoformat().replace('+00:00','Z'),'valid_times':times,'fields':fields,'frame_bytes':offset,'cloud_method':'maximum of high/middle/low cloud fraction','source':('DWD' if model=='icond2' else 'KNMI')+' via Weerlab'}
+    if check:
+        if check['status']=='partial' and fields['precipitation']['grid']!=meta['parameters']['neerslag'].get('grid',meta['grid']):raise ValueError('Lijst met ontbrekende neerslag hoort bij een ander rooster')
+        contract['precipitation_check']=check
     digest=hashlib.sha256(json.dumps(contract,sort_keys=True).encode())
     output=Path(output);output.mkdir(parents=True,exist_ok=True)
     temp=Path(tempfile.mkdtemp(prefix='building-',dir=output))

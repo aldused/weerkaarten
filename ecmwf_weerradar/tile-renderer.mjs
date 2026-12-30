@@ -6,6 +6,7 @@ import {beaufort} from './wind-style.mjs';
 import {createRegularTileSampler} from './regular-grid.mjs';
 import {writeFogColor} from './fog-style.mjs';
 import {isPrecipitation,writePrecipitationColor,PRECIPITATION_THRESHOLD} from './precipitation-colors.mjs';
+import {insideGrid,sampleAroundGap,writeMissing,MISSING_WEATHER} from './precipitation-gaps.mjs';
 import { scales, EUROPE } from './core.mjs';
 import { createGaussianTileSampler } from './gaussian-sampler.mjs';
 import { blendCloudLayers, cloudReflectance, cloudResolved, writeAveragedCloud, writeOpticalCloud } from './cloud-style.mjs';
@@ -55,8 +56,13 @@ export function renderTile(field,coords,size=256){
     if(cloud)cloudResolved(texture,kmPerPixel,resolved);
     for(let x=0;x<size;x++){
       const lon=longitudes[x];if(lon<EUROPE[0]||lon>EUROPE[2])continue;
-      const value=significant?field.grid.getNearestNeighborValue(field.data.values,lat,lon):cloud?0:row?row[x]:field.grid.getInterpolatedValue(field.data.values,lat,lon,'monotone');
-      if(!Number.isFinite(value))continue;
+      let value=significant?field.grid.getNearestNeighborValue(field.data.values,lat,lon):cloud?0:row?row[x]:field.grid.getInterpolatedValue(field.data.values,lat,lon,'monotone');
+      if(!Number.isFinite(value)){
+        if(significant||!field.packed?.missingCells||!insideGrid(field.grid,lat,lon))continue;
+        value=sampleAroundGap(value,field,field.data.values,lat,lon);
+        if(!Number.isFinite(value)){writeMissing(pixels,(y*size+x)*4,coords.x*size+x,coords.y*size+y);continue;}
+      }
+      if(significant&&value===MISSING_WEATHER){writeMissing(pixels,(y*size+x)*4,coords.x*size+x,coords.y*size+y);continue;}
       if(significant){const color=significantColors[value];if(color)pixels.set(color,(y*size+x)*4);continue;}
       if(cloud){
         const low=lowRow?lowRow[x]:field.grid.getInterpolatedValue(cloudValues[0],lat,lon,'monotone');

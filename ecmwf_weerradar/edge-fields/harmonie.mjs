@@ -1,4 +1,5 @@
 import {createRegularGrid,encodeRegularPacket} from '../regular-grid.mjs';
+import {gapCells} from '../precipitation-gaps.mjs';
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Expose-Headers':'Server-Timing, X-Weerlab-Cache','Timing-Allow-Origin':'*'};
 const manifests=new Map();
 function publicSource(signal){return {async get(key,options){
@@ -32,7 +33,7 @@ async function readCrop(source,prefix,step,info,bounds,signal){
    out[y*nx+x]=info.dtype===1?(q/info.scale)**info.power:info.dtype===2?q/255:q;
   }return out;
  }));
- return {components,count,grid:{n_lon:nx,n_lat:ny,lon_min:g.lon_min+x0*dx,lon_max:g.lon_min+x1*dx,lat_min:g.lat_min+y0*dy,lat_max:g.lat_min+y1*dy}};
+ return {components,count,x0,y0,grid:{n_lon:nx,n_lat:ny,lon_min:g.lon_min+x0*dx,lon_max:g.lon_min+x1*dx,lat_min:g.lat_min+y0*dy,lat_max:g.lat_min+y1*dy}};
 }
 export async function harmonie(request,env,ctx){
  const url=new URL(request.url),start=performance.now(),source=env.HARMONIE_MAPS||publicSource(request.signal);
@@ -52,13 +53,14 @@ export async function harmonie(request,env,ctx){
   const prefix=`map-source/${m[1]}/${m[2]}`,object=await source.get(prefix+'/meta.json');
   if(!object)return error('Deze modelrun is verlopen. Ververs de kaart.',410);
   const meta=await object.json(),info=meta.fields[variable==='cloud_layers'?'cloud_cover':variable],step=Number(m[3]);
+  if(variable==='precipitation'&&!info&&meta.precipitation_check?.status==='missing')return error('Deze modelrun bevat geen betrouwbare neerslag',404);
   if(meta.model!==m[1]||meta.version!==m[2]||!info||step>=meta.valid_times.length)return error('Veld of tijdstip ontbreekt',400);
   if(variable==='cloud_layers'&&info.components!==3)throw Error('Afzonderlijke wolkenlagen ontbreken');
   const baseInfo=variable==='cloud_layers'?meta.fields.cloud_base:null;
   if(baseInfo&&(baseInfo.components!==1||baseInfo.dtype!==0))throw Error('Ongeldig wolkenbasisveld');
   // Cloud base may have a different native resolution. Read it from exactly
   // the same immutable frame, retaining its own grid during extraction.
-  const [{components,count,grid},base]=await Promise.all([
+  const [{components,count,grid,x0,y0},base]=await Promise.all([
    readCrop(source,prefix,m[3],info,bounds,request.signal),
    baseInfo?readCrop(source,prefix,m[3],baseInfo,bounds,request.signal):null,
   ]);
@@ -68,12 +70,18 @@ export async function harmonie(request,env,ctx){
    else if(directions||variable==='wind_gusts_10m'){const u=components[0][i],v=components[1][i];values[i]=Math.hypot(u,v)*3.6;if(directions)directions[i]=(Math.atan2(-u,-v)*180/Math.PI+360)%360;}
    else values[i]=components[0][i];
   }
+  const gaps=variable==='precipitation'?gapCells(meta,step):null;
+  let missing=false;
+  if(gaps)for(const cell of gaps){
+   const x=cell%info.grid.n_lon-x0,y=Math.floor(cell/info.grid.n_lon)-y0;
+   if(x>=0&&x<grid.n_lon&&y>=0&&y<grid.n_lat){values[y*grid.n_lon+x]=NaN;missing=true;}
+  }
   const layers=variable==='cloud_layers'?{cloudHigh:components[0].map(v=>v*100),cloudMid:components[1].map(v=>v*100),cloudLow:components[2].map(v=>v*100)}:undefined;
   if(base){
    const baseGrid=createRegularGrid(base.grid),dx=(grid.lon_max-grid.lon_min)/(grid.n_lon-1),dy=(grid.lat_max-grid.lat_min)/(grid.n_lat-1);
    layers.cloudBase=Float32Array.from({length:count},(_,i)=>baseGrid.getNearestNeighborValue(base.components[0],grid.lat_min+Math.floor(i/grid.n_lon)*dy,grid.lon_min+(i%grid.n_lon)*dx));
   }
-  const packet=encodeRegularPacket({schema:1,kind:'regular',source:url.pathname,variable,bounds,grid,directions:!!directions,...(layers?{cloudLayers:true}:{}),...(base?{hasCloudBase:true,cloudBaseSampling:'nearest',cloudBaseSourceGrid:baseInfo.grid}:{})},values,directions,layers);
+  const packet=encodeRegularPacket({schema:1,kind:'regular',source:url.pathname,variable,bounds,grid,directions:!!directions,...(missing?{missingCells:true}:{}),...(layers?{cloudLayers:true}:{}),...(base?{hasCloudBase:true,cloudBaseSampling:'nearest',cloudBaseSourceGrid:baseInfo.grid}:{})},values,directions,layers);
   const response=new Response(packet,{headers:{...cors,'Content-Type':'application/octet-stream','Cache-Control':'public, max-age=86400, immutable'}});
   ctx.waitUntil(cache.put(key,response.clone()));return deliver(response,false,start);
  }catch(e){if(request.signal.aborted)return error('Selectie vervallen',499);console.error('Regional field:',e.message);return error('Regionale modelgegevens tijdelijk niet bereikbaar',502);}

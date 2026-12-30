@@ -102,7 +102,34 @@ def forecast_times(values, start):
     return times
 
 
-def get_field(root, info, grid, steps):
+def rain_gaps(meta, leads):
+    """Ontbrekende neerslagcellen per tijdstap, los voor het uurveld en de som sinds de start.
+
+    De bronbestanden bevatten daar 0; zonder deze lijst zou de kaart droog weer tonen.
+    """
+    check = meta.get('neerslag_controle') or {}
+    if check.get('status') != 'deels':
+        return {}
+    grid = meta['parameters']['neerslag'].get('grid') or meta['grid']
+    size = grid['n_lat'] * grid['n_lon']
+    cells = {int(lead): np.asarray(v, dtype=np.int64) for lead, v in check['ontbrekend'].items()}
+    if not cells or any(len(v) and (v.min() < 0 or v.max() >= size) for v in cells.values()):
+        raise ValueError('Ongeldige lijst met ontbrekende neerslagcellen')
+    total = meta['parameters'].get('cumul')
+    if total and (total.get('grid') or meta['grid']) != grid:
+        raise ValueError('Neerslagsom gebruikt een ander rooster dan de uurneerslag')
+    hourly, summed, seen = {}, {}, set()
+    for i, lead in enumerate(leads):
+        now = cells.get(lead)
+        if now is not None:
+            hourly[i] = now
+            seen.update(now.tolist())
+        if seen:
+            summed[i] = np.array(sorted(seen), dtype=np.int64)
+    return {'neerslag': hourly, 'cumul': summed}
+
+
+def get_field(root, info, grid, steps, gaps=None):
     path = root / info['file']
     with path.open('rb') as f:
         ny, nx, ns, nc, dtype = struct.unpack('<4HB7x', f.read(16))
@@ -125,6 +152,10 @@ def get_field(root, info, grid, steps):
         elif dtype == 2:
             v /= 255
         v[:, ~inside] = np.nan
+        if gaps and step in gaps:
+            missing = np.zeros(ny * nx, dtype=bool)
+            missing[gaps[step]] = True
+            v[:, missing.reshape(ny, nx)[j, i]] = np.nan
         return v
 
     return frame
@@ -211,7 +242,10 @@ def native_model(root, key, ruc_solar=False, dwd_levels=False, knmi_levels=False
                     fields['sdep'] = array
                     partial_snow.add(t)
     wanted = ('temp', 'dauwpunt', 'wind', 'windstoten', 'bewolking', 'neerslag', 'cumul', 'zicht', 'straling', 'zon', 'druk')
-    source = {n: get_field(root, info, info.get('grid') or meta['grid'], len(times))
+    # Bij een run zonder betrouwbare neerslag ontbreken neerslag, som en neerslagtype.
+    without_rain = (meta.get('neerslag_controle') or {}).get('status') == 'weg'
+    gaps = rain_gaps(meta, leads)
+    source = {n: get_field(root, info, info.get('grid') or meta['grid'], len(times), gaps.get(n))
               for n, info in meta['parameters'].items() if n in wanted}
     steps = []
     running = None
@@ -222,13 +256,17 @@ def native_model(root, key, ruc_solar=False, dwd_levels=False, knmi_levels=False
         clouds = 100 * (1 - np.prod(1 - np.clip(f['bewolking'], 0, 1), axis=0))
         u, v = f['wind']
         out = {'t2m': temp, 'ws': np.hypot(u, v), 'u': u, 'v': v, 'tcc': clouds,
-               'vis': f['zicht'][0], 'msl': f['druk'][0]/100, 'rain': f['neerslag'][0]}
+               'vis': f['zicht'][0], 'msl': f['druk'][0]/100}
+        if not without_rain:
+            out['rain'] = f['neerslag'][0]
         additional = extra.get(t, {})
         out.update({k: v for k,v in additional.items() if k in ENC and np.any(np.isfinite(v))})
         if 'dauwpunt' in f:
             out['td2m'] = f['dauwpunt'][0]
         total = f.get('cumul')
-        if total is not None:
+        if without_rain:
+            pass
+        elif total is not None:
             out['ptot'] = total[0]
         elif lead == 1 or (i and lead == leads[i-1]+1 and running is not None):
             running = np.maximum(f['neerslag'][0], 0) if lead == 1 else running + np.maximum(f['neerslag'][0], 0)
@@ -239,11 +277,13 @@ def native_model(root, key, ruc_solar=False, dwd_levels=False, knmi_levels=False
         gust = np.hypot(*f['windstoten']) * 3.6
         encoded['gustNative'] = np.where(np.isfinite(gust), np.clip(np.rint(gust), 0, 254), 255).astype('uint8')
         phase = None
-        if lead > 0:
+        if lead > 0 and not without_rain:
             if key in HARMONIE_MODELS:
                 phase = harmonie_precip_type(additional, extra.get(t-timedelta(hours=1), {}), first_hour=lead==1)
             elif key in DWD_MODELS:
                 phase = dwd_precip_type(additional.get('ww'))
+        if phase is not None and gaps:
+            phase = np.where(np.isfinite(out['rain']), phase, 8).astype('uint8')
         encoded['ptype'] = phase if phase is not None else np.full(temp.shape, 8, 'uint8')
         sun_native = 'zon' in f
         if sun_native:
@@ -257,6 +297,7 @@ def native_model(root, key, ruc_solar=False, dwd_levels=False, knmi_levels=False
         steps.append(dict(lead=lead, valid=t.isoformat(), keys=list(encoded),
                           sunHours=1, sunEstimated=not sun_native, gustPeriod=None,
                           snowPartial=t in partial_snow,
+                          **({'rainMissing': True} if without_rain else {}),
                           **({'ptypeSource': PRECIP_TYPE_SOURCES[key]} if phase is not None else {}),
                           data=base64.b64encode(gzip.compress(raw, compresslevel=4, mtime=0)).decode()))
     if meta_path.read_bytes() != before:

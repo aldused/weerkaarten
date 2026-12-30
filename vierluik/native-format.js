@@ -1,4 +1,4 @@
-import {missingCells} from './rain-gaps.js?v=20261229-signi';
+import {missingCells} from './rain-gaps.js?v=20261230-harm46';
 export function nativeHeader(buffer,info,meta){
  if(buffer.byteLength!==16)throw Error('Native bestand mist de kop');
  const v=new DataView(buffer),nLat=v.getUint16(0,true),nLon=v.getUint16(2,true),nSteps=v.getUint16(4,true),nComp=v.getUint16(6,true),dtype=v.getUint8(8),grid=info.grid||meta.grid;
