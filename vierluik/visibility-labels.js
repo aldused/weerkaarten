@@ -1,4 +1,4 @@
-import {logScale} from './rain-scale.js?v=20261230-isobaren';
+import {logScale} from './rain-scale.js?v=20261230-windkracht';
 // Visibility colours, measured from the legend on woutervanbernebeek.nl
 // (29 December 2026): dark purple in dense fog, green around 5 km, white when clear.
 export const visibilityScale=logScale([50,100,200,500,1000,2000,5000,10000,20000],[

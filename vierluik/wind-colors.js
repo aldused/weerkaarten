@@ -28,4 +28,7 @@ export const gustTicks=['0','20','40','60','80','100','120','140','160','≥180'
 // One colour per Beaufort force. The source legend starts at 1; calm takes the
 // lightest colour of the continuous scale.
 export const beaufortColors=['#f9fbfc','#e3ecf4','#cadef0','#a2d1e1','#8bceaf','#65bb79','#94c757','#f2dc5c','#f0873a','#d0362e','#b22c6d','#9731b1','#5e1ea7'];
+// Wind force on the km/h scale, each number where that force starts, as in the source
+// legend of the 100 m map (limits 1.6 to 32.7 m/s). White from force 9 on.
+export const windForceMarks=[1.6,3.4,5.5,8,10.8,13.9,17.2,20.8,24.5,28.5,32.7].map((ms,i)=>({text:String(i+2),at:ms*3.6/150,light:i+2>=9}));
 export const windBandIndex=(value,step,count)=>Math.max(0,Math.min(count-1,Math.floor(value/step)));

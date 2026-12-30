@@ -4,6 +4,7 @@ import {gzipSync} from 'node:zlib';
 import {isolines,lineLabels} from '../vierluik/isolines.js';
 import {windExtraFeed,windVector,isWindExtra} from '../vierluik/wind-extra.js';
 import {windCatalog} from '../vierluik/wind-catalog.js';
+import {windForceMarks} from '../vierluik/wind-colors.js';
 import {validateFeed} from '../vierluik/forecast-core.js';
 import {packsReady} from '../vierluik/pack-check.js';
 import {loadNativeFrame} from '../vierluik/native-loader.js';
@@ -60,4 +61,9 @@ test('late isobars never hold up the wind map',async()=>{
  const checked=[];
  assert.equal(await packsReady(feed,undefined,async u=>{checked.push(u);return Response.json({file:'harmonie_data_wind.bin',sourceEtag:'"f"'});}),true);
  assert.equal(checked.length,1);
+});
+test('wind force numbers stand where each force starts on the km/h scale',()=>{
+ assert.deepEqual(windForceMarks.map(m=>m.text),['2','3','4','5','6','7','8','9','10','11','12']);
+ assert.deepEqual(windForceMarks.map(m=>Math.round(m.at*150)),[6,12,20,29,39,50,62,75,88,103,118]);
+ assert.equal(windForceMarks.find(m=>m.light).text,'9');
 });
