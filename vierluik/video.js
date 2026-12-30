@@ -26,7 +26,9 @@ export async function encoderConfig({width,height,bitrate,codecs}){
  return null;
 }
 // `draw(time)` paints one map on the canvas and says whether there was anything to show.
-export async function makeVideo({canvas,size,times,perSecond,draw,signal,onProgress}){
+// With `glide` the pictures between two maps are drawn as well: `glide.prepare(i)` readies the
+// step from map i to the next and `glide.frame(step,part)` paints a moment within it.
+export async function makeVideo({canvas,size,times,perSecond,draw,glide,signal,onProgress}){
  const config=await encoderConfig(size);
  if(!config)throw Error(`Deze browser kan geen video in ${size.label} maken. Gebruik de nieuwste Chrome, Edge of Safari.`);
  await muxerLibrary();
@@ -34,19 +36,28 @@ export async function makeVideo({canvas,size,times,perSecond,draw,signal,onProgr
  const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:size.width,height:size.height,frameRate:FPS},fastStart:'in-memory'});
  let failure,count=0,maps=0;
  const encoder=new VideoEncoder({output:(chunk,meta)=>muxer.addVideoChunk(chunk,meta),error:e=>{failure=e;}});
- const hold=async frames=>{
+ const hold=async(frames,sharp=true)=>{
   for(let i=0;i<frames;i++){
    if(failure)throw failure;
    signal.throwIfAborted();
    const frame=new VideoFrame(canvas,{timestamp:Math.round(count*1e6/FPS),duration:Math.round(1e6/FPS)});
    // Every new map starts sharp instead of being built up from the previous one.
-   encoder.encode(frame,{keyFrame:i===0});frame.close();count++;
+   encoder.encode(frame,{keyFrame:sharp?i===0:count%FPS===0});frame.close();count++;
    while(encoder.encodeQueueSize>4)await new Promise(r=>setTimeout(r,4));
   }
  };
  try{
   encoder.configure(config);
-  for(const [i,time] of times.entries()){
+  if(glide){
+   const steps=FPS/perSecond;let last=null;
+   for(let i=0;i<times.length-1;i++){
+    signal.throwIfAborted();
+    const step=await glide.prepare(i);
+    if(step){last=step;maps++;for(let k=0;k<steps;k++){glide.frame(step,k/steps);await hold(1,false);}}
+    onProgress(i+2,times.length);
+   }
+   if(last)glide.frame(last,1);
+  }else for(const [i,time] of times.entries()){
    signal.throwIfAborted();
    if(await draw(time,i,times)){maps++;await hold(FPS/perSecond);}
    onProgress(i+1,times.length);

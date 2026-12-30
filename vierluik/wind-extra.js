@@ -1,8 +1,8 @@
 // Highest gust since the start of the run, wind at 100 m and wind at 300 hPa. All from
 // scripts/windkaarten.py, on the grid of the model itself. Every hour is a separate gzip
 // block; the index lists where each block starts, so a map only fetches the chosen hour.
-import {HOUR} from './forecast-core.js?v=20261230-tvscherp';
-import {exactWindGrid} from './wind-catalog.js?v=20261230-tvscherp';
+import {HOUR} from './forecast-core.js?v=20261230-tvstijl';
+import {exactWindGrid} from './wind-catalog.js?v=20261230-tvstijl';
 const sources={harmonie:['HARMONIE 43',1],harmonie46:['HARMONIE 46',1],icond2:['ICON-D2',1],ecmwf:['ECMWF IFS',3]};
 const fields={gustMax:['stootmax'],wind100:['wind100','druk'],wind300:['wind300','hoogte300']};
 export const isWindExtra=layer=>Object.hasOwn(fields,layer);

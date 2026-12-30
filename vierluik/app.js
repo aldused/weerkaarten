@@ -1,22 +1,22 @@
 import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261226-overige';
-import {elevationLabels,freezingLevels,freezingLegend} from './height-levels.js?v=20261230-tvscherp';
-import {readCatalog} from './data-source.js?v=20261230-tvscherp';
-import {VISIBLE_REFRESH,refreshAfter,followVersion} from './self-update.js?v=20261230-tvscherp';
-import {avoidPacks} from './pack-check.js?v=20261230-tvscherp';
+import {elevationLabels,freezingLevels,freezingLegend} from './height-levels.js?v=20261230-tvstijl';
+import {readCatalog} from './data-source.js?v=20261230-tvstijl';
+import {VISIBLE_REFRESH,refreshAfter,followVersion} from './self-update.js?v=20261230-tvstijl';
+import {avoidPacks} from './pack-check.js?v=20261230-tvstijl';
 import {moveCard,normalizeCardOrder} from './card-order.js';
-import {visibilityScale} from './visibility-labels.js?v=20261230-tvscherp';
-import {runStatus} from './run-status.js?v=20261230-tvscherp';
-import {intensityScale,accumulationScale,snowScale,snowfallScaleFor} from './rain-scale.js?v=20261230-tvscherp';
-import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261230-tvscherp';
-import {momentExplanation,momentTime,isMoment,isSnowfall,snowfallExplanation} from './rain-moment.js?v=20261230-tvscherp';
-import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261230-tvscherp';
-import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261230-tvscherp';
-import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261230-tvscherp';
-import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261230-tvscherp';
-import {precipitationColors,precipitationShades,precipitationGroups,precipitationTicks} from './precipitation-type.js?v=20261230-tvscherp';
-import {SIZES,videoTimes,videoSeconds,makeVideo,encoderConfig} from './video.js?v=20261230-tvscherp';
+import {visibilityScale} from './visibility-labels.js?v=20261230-tvstijl';
+import {runStatus} from './run-status.js?v=20261230-tvstijl';
+import {intensityScale,accumulationScale,snowScale,snowfallScaleFor} from './rain-scale.js?v=20261230-tvstijl';
+import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261230-tvstijl';
+import {momentExplanation,momentTime,isMoment,isSnowfall,snowfallExplanation} from './rain-moment.js?v=20261230-tvstijl';
+import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261230-tvstijl';
+import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261230-tvstijl';
+import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261230-tvstijl';
+import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261230-tvstijl';
+import {precipitationColors,precipitationShades,precipitationGroups,precipitationTicks} from './precipitation-type.js?v=20261230-tvstijl';
+import {SIZES,videoTimes,videoSeconds,makeVideo,encoderConfig} from './video.js?v=20261230-tvstijl';
 'use strict';
 const $ = id => document.getElementById(id);
 const iconPaths = {
@@ -55,17 +55,17 @@ const definitions = {...Object.fromEntries(cards.map(c=>[c.model,{...c}])),
 };
 const cloudRamp=which=>Array.from({length:11},(_,i)=>'rgb('+cloudColor(...[0,1,2].map(n=>n===which?i*10:0)).join(',')+')');
 const isCloudLayer=layer=>['clouds','cloudTotal','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow'].includes(layer);
-import {isWindExtra,windExtraExplanation} from './wind-extra.js?v=20261230-tvscherp';
+import {isWindExtra,windExtraExplanation} from './wind-extra.js?v=20261230-tvstijl';
 const isWindLayer=layer=>['ws','windDir','gust'].includes(layer)||isWindExtra(layer);
-import {capeLegend,humidityLegend,temperatureLegend,sunColors,sunTicks,scalarLayers} from './scalar-colors.js?v=20261230-tvscherp';
-import {isScalarMode} from './scalar-catalog.js?v=20261230-tvscherp';
-import {significantTicks,significantSwatch,significantShades} from './significant-detail.js?v=20261230-tvscherp';
+import {capeLegend,humidityLegend,temperatureLegend,sunColors,sunTicks,scalarLayers} from './scalar-colors.js?v=20261230-tvstijl';
+import {isScalarMode} from './scalar-catalog.js?v=20261230-tvstijl';
+import {significantTicks,significantSwatch,significantShades} from './significant-detail.js?v=20261230-tvstijl';
 const isRainLayer=layer=>['rate','rateQuarter','rainNow','radar','ptot','snow1','snow3','snowSum'].includes(layer);
 const rainWindowHours=()=>Number($('rain-window').value);
 const catalogModeFor=layer=>layer==='ptot'&&isShortSum(rainWindowHours())?'rain':['weather','ptypeMap'].includes(layer)?'significant':layer==='rate'?'rain':layer==='rateQuarter'?'rainQuarter':isMoment(layer)||isWindExtra(layer)?layer:layer==='ptot'?'rainSum':layer==='gust'?'gust':isWindLayer(layer)?'wind':layer==='radar'?'radar':layer==='cloudBase'?'cloudbase':layer==='cloudTotal'?'cloudtotal':isCloudLayer(layer)?'clouds':isScalarMode(layer)?layer:'standard';
-import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors,jetColors,jetMarks,windForceMarks} from './wind-colors.js?v=20261230-tvscherp';
-import {QUARTER,hasQuarters,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261230-tvscherp';
-import {isShortSum} from './rain-sum.js?v=20261230-tvscherp';
+import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors,jetColors,jetMarks,windForceMarks} from './wind-colors.js?v=20261230-tvstijl';
+import {QUARTER,hasQuarters,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261230-tvstijl';
+import {isShortSum} from './rain-sum.js?v=20261230-tvstijl';
 const layers={cloudBase:'Wolkenbasis',clouds:'Bewolking H/M/L',cloudTotal:'Totale bewolking',cloudLowFirst:'Bewolking L/M/H',cloudRgb:'Wolkenlagen (RGB)',cloudHigh:'Hoge bewolking',cloudMiddle:'Middelbare bewolking',cloudLow:'Lage bewolking',vis:'Zicht',td2m:'Dauwpunt',rh:'Luchtvochtigheid',cape:'CAPE',windchill:'Gevoelstemperatuur',rate:'Neerslag',rateQuarter:'Neerslag per kwartier',rainNow:'Neerslag, moment',radar:'Gesimuleerde radar',weather:'Significant weer',t2m:'Temperatuur',ws:'Windkracht',windDir:'Windrichting',gust:'Windstoten',gustMax:'Hoogste windstoot sinds modelstart',wind100:'Wind op 100 m',wind300:'Wind op 300 hPa',ptot:'Neerslagsom',ptypeMap:'Neerslagtype',t850:'Temperatuur 850 hPa',t500:'Temperatuur 500 hPa',frz:'0 °C-niveau',sdep:'Sneeuwhoogte',snow1:'Sneeuwval 1 uur',snow3:'Sneeuwval 3 uur',snowSum:'Sneeuwval sinds modelstart',sun:'Zonduur',sunTotal:'Zonuren · dagsom'};
 const units={cloudBase:'m / ft',clouds:'%',cloudTotal:'%',cloudLowFirst:'%',cloudRgb:'%',cloudHigh:'%',cloudMiddle:'%',cloudLow:'%',vis:'m / km',td2m:'°C',rh:'%',cape:'J/kg',windchill:'°C',rate:'mm/u',rateQuarter:'mm/u',rainNow:'mm/u',radar:'dBZ',weather:'°C / mm/u',t2m:'°C',t850:'°C',t500:'°C',ws:'Bft',windDir:'10 m',gust:'km/u',gustMax:'km/u',wind100:'km/u',wind300:'kt',ptot:'mm',frz:'m / ft',sdep:'cm',snow1:'cm',snow3:'cm',snowSum:'cm',sun:'min/uur',sunTotal:'uur',ptypeMap:''};
 const MODEL_KEYS=Object.keys(definitions);
@@ -414,7 +414,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261230-tvscherp';
+const MAP_URL='map.html?v=20261230-tvstijl';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -847,7 +847,7 @@ async function openVideo(i){
  $('video-title').textContent=`Animatie ${definitions[cards[i].model].name}`;
  $('video-bar').hidden=true;describeVideo();$('video-dialog').showModal();
 }
-for(const id of ['video-hours','video-speed','video-size'])$(id).onchange=describeVideo;
+for(const id of ['video-hours','video-speed','video-size','video-style'])$(id).onchange=describeVideo;
 $('video-cancel').onclick=()=>$('video-dialog').close();
 $('video-dialog').addEventListener('close',()=>video?.controller?.abort());
 $('video-start').onclick=async()=>{
@@ -855,18 +855,20 @@ $('video-start').onclick=async()=>{
  const select=$('layer-select'),title=select.selectedOptions[0].textContent.trim(),name=select.value,map=$(`frame-${i}`).contentWindow;
  // Fixed at the start, so a newer model run cannot slip in halfway.
  const selections=new Map(times.map(t=>[t,makeSelections(t)[i]])),legend={},canvas=document.createElement('canvas');
- const fields=['video-hours','video-speed','video-size','video-start'];
+ const fields=['video-hours','video-speed','video-size','video-style','video-start'],tv=$('video-style').value==='tv',tvJob={out:canvas};
  fields.forEach(id=>$(id).disabled=true);$('video-bar').hidden=false;$('video-bar').value=0;$('video-status').textContent='Animatie maken…';
  cancelWarm();
  try{
+  const ahead=n=>{for(const next of times.slice(n+1,n+3))map.preloadVierluikMap(selections.get(next),selections.get(next).time,signal,true);};
   const result=await makeVideo({canvas,size,times,perSecond,signal,
+   glide:tv&&{prepare:n=>{ahead(n+1);return map.vierluikTv.prepare(selections.get(times[n]),selections.get(times[n+1]),tvJob,signal);},frame:(step,part)=>map.vierluikTv.frame(step,part,tvJob)},
    draw:(t,n)=>{
-    for(const next of times.slice(n+1,n+3))map.preloadVierluikMap(selections.get(next),selections.get(next).time,signal,true);
+    ahead(n);
     return map.drawVierluikVideoFrame(selections.get(t),canvas,{title,legend,signal,progress:times.length>1?n/(times.length-1):1});
    },
    onProgress:(n,total)=>{$('video-bar').value=n/total;$('video-status').textContent=`Kaart ${n} van ${total}`;}});
   const {model,feed}=selections.get(times[0]),a=document.createElement('a'),url=URL.createObjectURL(result.blob);
-  a.href=url;a.download=[model,name,feed.runs[0].id,'animatie',size.label,'weerlab'].join('-')+'.mp4';
+  a.href=url;a.download=[model,name,feed.runs[0].id,tv?'tv':'animatie',size.label,'weerlab'].join('-')+'.mp4';
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
   $('video-dialog').close();showToast('Animatie opgeslagen als MP4.');
  }catch(error){
