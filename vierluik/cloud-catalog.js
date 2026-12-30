@@ -1,4 +1,4 @@
-import {RainOutage,hasRainOutage} from './rain-gaps.js?v=20261230-2x2';
+import {RainOutage,hasRainOutage} from './rain-gaps.js?v=20261230-zicht';
 const CLOUD_SOURCES={
  gfs:{meta:'gfs_native_canvas_meta.json',file:/^gfs-native\/\d{10}\/gfs_native_data_bewolking\.bin$/,liveRegional:true},
  iconeu:{meta:'icon_eu_native_canvas_meta.json',file:/^icon-eu-native\/\d{10}\/icon_eu_native_data_bewolking\.bin$/,liveRegional:true},
@@ -16,9 +16,11 @@ function exactCloudGrid(g){
    !Number.isInteger(g.n_lat)||!Number.isInteger(g.n_lon)||g.n_lat<2||g.n_lon<2||g.n_lat*g.n_lon>400000)return null;
  return {lon0:g.lon_min,lat0:g.lat_max,dx:(g.lon_max-g.lon_min)/(g.n_lon-1),dy:-(g.lat_max-g.lat_min)/(g.n_lat-1),w:g.n_lon,h:g.n_lat,nativeCloud:true};
 }
-export function preferHighResolutionCloud(nav=globalThis.navigator){
- const c=nav?.connection;
- return !(globalThis.innerWidth>0&&globalThis.innerWidth<=700)&&!c?.saveData&&!['slow-2g','2g','3g'].includes(c?.effectiveType)&&!(c?.downlink>0&&c.downlink<2)&&!(nav?.deviceMemory>0&&nav.deviceMemory<=4);
+// The device counts, not the pane: four maps side by side on a laptop are each narrower than a phone.
+// Chrome's downlink estimate sags after small requests, so only a truly slow line gets the coarse grid.
+export function preferHighResolutionCloud(nav=globalThis.navigator,screen=globalThis.screen){
+ const c=nav?.connection,side=Math.min(screen?.width,screen?.height);
+ return !(side>0&&side<=500)&&!c?.saveData&&!['slow-2g','2g','3g'].includes(c?.effectiveType)&&!(c?.downlink>0&&c.downlink<1)&&!(nav?.deviceMemory>0&&nav.deviceMemory<=4);
 }
 const CLOUD_BASE_FILES={
  iconeu:/^icon-eu-native\/\d{10}\/icon_eu_native_data_wolkenbasis\.bin$/,

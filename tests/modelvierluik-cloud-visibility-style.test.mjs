@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {visibilityScale,shortMeters,logField} from '../vierluik/visibility-labels.js';
+import {visibilityScale,shortMeters,logField,lightNumber} from '../vierluik/visibility-labels.js';
 import {cloudBaseScale,cloudBaseLevels} from '../vierluik/cloud-base.js';
 import {cloudVeilAlpha,cloudVeilLegend} from '../vierluik/clouds.js';
 import {baseMaps,baseMapFor} from '../vierluik/base-map.js';
@@ -35,4 +35,7 @@ test('a cloud layer is white over green land and dark sea; missing is not clear'
  assert.equal(cloudVeilLegend.length,40);
  for(const layer of ['cloudTotal','cloudLowFirst','cloudHigh','cloudMiddle','cloudLow'])assert.equal(baseMapFor(layer),baseMaps.veil);
  assert.notEqual(baseMapFor('clouds'),baseMaps.veil);
+});
+test('numbers in dark fog are white, elsewhere dark; missing is never white',()=>{
+ assert.deepEqual([0,120,760,910,5000,NaN].map(lightNumber),[true,true,true,false,false,false]);
 });

@@ -1,4 +1,4 @@
-import {logScale} from './rain-scale.js?v=20261230-2x2';
+import {logScale} from './rain-scale.js?v=20261230-zicht';
 // Visibility colours, measured from the legend on woutervanbernebeek.nl
 // (29 December 2026): dark purple in dense fog, green around 5 km, white when clear.
 export const visibilityScale=logScale([50,100,200,500,1000,2000,5000,10000,20000],[
@@ -44,3 +44,5 @@ export function visibilityMinima(values,grid,project,{width,height,font}){
   }
   return [...buckets.values()].sort((a,b)=>a.value-b.value||a.distance-b.distance);
 }
+// Dark fog colours carry white numbers, like the source map: 760 m is white, 910 m is dark.
+export const lightNumber=meters=>Number.isFinite(meters)&&meters<850;
