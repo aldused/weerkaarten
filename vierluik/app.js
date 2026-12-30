@@ -1,20 +1,21 @@
 import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261226-overige';
-import {elevationLabels,freezingLevels,freezingLegend} from './height-levels.js?v=20261230-d2run';
-import {readCatalog} from './data-source.js?v=20261230-d2run';
-import {avoidPacks} from './pack-check.js?v=20261230-d2run';
+import {elevationLabels,freezingLevels,freezingLegend} from './height-levels.js?v=20261230-2x2';
+import {readCatalog} from './data-source.js?v=20261230-2x2';
+import {VISIBLE_REFRESH,refreshAfter,followVersion} from './self-update.js?v=20261230-2x2';
+import {avoidPacks} from './pack-check.js?v=20261230-2x2';
 import {moveCard,normalizeCardOrder} from './card-order.js';
-import {visibilityScale} from './visibility-labels.js?v=20261230-d2run';
-import {runStatus} from './run-status.js?v=20261230-d2run';
-import {intensityScale,accumulationScale,snowScale,snowfallScaleFor} from './rain-scale.js?v=20261230-d2run';
-import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261230-d2run';
-import {momentExplanation,momentTime,isMoment,isSnowfall,snowfallExplanation} from './rain-moment.js?v=20261230-d2run';
-import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261230-d2run';
-import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261230-d2run';
-import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261230-d2run';
-import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261230-d2run';
-import {precipitationColors,precipitationShades,precipitationGroups,precipitationTicks} from './precipitation-type.js?v=20261230-d2run';
+import {visibilityScale} from './visibility-labels.js?v=20261230-2x2';
+import {runStatus} from './run-status.js?v=20261230-2x2';
+import {intensityScale,accumulationScale,snowScale,snowfallScaleFor} from './rain-scale.js?v=20261230-2x2';
+import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261230-2x2';
+import {momentExplanation,momentTime,isMoment,isSnowfall,snowfallExplanation} from './rain-moment.js?v=20261230-2x2';
+import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261230-2x2';
+import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261230-2x2';
+import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261230-2x2';
+import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261230-2x2';
+import {precipitationColors,precipitationShades,precipitationGroups,precipitationTicks} from './precipitation-type.js?v=20261230-2x2';
 'use strict';
 const $ = id => document.getElementById(id);
 const iconPaths = {
@@ -52,15 +53,15 @@ const definitions = {...Object.fromEntries(cards.map(c=>[c.model,{...c}])),
 const cloudRamp=which=>Array.from({length:11},(_,i)=>'rgb('+cloudColor(...[0,1,2].map(n=>n===which?i*10:0)).join(',')+')');
 const isCloudLayer=layer=>['clouds','cloudTotal','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow'].includes(layer);
 const isWindLayer=layer=>['ws','windDir','gust'].includes(layer);
-import {capeLegend,humidityLegend,temperatureLegend,sunColors,sunTicks,scalarLayers} from './scalar-colors.js?v=20261230-d2run';
-import {isScalarMode} from './scalar-catalog.js?v=20261230-d2run';
-import {significantTicks,significantSwatch,significantShades} from './significant-detail.js?v=20261230-d2run';
+import {capeLegend,humidityLegend,temperatureLegend,sunColors,sunTicks,scalarLayers} from './scalar-colors.js?v=20261230-2x2';
+import {isScalarMode} from './scalar-catalog.js?v=20261230-2x2';
+import {significantTicks,significantSwatch,significantShades} from './significant-detail.js?v=20261230-2x2';
 const isRainLayer=layer=>['rate','rateQuarter','rainNow','radar','ptot','snow1','snow3','snowSum'].includes(layer);
 const rainWindowHours=()=>Number($('rain-window').value);
 const catalogModeFor=layer=>layer==='ptot'&&isShortSum(rainWindowHours())?'rain':['weather','ptypeMap'].includes(layer)?'significant':layer==='rate'?'rain':layer==='rateQuarter'?'rainQuarter':isMoment(layer)?layer:layer==='ptot'?'rainSum':layer==='gust'?'gust':isWindLayer(layer)?'wind':layer==='radar'?'radar':layer==='cloudBase'?'cloudbase':layer==='cloudTotal'?'cloudtotal':isCloudLayer(layer)?'clouds':isScalarMode(layer)?layer:'standard';
-import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors} from './wind-colors.js?v=20261230-d2run';
-import {QUARTER,hasQuarters,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261230-d2run';
-import {isShortSum} from './rain-sum.js?v=20261230-d2run';
+import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors} from './wind-colors.js?v=20261230-2x2';
+import {QUARTER,hasQuarters,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261230-2x2';
+import {isShortSum} from './rain-sum.js?v=20261230-2x2';
 const layers={cloudBase:'Wolkenbasis',clouds:'Bewolking H/M/L',cloudTotal:'Totale bewolking',cloudLowFirst:'Bewolking L/M/H',cloudRgb:'Wolkenlagen (RGB)',cloudHigh:'Hoge bewolking',cloudMiddle:'Middelbare bewolking',cloudLow:'Lage bewolking',vis:'Zicht',td2m:'Dauwpunt',rh:'Luchtvochtigheid',cape:'CAPE',windchill:'Gevoelstemperatuur',rate:'Neerslag',rateQuarter:'Neerslag per kwartier',rainNow:'Neerslag, moment',radar:'Gesimuleerde radar',weather:'Significant weer',t2m:'Temperatuur',ws:'Windkracht',windDir:'Windrichting',gust:'Windstoten',ptot:'Neerslagsom',ptypeMap:'Neerslagtype',t850:'Temperatuur 850 hPa',t500:'Temperatuur 500 hPa',frz:'0 °C-niveau',sdep:'Sneeuwhoogte',snow1:'Sneeuwval 1 uur',snow3:'Sneeuwval 3 uur',snowSum:'Sneeuwval sinds modelstart',sun:'Zonduur',sunTotal:'Zonuren · dagsom'};
 const units={cloudBase:'m / ft',clouds:'%',cloudTotal:'%',cloudLowFirst:'%',cloudRgb:'%',cloudHigh:'%',cloudMiddle:'%',cloudLow:'%',vis:'m / km',td2m:'°C',rh:'%',cape:'J/kg',windchill:'°C',rate:'mm/u',rateQuarter:'mm/u',rainNow:'mm/u',radar:'dBZ',weather:'°C / mm/u',t2m:'°C',t850:'°C',t500:'°C',ws:'Bft',windDir:'10 m',gust:'km/u',ptot:'mm',frz:'m / ft',sdep:'cm',snow1:'cm',snow3:'cm',snowSum:'cm',sun:'min/uur',sunTotal:'uur',ptypeMap:''};
 const MODEL_KEYS=Object.keys(definitions);
@@ -75,7 +76,7 @@ const pointInfoStorage='weerlab.vierluik.point-info.v1';
 try{$('point-info').checked=localStorage.getItem(pointInfoStorage)==='1';}catch{}
 // AROME has gaps north of 55.08. With that map open, all maps stop there together.
 const northLimit=()=>shownModels().includes('arome')?55.05:55.95;
-const details=()=>({northLimit:northLimit(),pointInfo:$('point-info').checked,values:$('show-values').checked,province:$('provinces').checked,direction:$('arrows').checked,pressure:$('pressure').checked,fog:$('fog').checked,windKmh:$('wind-style').value==='kmh',radarCells:$('radar-style').value==='cells',quad:$('maps').dataset.layout==='4'});
+const details=()=>({northLimit:northLimit(),headerSpace:$('maps').dataset.layout==='4'?42:0,narrowHeader:$('maps').dataset.shape==='grid'&&matchMedia('(min-width: 700px)').matches,pointInfo:$('point-info').checked,values:$('show-values').checked,province:$('provinces').checked,direction:$('arrows').checked,pressure:$('pressure').checked,fog:$('fog').checked,windKmh:$('wind-style').value==='kmh',radarCells:$('radar-style').value==='cells',quad:$('maps').dataset.layout==='4'});
 const actualLegends = new Map();
 let lastLegend;
 const policy=()=>preloadPolicy(navigator.connection,navigator.deviceMemory,matchMedia('(max-width: 700px)').matches);
@@ -391,7 +392,8 @@ function attachCardReordering(header,id){
  header.addEventListener('lostpointercapture',e=>finish(e,false));
  grip.addEventListener('keydown',e=>{
   const current=cardOrder.indexOf(id),last=Number($('maps').dataset.layout)-1;
-  const where={ArrowLeft:current-1,ArrowUp:current-1,ArrowRight:current+1,ArrowDown:current+1,Home:0,End:last}[e.key];
+  const row=last===3&&$('maps').dataset.shape==='grid'&&matchMedia('(min-width: 700px)').matches?2:1;
+  const where={ArrowLeft:current-1,ArrowUp:current-row,ArrowRight:current+1,ArrowDown:current+row,Home:0,End:last}[e.key];
   if(where===undefined||last<1)return;
   e.preventDefault();e.stopPropagation();reorderCard(id,where);
  });
@@ -409,7 +411,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261230-d2run';
+const MAP_URL='map.html?v=20261230-2x2';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -836,21 +838,22 @@ document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if
 document.addEventListener('keydown',e=>{if(['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName)||document.querySelector('dialog[open]'))return;if(e.key==='Escape'){const card=document.querySelector('.map-card.focused');if(card)toggleFocus(Number(card.id.split('-')[1]));}else if(e.key==='ArrowLeft'){e.preventDefault();stop();setTime(state.index-1,{debounce:24});}else if(e.key==='ArrowRight'){e.preventDefault();stop();setTime(state.index+1,{debounce:24});}else if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();togglePlay();}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();cancelWarm();}});
 
-// The page follows new model runs by itself. File names stay the same between runs,
+// The page follows new model runs by itself, also in a background tab. File names stay the same between runs,
 // so a map that fails right after a new run only needs the current run index.
-const AUTO_REFRESH=3*60*1000,RECOVERY_DELAYS=[1000,5000,15000,30000,60000];
+const AUTO_REFRESH=VISIBLE_REFRESH,RECOVERY_DELAYS=[1000,5000,15000,30000,60000];
 const checkedAt=new Map();
 let recoveries=0,recoveryTimer,lastRefresh=Date.now();
 function autoRefresh(){
- if(document.hidden||refreshing)return;
+ if(refreshing||document.hidden&&navigator.connection?.saveData)return;
  if(activeLoad||cardDrag){clearTimeout(recoveryTimer);recoveryTimer=setTimeout(autoRefresh,2000);return;}
  refreshCatalogs();
 }
 function scheduleRecovery(){
  clearTimeout(recoveryTimer);
+ if(document.hidden)return;
  recoveryTimer=setTimeout(autoRefresh,RECOVERY_DELAYS[Math.min(recoveries++,RECOVERY_DELAYS.length-1)]);
 }
-setInterval(()=>{if(Date.now()-lastRefresh>=AUTO_REFRESH)autoRefresh();},30000);
+setInterval(()=>{if(Date.now()-lastRefresh>=refreshAfter(document.hidden))autoRefresh();},30000);
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&(Date.now()-lastRefresh>=60000||!state.catalogs||document.querySelector('.card-time.error')))autoRefresh();
 });
@@ -933,14 +936,14 @@ $('reset-card-order').onclick=()=>{
  showToast('De standaardvolgorde is hersteld.');
 };
 const focusSelect=$('focus-model');
-function layout(n,focus=focusSelect.value){
- const maps=$('maps');maps.dataset.layout=n;maps.dataset.focus=focus;
+function layout(n,focus=focusSelect.value,shape=$('maps').dataset.shape){
+ const maps=$('maps');maps.dataset.layout=n;maps.dataset.focus=focus;maps.dataset.shape=shape==='grid'?'grid':'row';
  focusSelect.value=focus;$('focus-model-label').hidden=n!==1;
- for(const b of document.querySelectorAll('[data-layout]:is(button)'))b.setAttribute('aria-pressed',String(+b.dataset.layout===n));
+ for(const b of document.querySelectorAll('[data-layout]:is(button)'))b.setAttribute('aria-pressed',String(+b.dataset.layout===n&&(n!==4||b.dataset.shape===maps.dataset.shape)));
  maps.scrollLeft=0;maps.scrollTop=0;resizeNavigation();
  broadcast({details:details()});saveTab();followShownModels();renderRunStatus();
 }
-for(const b of document.querySelectorAll('button[data-layout]'))b.onclick=()=>layout(+b.dataset.layout);
+for(const b of document.querySelectorAll('button[data-layout]'))b.onclick=()=>layout(+b.dataset.layout,focusSelect.value,b.dataset.shape);
 focusSelect.onchange=()=>layout(1);
 
 // sessionStorage hoort bij dit browsertabblad, ook wanneer de browser het uit geheugen haalt.
@@ -957,7 +960,7 @@ function validView(view){
 }
 function saveTab(){
  if(resetRequested)return;
- const maps=$('maps'),{layout,focus}=maps.dataset;
+ const maps=$('maps'),{layout,focus,shape}=maps.dataset;
  const expanded=maps.querySelector('.map-card.focused');
  const position=savedPosition??{left:maps.scrollLeft,top:maps.scrollTop,expanded:expanded?Number(expanded.id.slice(5)):null};
  const controls=Object.fromEntries(tabControls.map(id=>{
@@ -966,7 +969,7 @@ function saveTab(){
  }));
  try{
    sessionStorage.setItem(tabKey,JSON.stringify({
-     layer:state.layer,layout,focus,position,models:cards.map(c=>c.model),order:cardOrder,views,
+     layer:state.layer,layout,focus,shape,viewVersion:2,position,models:cards.map(c=>c.model),order:cardOrder,views,
      sync:state.sync,controls,time:state.followNow?null:(state.times[state.index]??savedTime)
    }));
  }catch{}
@@ -991,9 +994,10 @@ function restoreTab(){
  cards.forEach((card,i)=>{
    const model=tab.models?.[i];
    if(MODEL_KEYS.includes(model))Object.assign(card,definitions[model]);
-   views[i]=validView(tab.views?.[i]);
+   // Older tabs stored a centre that the shape of a pane had shifted.
+   views[i]=tab.viewVersion===2?validView(tab.views?.[i]):null;
  });
- layout(['1','2','4'].includes(tab.layout)?Number(tab.layout):4,/^[0-3]$/.test(tab.focus)?String(tab.focus):'0');
+ layout(['1','2','4'].includes(tab.layout)?Number(tab.layout):4,/^[0-3]$/.test(tab.focus)?String(tab.focus):'0',tab.shape);
 }
 restoreTab();
 syncLinkButton();syncLayerControls();
@@ -1001,6 +1005,8 @@ document.addEventListener('change',saveTab);
 $('maps').addEventListener('scrollend',saveTab);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveTab();});
 window.addEventListener('pagehide',saveTab);
+followVersion({own:new URL(import.meta.url).searchParams.get('v'),save:saveTab,
+ busy:()=>state.playing||!!cardDrag||!!activeLoad||!!refreshing||!!document.fullscreenElement||!!document.querySelector('dialog[open]')});
 renderLegend();
 $('maps').innerHTML='<p class="feed-error">Nieuwste modelruns ophalen…</p>';
 refreshCatalogs();

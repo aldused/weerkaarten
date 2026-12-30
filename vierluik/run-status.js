@@ -1,6 +1,6 @@
 // Per-model run status for the shared timeline. A model always shows one
 // complete run, so "late" describes the whole run and never a single hour.
-import {hourlyTimes} from './forecast-core.js?v=20261230-d2run';
+import {hourlyTimes} from './forecast-core.js?v=20261230-2x2';
 const HOUR=3600000;
 // Oldest run age, in hours, that is still normal: run interval plus usual
 // processing time plus margin. Beyond it a newer run should have been in.
