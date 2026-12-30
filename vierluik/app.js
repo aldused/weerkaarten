@@ -286,7 +286,8 @@ function updatePresentedCard(index,selection,result){
  time.classList.remove('loading');
  time.classList.toggle('error',!!result.failed);time.classList.toggle('missing',!!(result.missing||result.incomplete)&&!result.failed);
  time.textContent=result.failed?'Kaart tijdelijk niet beschikbaar':result.incomplete?'Onvolledig tijdvak':result.missing?selection.missingNote:
-   `${shortDateFormatter.format(selection.time)} · ${timeFormatter.format(selection.time)}`;
+   `${shortDateFormatter.format(selection.time)} · ${timeFormatter.format(selection.time)} NL`;
+ time.title=result.failed||result.incomplete||result.missing?time.textContent:`Geldig: ${dateFormatter.format(selection.time)} om ${timeFormatter.format(selection.time)} Nederlandse tijd`;
 }
 const orderStorage='weerlab:v4:kaartvolgorde';
 function restoreCardOrder(){
