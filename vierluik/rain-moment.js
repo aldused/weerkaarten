@@ -2,8 +2,8 @@
 // snowfall over 1 h, 3 h and since the start of the run. All from scripts/momentregen.py,
 // with the values of the model itself. If the HARMONIE file is missing, the older radar
 // file still gives the rain rate: it stores dBZ with Z = 200 R^1.6, which is inverted here.
-import {HOUR} from './forecast-core.js?v=20261230-animatie';
-import {exactRainGrid} from './rain-catalog.js?v=20261230-animatie';
+import {HOUR} from './forecast-core.js?v=20261230-tvscherp';
+import {exactRainGrid} from './rain-catalog.js?v=20261230-tvscherp';
 const sources={harmonie:['HARMONIE 43',1],harmonie46:['HARMONIE 46',1],icond2:['ICON-D2',1],ecmwf:['ECMWF IFS',3]};
 export const snowfallFields={snow1:'sneeuw1',snow3:'sneeuw3',snowSum:'sneeuwsom'};
 // ICON-D2 has its own model radar. It comes from the same index as the rain rate, so both

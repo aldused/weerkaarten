@@ -1,8 +1,8 @@
 // An animation of one map as MP4 (H.264) in 16:9, encoded in the browser itself.
 export const FPS=24;
 export const SIZES={
- hd:{width:1920,height:1080,bitrate:16e6,label:'1080p',codecs:['avc1.640028','avc1.64002A','avc1.4D0028','avc1.42002A']},
- uhd:{width:3840,height:2160,bitrate:45e6,label:'4K',codecs:['avc1.640033','avc1.640034','avc1.4D0033']},
+ hd:{width:1920,height:1080,bitrate:24e6,label:'1080p',codecs:['avc1.640028','avc1.64002A','avc1.4D0028','avc1.42002A']},
+ uhd:{width:3840,height:2160,bitrate:60e6,label:'4K',codecs:['avc1.640033','avc1.640034','avc1.4D0033']},
 };
 // Hours from the chosen time onwards; 0 means everything the model still has.
 export function videoTimes(times,start,hours){
@@ -17,7 +17,7 @@ const muxerLibrary=()=>window.Mp4Muxer?Promise.resolve():library??=new Promise((
  s.onload=resolve;s.onerror=()=>{library=null;s.remove();reject(Error('De videomodule kon niet worden geladen.'));};
  document.head.append(s);
 });
-async function encoderConfig({width,height,bitrate,codecs}){
+export async function encoderConfig({width,height,bitrate,codecs}){
  if(!window.VideoEncoder)return null;
  for(const codec of codecs){
   const config={codec,width,height,bitrate,framerate:FPS,bitrateMode:'variable',latencyMode:'quality',avc:{format:'avc'}};

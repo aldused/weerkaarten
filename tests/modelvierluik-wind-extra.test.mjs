@@ -4,7 +4,7 @@ import {gzipSync} from 'node:zlib';
 import {isolines,lineLabels} from '../vierluik/isolines.js';
 import {windExtraFeed,windVector,isWindExtra} from '../vierluik/wind-extra.js';
 import {windCatalog} from '../vierluik/wind-catalog.js';
-import {windForceMarks} from '../vierluik/wind-colors.js';
+import {windForceMarks,jetMarks,jetColors} from '../vierluik/wind-colors.js';
 import {validateFeed} from '../vierluik/forecast-core.js';
 import {packsReady} from '../vierluik/pack-check.js';
 import {loadNativeFrame} from '../vierluik/native-loader.js';
@@ -66,4 +66,10 @@ test('wind force numbers stand where each force starts on the km/h scale',()=>{
  assert.deepEqual(windForceMarks.map(m=>m.text),['2','3','4','5','6','7','8','9','10','11','12']);
  assert.deepEqual(windForceMarks.map(m=>Math.round(m.at*150)),[6,12,20,29,39,50,62,75,88,103,118]);
  assert.equal(windForceMarks.find(m=>m.light).text,'9');
+});
+
+test('300 hPa numbers stand in the bar at their own speed, white from 140 knots',()=>{
+ assert.deepEqual(jetMarks.map(m=>m.text),['40','60','80','100','120','140','160','180','200']);
+ for(const m of jetMarks)assert.ok(Math.abs(20+m.at*jetColors.length-Number(m.text))<1e-9);
+ assert.equal(jetMarks.find(m=>m.light).text,'140');
 });

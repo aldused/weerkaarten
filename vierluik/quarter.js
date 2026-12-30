@@ -1,7 +1,7 @@
 // Precipitation per quarter of an hour, for ICON-D2-RUC and ICON-D2. The other
 // models keep their hourly amount for the hour that contains the quarter.
-import {HOUR,comparisonTimes,hasForecastTime} from './forecast-core.js?v=20261230-animatie';
-import {exactRainGrid} from './rain-catalog.js?v=20261230-animatie';
+import {HOUR,comparisonTimes,hasForecastTime} from './forecast-core.js?v=20261230-tvscherp';
+import {exactRainGrid} from './rain-catalog.js?v=20261230-tvscherp';
 export const QUARTER=HOUR/4;
 const sources={icond2ruc:'ICON-D2-RUC',icond2:'ICON-D2'};
 export const hasQuarters=key=>Object.hasOwn(sources,key);

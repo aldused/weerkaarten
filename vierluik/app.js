@@ -1,22 +1,22 @@
 import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261226-overige';
-import {elevationLabels,freezingLevels,freezingLegend} from './height-levels.js?v=20261230-animatie';
-import {readCatalog} from './data-source.js?v=20261230-animatie';
-import {VISIBLE_REFRESH,refreshAfter,followVersion} from './self-update.js?v=20261230-animatie';
-import {avoidPacks} from './pack-check.js?v=20261230-animatie';
+import {elevationLabels,freezingLevels,freezingLegend} from './height-levels.js?v=20261230-tvscherp';
+import {readCatalog} from './data-source.js?v=20261230-tvscherp';
+import {VISIBLE_REFRESH,refreshAfter,followVersion} from './self-update.js?v=20261230-tvscherp';
+import {avoidPacks} from './pack-check.js?v=20261230-tvscherp';
 import {moveCard,normalizeCardOrder} from './card-order.js';
-import {visibilityScale} from './visibility-labels.js?v=20261230-animatie';
-import {runStatus} from './run-status.js?v=20261230-animatie';
-import {intensityScale,accumulationScale,snowScale,snowfallScaleFor} from './rain-scale.js?v=20261230-animatie';
-import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261230-animatie';
-import {momentExplanation,momentTime,isMoment,isSnowfall,snowfallExplanation} from './rain-moment.js?v=20261230-animatie';
-import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261230-animatie';
-import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261230-animatie';
-import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261230-animatie';
-import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261230-animatie';
-import {precipitationColors,precipitationShades,precipitationGroups,precipitationTicks} from './precipitation-type.js?v=20261230-animatie';
-import {SIZES,videoTimes,videoSeconds,makeVideo} from './video.js?v=20261230-animatie';
+import {visibilityScale} from './visibility-labels.js?v=20261230-tvscherp';
+import {runStatus} from './run-status.js?v=20261230-tvscherp';
+import {intensityScale,accumulationScale,snowScale,snowfallScaleFor} from './rain-scale.js?v=20261230-tvscherp';
+import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261230-tvscherp';
+import {momentExplanation,momentTime,isMoment,isSnowfall,snowfallExplanation} from './rain-moment.js?v=20261230-tvscherp';
+import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261230-tvscherp';
+import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261230-tvscherp';
+import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261230-tvscherp';
+import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261230-tvscherp';
+import {precipitationColors,precipitationShades,precipitationGroups,precipitationTicks} from './precipitation-type.js?v=20261230-tvscherp';
+import {SIZES,videoTimes,videoSeconds,makeVideo,encoderConfig} from './video.js?v=20261230-tvscherp';
 'use strict';
 const $ = id => document.getElementById(id);
 const iconPaths = {
@@ -55,17 +55,17 @@ const definitions = {...Object.fromEntries(cards.map(c=>[c.model,{...c}])),
 };
 const cloudRamp=which=>Array.from({length:11},(_,i)=>'rgb('+cloudColor(...[0,1,2].map(n=>n===which?i*10:0)).join(',')+')');
 const isCloudLayer=layer=>['clouds','cloudTotal','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow'].includes(layer);
-import {isWindExtra,windExtraExplanation} from './wind-extra.js?v=20261230-animatie';
+import {isWindExtra,windExtraExplanation} from './wind-extra.js?v=20261230-tvscherp';
 const isWindLayer=layer=>['ws','windDir','gust'].includes(layer)||isWindExtra(layer);
-import {capeLegend,humidityLegend,temperatureLegend,sunColors,sunTicks,scalarLayers} from './scalar-colors.js?v=20261230-animatie';
-import {isScalarMode} from './scalar-catalog.js?v=20261230-animatie';
-import {significantTicks,significantSwatch,significantShades} from './significant-detail.js?v=20261230-animatie';
+import {capeLegend,humidityLegend,temperatureLegend,sunColors,sunTicks,scalarLayers} from './scalar-colors.js?v=20261230-tvscherp';
+import {isScalarMode} from './scalar-catalog.js?v=20261230-tvscherp';
+import {significantTicks,significantSwatch,significantShades} from './significant-detail.js?v=20261230-tvscherp';
 const isRainLayer=layer=>['rate','rateQuarter','rainNow','radar','ptot','snow1','snow3','snowSum'].includes(layer);
 const rainWindowHours=()=>Number($('rain-window').value);
 const catalogModeFor=layer=>layer==='ptot'&&isShortSum(rainWindowHours())?'rain':['weather','ptypeMap'].includes(layer)?'significant':layer==='rate'?'rain':layer==='rateQuarter'?'rainQuarter':isMoment(layer)||isWindExtra(layer)?layer:layer==='ptot'?'rainSum':layer==='gust'?'gust':isWindLayer(layer)?'wind':layer==='radar'?'radar':layer==='cloudBase'?'cloudbase':layer==='cloudTotal'?'cloudtotal':isCloudLayer(layer)?'clouds':isScalarMode(layer)?layer:'standard';
-import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors,jetColors,jetTicks,windForceMarks} from './wind-colors.js?v=20261230-animatie';
-import {QUARTER,hasQuarters,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261230-animatie';
-import {isShortSum} from './rain-sum.js?v=20261230-animatie';
+import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors,jetColors,jetMarks,windForceMarks} from './wind-colors.js?v=20261230-tvscherp';
+import {QUARTER,hasQuarters,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261230-tvscherp';
+import {isShortSum} from './rain-sum.js?v=20261230-tvscherp';
 const layers={cloudBase:'Wolkenbasis',clouds:'Bewolking H/M/L',cloudTotal:'Totale bewolking',cloudLowFirst:'Bewolking L/M/H',cloudRgb:'Wolkenlagen (RGB)',cloudHigh:'Hoge bewolking',cloudMiddle:'Middelbare bewolking',cloudLow:'Lage bewolking',vis:'Zicht',td2m:'Dauwpunt',rh:'Luchtvochtigheid',cape:'CAPE',windchill:'Gevoelstemperatuur',rate:'Neerslag',rateQuarter:'Neerslag per kwartier',rainNow:'Neerslag, moment',radar:'Gesimuleerde radar',weather:'Significant weer',t2m:'Temperatuur',ws:'Windkracht',windDir:'Windrichting',gust:'Windstoten',gustMax:'Hoogste windstoot sinds modelstart',wind100:'Wind op 100 m',wind300:'Wind op 300 hPa',ptot:'Neerslagsom',ptypeMap:'Neerslagtype',t850:'Temperatuur 850 hPa',t500:'Temperatuur 500 hPa',frz:'0 °C-niveau',sdep:'Sneeuwhoogte',snow1:'Sneeuwval 1 uur',snow3:'Sneeuwval 3 uur',snowSum:'Sneeuwval sinds modelstart',sun:'Zonduur',sunTotal:'Zonuren · dagsom'};
 const units={cloudBase:'m / ft',clouds:'%',cloudTotal:'%',cloudLowFirst:'%',cloudRgb:'%',cloudHigh:'%',cloudMiddle:'%',cloudLow:'%',vis:'m / km',td2m:'°C',rh:'%',cape:'J/kg',windchill:'°C',rate:'mm/u',rateQuarter:'mm/u',rainNow:'mm/u',radar:'dBZ',weather:'°C / mm/u',t2m:'°C',t850:'°C',t500:'°C',ws:'Bft',windDir:'10 m',gust:'km/u',gustMax:'km/u',wind100:'km/u',wind300:'kt',ptot:'mm',frz:'m / ft',sdep:'cm',snow1:'cm',snow3:'cm',snowSum:'cm',sun:'min/uur',sunTotal:'uur',ptypeMap:''};
 const MODEL_KEYS=Object.keys(definitions);
@@ -414,7 +414,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261230-animatie';
+const MAP_URL='map.html?v=20261230-tvscherp';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -659,7 +659,7 @@ function loadLayer(){
    requestSelection();
  }
 }
-function scale(name,colors,ticks,exact=false,marks=[]){return `<div class="scale-group${exact?' exact-scale':''}${marks.length?' marked-scale':''}"><div class="scale-name">${name}</div><div class="scale">${colors.map(c=>`<i style="background:${c}"></i>`).join('')}${marks.map(m=>`<b class="${m.light?'light':''}" style="left:${(m.at*100).toFixed(2)}%">${m.text}</b>`).join('')}</div><div class="ticks${exact?' exact':''}">${ticks.map(t=>`<span>${t}</span>`).join('')}</div></div>`;}
+function scale(name,colors,ticks,exact=false,marks=[]){return `<div class="scale-group${exact?' exact-scale':''}${marks.length?' marked-scale':''}"><div class="scale-name">${name}</div><div class="scale">${colors.map(c=>`<i style="background:${c}"></i>`).join('')}${marks.map(m=>`<b class="${m.light?'light':''}" style="left:${(m.at*100).toFixed(2)}%">${m.text}</b>`).join('')}</div>${ticks.length?`<div class="ticks${exact?' exact':''}">${ticks.map(t=>`<span>${t}</span>`).join('')}</div>`:''}</div>`;}
 function heightScale(name,colors,levels,format,exact=false){
   const ticks=levels.map((level,i)=>{
     const [meters,feet]=format(level);
@@ -709,7 +709,7 @@ function renderLegend(){
  case 'windDir':html='<div class="wind-key">Pijlen wijzen met de wind mee. Plaatswaarde: richting waar de wind vandaan komt, in graden en windstreek.</div>';break;
  case 'gustMax':html=scale('Hoogste windstoot sinds de modelstart · km/u',gustColors,gustTicks,true);break;
  case 'wind100':html=scale('Wind op 100 m · Bft in de balk, km/u eronder',meanWindColors,meanWindTicks,true,windForceMarks);break;
- case 'wind300':html=scale('Wind op 300 hPa · kt · hoogte per 8 dam',jetColors,jetTicks,true);break;
+ case 'wind300':html=scale('Wind op 300 hPa · kt · hoogte per 8 dam',jetColors,[],true,jetMarks);break;
  case 'gust':html=scale('Windstoten · km/u',gustColors,gustTicks,true);break;
  case 'ptot':{
    const selection=presented?.selections[0];
@@ -835,7 +835,13 @@ function describeVideo(){
  $('video-status').textContent=times.length<2?'Kies een eerder tijdstip: vanaf hier zijn er te weinig kaarten.':
   `${moment(times[0])} tot ${moment(times.at(-1))} · ${times.length} kaarten · ${Math.round(videoSeconds(times.length,perSecond))} seconden`;
 }
-function openVideo(i){
+// 4K unless this device cannot make it; a phone starts at Full HD to spare its memory.
+const videoSizeReady=encoderConfig(SIZES.uhd).then(config=>{
+ const option=$('video-size').querySelector('[value=uhd]');option.disabled=!config;
+ if(!config||matchMedia('(max-width: 699px)').matches)$('video-size').value='hd';
+});
+async function openVideo(i){
+ await videoSizeReady;
  if(!state.catalogs||!presented)return;
  stop();video={i};
  $('video-title').textContent=`Animatie ${definitions[cards[i].model].name}`;
