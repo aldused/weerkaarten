@@ -1,7 +1,7 @@
 // Independent source grids: retain categorical precipitation data, and never
 // substitute zero for missing data or extrapolate beyond a source raster.
-import {logScale} from './rain-scale.js?v=20261230-harm46';
-import {fillRain,precipitationColors} from './precipitation-type.js?v=20261230-harm46';
+import {logScale} from './rain-scale.js?v=20261230-type';
+import {fillRain,precipitationColors,precipitationShades,precipitationIntensity} from './precipitation-type.js?v=20261230-type';
 export const significantLevels=[.05,.1,.2,.3,.5,.75,1,1.5,2,3,5,8,12,20,40];
 export const significantTicks=significantLevels.map((v,i)=>i===14?'≥40':[0,2,4,6,8,10,12].includes(i)?String(v).replace('.',','):'');
 // Colours after woutervanbernebeek.nl (29 December 2026). That site has no
@@ -14,12 +14,9 @@ const measured={
  1:[[.05,'#dcf0fb'],[.1,'#cbe7f8'],[.2,'#a3d1f2'],[.5,'#5ba8e6'],[1,'#2f7fd6'],[2,'#2163bb'],[5,'#174b9b'],[10,'#103a80'],[20,'#0b2b66'],[40,'#071d4c']],
  2:[[.05,'#fcf0f9'],[.1,'#fbeaf7'],[.2,'#f8daf2'],[.3,'#f5ceee'],[.5,'#f3beea'],[.7,'#eeace4'],[1,'#eb9ade'],[1.4,'#df83d7'],[2,'#d26ccd'],[3.2,'#ac3cba'],[5,'#892aa8'],[7,'#692aa0'],[40,'#3a1466']]
 };
-// The other types keep the hue of the precipitation type map.
-const tinted=c=>significantLevels.map((level,i)=>{
- const q=i/(significantLevels.length-1),light=.64*(1-q)**1.4,dark=.72+.28*(1-q);
- return [level,hex(c.map(v=>Math.round((v*dark)*(1-light)+255*light)))];
-});
-const scales=precipitationColors.map((c,type)=>c&&logScale(significantLevels,measured[type===8?1:type]||tinted(c)));
+// The other types use the shades of the precipitation type map.
+const shaded=type=>[[.05,hex(precipitationShades[type][0])],...precipitationIntensity.map((level,i)=>[level,hex(precipitationShades[type][i])])];
+const scales=precipitationColors.map((c,type)=>c&&logScale(significantLevels,measured[type===8?1:type]||shaded(type)));
 export const significantColor=(type,rate)=>(scales[type]||scales[8]).color(rate);
 export const significantShades=scales.map(scale=>scale&&significantLevels.map(level=>scale.color(level)));
 // One recognisable tint per type for the legend: the colour at 1 mm/h.

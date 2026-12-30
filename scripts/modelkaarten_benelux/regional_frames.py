@@ -182,7 +182,8 @@ def harmonie_precip_type(current, previous, first_hour=False):
         return None
     rain, snow, graupel = np.maximum(changes, 0)
     total = rain + snow + graupel
-    phase = np.select([graupel >= .5 * total, snow >= .9 * total, snow >= .3 * total],
+    # Vanaf 20% vaste neerslag is het een mengvorm, vanaf 80% sneeuw is het sneeuw.
+    phase = np.select([graupel >= .5 * total, snow >= .8 * total, snow + graupel >= .2 * total],
                       [9, 2, 4], default=1)
     return np.where(valid & (total >= .045), phase, 8).astype('uint8')
 

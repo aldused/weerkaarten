@@ -115,9 +115,10 @@ def knmi_fields(project, model, start, leads, grid, get, packages=('P3','P1')):
                     cat, number, surface = header[pos+9],header[pos+10],header[pos+22]
                     if pkg=='P1' and (header[6],cat,surface)==(0,1,1):
                         template = int.from_bytes(header[pos+7:pos+9],'big')
-                        if template==0 and number==11:
+                        # Cy46 levert ensembleleden: sjabloon 1 en 11 in plaats van 0 en 8.
+                        if template in (0,1) and number==11:
                             return size,'sdep'
-                        if template==8:
+                        if template in (8,11):
                             return size,PHASE_GRIB2.get(number)
                     level = int.from_bytes(header[pos+24:pos+28],'big')
                     if pkg=='P3' and header[6]==0:

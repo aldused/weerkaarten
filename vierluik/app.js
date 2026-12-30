@@ -1,20 +1,20 @@
 import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261226-overige';
-import {elevationLabels,freezingLevels,freezingLegend} from './height-levels.js?v=20261230-harm46';
-import {readCatalog} from './data-source.js?v=20261230-harm46';
-import {avoidPacks} from './pack-check.js?v=20261230-harm46';
+import {elevationLabels,freezingLevels,freezingLegend} from './height-levels.js?v=20261230-type';
+import {readCatalog} from './data-source.js?v=20261230-type';
+import {avoidPacks} from './pack-check.js?v=20261230-type';
 import {moveCard,normalizeCardOrder} from './card-order.js';
-import {visibilityScale} from './visibility-labels.js?v=20261230-harm46';
-import {runStatus} from './run-status.js?v=20261230-harm46';
-import {intensityScale,accumulationScale,snowScale} from './rain-scale.js?v=20261230-harm46';
-import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261230-harm46';
-import {momentExplanation,momentTime} from './rain-moment.js?v=20261230-harm46';
-import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261230-harm46';
-import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261230-harm46';
-import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261230-harm46';
-import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261230-harm46';
-import {precipitationColors,significantColorType} from './precipitation-type.js?v=20261230-harm46';
+import {visibilityScale} from './visibility-labels.js?v=20261230-type';
+import {runStatus} from './run-status.js?v=20261230-type';
+import {intensityScale,accumulationScale,snowScale} from './rain-scale.js?v=20261230-type';
+import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261230-type';
+import {momentExplanation,momentTime} from './rain-moment.js?v=20261230-type';
+import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261230-type';
+import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261230-type';
+import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261230-type';
+import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261230-type';
+import {precipitationColors,precipitationShades,precipitationGroups,precipitationTicks} from './precipitation-type.js?v=20261230-type';
 'use strict';
 const $ = id => document.getElementById(id);
 const iconPaths = {
@@ -52,15 +52,15 @@ const definitions = {...Object.fromEntries(cards.map(c=>[c.model,{...c}])),
 const cloudRamp=which=>Array.from({length:11},(_,i)=>'rgb('+cloudColor(...[0,1,2].map(n=>n===which?i*10:0)).join(',')+')');
 const isCloudLayer=layer=>['clouds','cloudTotal','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow'].includes(layer);
 const isWindLayer=layer=>['ws','windDir','gust'].includes(layer);
-import {capeLegend,humidityLegend,temperatureLegend,sunColors,sunTicks,scalarLayers} from './scalar-colors.js?v=20261230-harm46';
-import {isScalarMode} from './scalar-catalog.js?v=20261230-harm46';
-import {significantTicks,significantSwatch,significantShades} from './significant-detail.js?v=20261230-harm46';
+import {capeLegend,humidityLegend,temperatureLegend,sunColors,sunTicks,scalarLayers} from './scalar-colors.js?v=20261230-type';
+import {isScalarMode} from './scalar-catalog.js?v=20261230-type';
+import {significantTicks,significantSwatch,significantShades} from './significant-detail.js?v=20261230-type';
 const isRainLayer=layer=>['rate','rateQuarter','rainNow','radar','ptot'].includes(layer);
 const rainWindowHours=()=>Number($('rain-window').value);
 const catalogModeFor=layer=>layer==='ptot'&&isShortSum(rainWindowHours())?'rain':['weather','ptypeMap'].includes(layer)?'significant':layer==='rate'?'rain':layer==='rateQuarter'?'rainQuarter':layer==='rainNow'?'rainNow':layer==='ptot'?'rainSum':layer==='gust'?'gust':isWindLayer(layer)?'wind':layer==='radar'?'radar':layer==='cloudBase'?'cloudbase':layer==='cloudTotal'?'cloudtotal':isCloudLayer(layer)?'clouds':isScalarMode(layer)?layer:'standard';
-import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors} from './wind-colors.js?v=20261230-harm46';
-import {QUARTER,hasQuarters,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261230-harm46';
-import {isShortSum} from './rain-sum.js?v=20261230-harm46';
+import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors} from './wind-colors.js?v=20261230-type';
+import {QUARTER,hasQuarters,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261230-type';
+import {isShortSum} from './rain-sum.js?v=20261230-type';
 const layers={cloudBase:'Wolkenbasis',clouds:'Bewolking H/M/L',cloudTotal:'Totale bewolking',cloudLowFirst:'Bewolking L/M/H',cloudRgb:'Wolkenlagen (RGB)',cloudHigh:'Hoge bewolking',cloudMiddle:'Middelbare bewolking',cloudLow:'Lage bewolking',vis:'Zicht',td2m:'Dauwpunt',rh:'Luchtvochtigheid',cape:'CAPE',windchill:'Gevoelstemperatuur',rate:'Neerslag',rateQuarter:'Neerslag per kwartier',rainNow:'Regen, moment',radar:'Modelradar',weather:'Significant weer',t2m:'Temperatuur',ws:'Windkracht',windDir:'Windrichting',gust:'Windstoten',ptot:'Neerslagsom',ptypeMap:'Neerslagtype',t850:'Temperatuur 850 hPa',t500:'Temperatuur 500 hPa',frz:'0 °C-niveau',sdep:'Sneeuwhoogte',sun:'Zonduur',sunTotal:'Zonuren · dagsom'};
 const units={cloudBase:'m / ft',clouds:'%',cloudTotal:'%',cloudLowFirst:'%',cloudRgb:'%',cloudHigh:'%',cloudMiddle:'%',cloudLow:'%',vis:'m / km',td2m:'°C',rh:'%',cape:'J/kg',windchill:'°C',rate:'mm/u',rateQuarter:'mm/u',rainNow:'mm/u',radar:'dBZ',weather:'°C / mm/u',t2m:'°C',t850:'°C',t500:'°C',ws:'Bft',windDir:'10 m',gust:'km/u',ptot:'mm',frz:'m / ft',sdep:'cm',sun:'min/uur',sunTotal:'uur',ptypeMap:''};
 const MODEL_KEYS=Object.keys(definitions);
@@ -409,7 +409,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261230-harm46';
+const MAP_URL='map.html?v=20261230-type';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -665,11 +665,12 @@ function heightScale(name,colors,levels,format,exact=false){
     <div class="scale">${colors.map(color=>`<i style="background:${color}"></i>`).join('')}</div>
     <div class="height-ticks${exact?' ticks exact':''}" style="--height-tick-count:${ticks.length}">${ticks.join('')}</div></div>`;
 }
-const precipLabels=[[1,'Regen'],[2,'Sneeuw'],[3,'Natte sneeuw'],[4,'Mix'],[5,'IJzel'],
-  [6,'IJsregen'],[9,'Korrelhagel'],[8,'Type onbekend, rond of onder 0 °C']];
-const precipTypeLegend=(significant=false)=>'<div class="type-key">'+precipLabels.filter(([type])=>!significant||type!==8).map(([type,label])=>
-  `<span><i class="swatch" style="--swatch:${significant?significantSwatch(significantColorType(type)):`rgb(${precipitationColors[type].join(',')})`}"></i>${significant&&type===1?'Regen / neerslag zonder type':label}</span>`
+const css=color=>`rgb(${color.join(',')})`;
+const significantTypeLegend=()=>'<div class="type-key">'+precipitationGroups.map(([type,label])=>
+  `<span><i class="swatch" style="--swatch:${significantSwatch(type)}"></i>${type===1?'Regen / neerslag zonder type':label}</span>`
 ).join('')+'</div>';
+const precipTypeLegend=()=>precipitationGroups.map(([type,label])=>scale(label,precipitationShades[type].map(css),precipitationTicks.map((t,i)=>[0,3,6,9].includes(i)?t:''))).join('')+
+  `<div class="type-key"><span><i class="swatch" style="--swatch:${css(precipitationColors[8])}"></i>Type onbekend</span></div>`;
 const rainIntensityColors=significantShades[1].map(color=>`rgb(${color.join(',')})`);
 
 function renderLegend(){
@@ -688,9 +689,9 @@ function renderLegend(){
  case 'cloudTotal':case 'cloudHigh':case 'cloudMiddle':case 'cloudLow':html=scale(layers[layer]+' · boven land / zee',cloudVeilLegend,cloudVeilTicks,true);break;
  case 'weather':
    html=scale('Bewolking · land / zee',cloudVeilLegend,['0%','50%','100%'],true)+
-     scale('Neerslagintensiteit · mm/u',rainIntensityColors,significantTicks)+precipTypeLegend(true)+($('fog').checked?'<div class="type-key fog-key">'+fogSightLegend.map(([label,style])=>'<span><i class="swatch" style="--swatch:'+style+'"></i>'+label+'</span>').join('')+'</div>':'');
+     scale('Neerslagintensiteit · mm/u',rainIntensityColors,significantTicks)+significantTypeLegend()+($('fog').checked?'<div class="type-key fog-key">'+fogSightLegend.map(([label,style])=>'<span><i class="swatch" style="--swatch:'+style+'"></i>'+label+'</span>').join('')+'</div>':'');
    break;
- case 'ptypeMap':html=precipTypeLegend()+'<span>Getallen: mm/u · gearceerd: geen modelwaarde</span>';break;
+ case 'ptypeMap':html=precipTypeLegend()+'<span>mm/u</span>';break;
  case 'radar':html=scale('dBZ · gearceerd buiten raster',radarScale.legend,radarScale.ticks,true);break;
  case 'vis':html=scale('Zicht',visibilityScale.legend,visibilityScale.ticks,true);break;
  case 'rate':html=scale('Neerslagintensiteit · mm/u · droog is kleurloos',intensityScale.legend,intensityScale.ticks,true);break;

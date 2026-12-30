@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {gzipSync} from 'node:zlib';
-import {precipitationKind, modelPhase, fillRain, precipitationLegend, precipitationColors, precipitationShades} from '../vierluik/precipitation-type.js';
+import {precipitationKind, modelPhase, fillRain, precipitationLegend, precipitationShade, precipitationIntensity, precipitationShades} from '../vierluik/precipitation-type.js';
 import {noFalseFog} from '../vierluik/visibility-labels.js';
 
 const native = {ptypeSource: 'knmi-p1-surface-hour', keys: ['ptype']};
@@ -50,7 +50,7 @@ test('Beide kaartweergaven blokkeren oudere sneeuwcodes zonder modelbron', async
     const decode = runInNewContext(`${decoder}\ndecodeFrame`, {
       atob, Blob, DecompressionStream, Response, precipitationKind, modelPhase, fillRain, noFalseFog,
       models: {harmonie: {grid}, icond2: {grid}},
-      intensity: [.05, .2, .5, 1, 2, 5, 10],
+      intensity: precipitationIntensity,
       sunHours: () => 1,
       sunshinePerHour: value => value,
       addWindchill: fields => fields,
@@ -71,12 +71,19 @@ test('Beide kaartweergaven blokkeren oudere sneeuwcodes zonder modelbron', async
   }
 });
 
-test('neerslag zonder type krijgt een niet-grijze eigen schaal', () => {
-  const unknown=precipitationColors[8];
-  assert.ok(unknown[1]-unknown[0]>80 && unknown[1]>unknown[2]);
-  assert.notDeepEqual(precipitationShades[8], precipitationShades[1]);
+test('kleuren en klassen volgen Wouters kaart Precipitation type', () => {
+  const hex = (type, rate) => '#' + precipitationShade(type, rate).map(v => v.toString(16).padStart(2, '0')).join('');
+  assert.deepEqual([.1, .29, .3, .99, 1, 2, 3, 5, 80].map(v => hex(1, v)),
+    ['#d2e5fa', '#d2e5fa', '#b2d3f7', '#91bff1', '#6fabeb', '#4e97e7', '#4384d0', '#3a6eb7', '#143781']);
+  assert.deepEqual([.3, 1, 2, 3, 5].map(v => hex(4, v)), ['#fae9a3', '#f6d454', '#f2c92c', '#dab328', '#c29d1f']);
+  for (const type of [3, 6, 9]) assert.deepEqual(precipitationShades[type], precipitationShades[4]);
+});
+
+test('onbekend type is grijs en geen kleur is groen', () => {
+  for (const [r, g, b] of precipitationShades[8]) assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 20);
+  for (const shades of precipitationShades.filter(Boolean)) for (const [r, g, b] of shades) assert.ok(!(g > r + 12 && g > b + 12));
   assert.equal(precipitationKind('harmonie46', old, 8, .2, 0, 0, 0), 8);
-  assert.match(precipitationLegend('harmonie46', old, true).description, /Groenblauw/);
+  assert.match(precipitationLegend('harmonie46', old, true).description, /Grijs/);
 });
 
 test('zonder modeltype is neerslag duidelijk boven nul regen en rond nul onbekend', () => {

@@ -5,27 +5,29 @@ const dwdSource = 'dwd-ww-surface-hour';
 const knmiTypes = [1, 2, 4, 9, 8];
 const dwdTypes = [1, 2, 5, 8];
 
-export const precipitationColors = [
-  null,
-  [18, 106, 194],  // Regen
-  [192, 70, 153],  // Sneeuw
-  [173, 126, 214], // Natte sneeuw
-  [107, 48, 134],  // Regen en sneeuw
-  [224, 35, 113],  // IJzel / onderkoelde regen
-  [245, 129, 24],  // IJsregen
-  [192, 43, 50],
-  [20, 148, 112],  // Neerslag, type onbekend; groenblauw onderscheidt dit van bewolking
-  [178, 141, 23],  // Korrelhagel
-];
-const derived = ' Zonder type van het model geldt neerslag duidelijk boven het vriespunt als regen; rond en onder het vriespunt is die groenblauw.';
-export const precipitationIntensity = [.05, .2, .5, 1, 2, 5, 10];
-export const precipitationShades = precipitationColors.map(color => {
-  if (!color) return null;
-  return precipitationIntensity.map((_, level) => {
-    const lightness = (1 - level / (precipitationIntensity.length - 1)) * 115;
-    return color.map(channel => Math.min(255, Math.round(channel * .83 + lightness)));
-  });
-});
+const derived = ' Zonder type van het model geldt neerslag duidelijk boven het vriespunt als regen; rond en onder het vriespunt is het type onbekend (grijs).';
+
+// Kleuren en klassegrenzen van "Precipitation type" op woutervanbernebeek.nl (30 december 2026), geijkt
+// op dezelfde HARMONIE-run en hetzelfde uur. Vier groepen: natte sneeuw, ijsregen (ijskorrels) en
+// korrelhagel vallen onder mix; het precieze type staat bij de aangewezen plek. Zonder type: grijs.
+export const precipitationIntensity = [.1, .3, .5, 1, 2, 3, 5, 10, 20, 50];
+export const precipitationTicks = ['0,1', '0,3', '0,5', '1', '2', '3', '5', '10', '20', '≥50'];
+const groups = {
+  1: ['#d2e5fa', '#b2d3f7', '#91bff1', '#6fabeb', '#4e97e7', '#4384d0', '#3a6eb7', '#2c589e', '#1c4995', '#143781'],
+  2: ['#f7ddf4', '#f1c7ed', '#e9ade5', '#e390da', '#dc78d3', '#ca63c4', '#b550ad', '#a04098', '#893083', '#701d6d'],
+  4: ['#fcf2be', '#fae9a3', '#f8df7a', '#f6d454', '#f2c92c', '#dab328', '#c29d1f', '#ae8a12', '#a17a04', '#8b6605'],
+  5: ['#fcd0ca', '#f9ada9', '#f38c86', '#f16c63', '#eb4a43', '#dd352c', '#c12a22', '#a81f1b', '#8a150e', '#6f0b09'],
+  8: ['#e4e6e9', '#d3d6da', '#c1c5ca', '#aeb3b9', '#9aa0a8', '#878e97', '#747b85', '#626973', '#505761', '#40464f'],
+};
+export const precipitationGroups = [[1, 'Regen'], [2, 'Sneeuw'], [4, 'Mix'], [5, 'IJzel']];
+export const precipitationGroup = type => [3, 6, 9].includes(type) ? 4 : type;
+export const groupLabel = type => ({1: 'Regen', 2: 'Sneeuw', 4: 'Mix (natte sneeuw, korrelhagel)', 5: 'IJzel', 8: 'Type onbekend'})[type];
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+export const precipitationShades = Array.from({length: 10}, (_, type) => groups[precipitationGroup(type)]?.map(rgb) || null);
+// Herkenbare kleur per type voor de legenda: de klasse vanaf 2 mm/u.
+export const precipitationColors = precipitationShades.map(shades => shades && shades[4]);
+export const precipitationShade = (type, rate) =>
+  precipitationShades[type][Math.max(0, precipitationIntensity.findLastIndex(level => rate >= level))];
 
 // Alleen Significant weer deelt de blauwe kleur voor regen en neerslag zonder type.
 export function significantColorType(type) {
@@ -69,7 +71,7 @@ export function fillRain(kind, temperature, dewPoint) {
 
 // `filled`: the page completes missing types with fillRain.
 export function precipitationLegend(modelKey, step, regional, filled = false) {
-  const extra = filled ? derived : '', missing = filled ? [1, 8] : [8], prefix = filled ? '' : 'Groenblauw: berekende neerslag, maar ';
+  const extra = filled ? derived : '', missing = filled ? [1, 8] : [8], prefix = filled ? '' : 'Grijs: berekende neerslag, maar ';
   if (harmonieModels.has(modelKey)) {
     return step.ptypeSource === knmiSource
       ? {types: knmiTypes, description: 'Neerslagtype uit KNMI-modelvelden voor regen, sneeuw en korrelhagel aan de grond over het voorgaande uur.' + extra}
