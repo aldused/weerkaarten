@@ -1,10 +1,10 @@
 import {createFrameCache} from './frame-cache.js?v=20261127-kaartbuffer';
-import {cloudBaseData} from './cloud-base.js?v=20261230-tvstijl';
-import {windVector} from './wind-extra.js?v=20261230-tvstijl';
-import {exactWindGrid} from './wind-catalog.js?v=20261230-tvstijl';
-import {noFalseFog} from './visibility-labels.js?v=20261230-tvstijl';
-import {missingCells} from './rain-gaps.js?v=20261230-tvstijl';
-import {nativeHeader,resampleNative} from './native-format.js?v=20261230-tvstijl';
+import {cloudBaseData} from './cloud-base.js?v=20261230-tvgetallen';
+import {windVector} from './wind-extra.js?v=20261230-tvgetallen';
+import {exactWindGrid} from './wind-catalog.js?v=20261230-tvgetallen';
+import {noFalseFog} from './visibility-labels.js?v=20261230-tvgetallen';
+import {missingCells} from './rain-gaps.js?v=20261230-tvgetallen';
+import {nativeHeader,resampleNative} from './native-format.js?v=20261230-tvgetallen';
 import {packSourcePattern,packSlot,validateHourIndex,expandHourBlock} from './hour-pack.js?v=20261227-uurblokken';
 const headers=new Map(),frames=new Map();
 const rangeHeaders=createFrameCache(32768,64,()=>256,async ({url,info,meta},signal,priority)=>{

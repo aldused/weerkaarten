@@ -31,3 +31,11 @@ test('tv-stijl is te kiezen, Weerlab blijft standaard en de tv-tekenroutine schr
  const tv=map.slice(map.indexOf('const tvSky'),map.indexOf("$('png').addEventListener"));
  assert.ok(tv.length>1000);assert.doesNotMatch(tv,/fillText|strokeText/);
 });
+test('tv met getallen is een aparte keuze; getallen volgen het dichtstbijzijnde uur en het vinkje komt terug',()=>{
+ const read=f=>fs.readFileSync(new URL('../vierluik/'+f,import.meta.url),'utf8'),map=read('map.html'),app=read('app.js');
+ assert.match(read('index.html'),/<option value="tvNumbers">Tv, met getallen/);
+ assert.match(app,/numbers:style==='tvNumbers'/);
+ assert.match(map,/wordless=!numbers;if\(numbers\)values\.checked=true/);
+ assert.match(map,/numberFields=null;lineNumbers=\[\];values\.checked=checked/);
+ assert.match(map,/cityLabels\(ctx,numberFields\|\|fields\)/);
+});

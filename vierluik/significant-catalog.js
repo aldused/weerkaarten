@@ -1,6 +1,6 @@
-import {rainCatalog,hasRainRaster} from './rain-catalog.js?v=20261230-tvstijl';
-import {cloudCatalog} from './cloud-catalog.js?v=20261230-tvstijl';
-import {validateFeed} from './forecast-core.js?v=20261230-tvstijl';
+import {rainCatalog,hasRainRaster} from './rain-catalog.js?v=20261230-tvgetallen';
+import {cloudCatalog} from './cloud-catalog.js?v=20261230-tvgetallen';
+import {validateFeed} from './forecast-core.js?v=20261230-tvgetallen';
 export async function significantCatalog(key,standard,signal,options={}){
  const run=standard.runs[0];
  let rainUnavailable;
