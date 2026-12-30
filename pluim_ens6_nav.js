@@ -5,7 +5,7 @@
     {key:'viewer',hash:'#pluim',file:'pluim_interactief.html',label:'Pluim viewer'},
     {key:'ens6',hash:'#pluim-ens6',file:'weerbewaking_pluim.html',label:'Pluim ECMWF'},
     {key:'ens6plus',hash:'#pluim-ens6plus',file:'pluim_6_plus.html',label:'ECMWF uitgebreid'},
-    {key:'modellenweer',hash:'#pluim-modellenweer',file:'pluim_modelvergelijking.html',view:'weer',label:'ECMWF vs GFS en ICON'},
+    {key:'modellenweer',hash:'#pluim-modellenweer',file:'pluim_modelvergelijking.html',view:'weer',label:'ECMWF vs GFS'},
     {key:'aifs',hash:'#pluim-aifs',file:'pluim_modelvergelijking.html',view:'aifs',label:'ECMWF vs ECMWF AIFS'},
     {key:'modellenwind',hash:'#pluim-modellenwind',file:'pluim_modelvergelijking.html',view:'wind',label:'Wind & windstoten'},
     {key:'winter',hash:'#pluim-winter',file:'pluim_modelvergelijking.html',view:'winter',label:'Winterpluim'},

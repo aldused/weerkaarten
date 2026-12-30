@@ -410,16 +410,16 @@ select, input[type=date], input[type=text] {
 <script src="pluim-presentatie.js?v=20261021-shared-location" defer></script>
 
 <script src="pluim-dag-nacht.js?v=20261225-clock12"></script>
-<script src="pluim_ens6_nav.js?v=20261219-pluimnaam" defer></script>
+<script src="pluim_ens6_nav.js?v=20261230-zonder-iconeps" defer></script>
 <link rel="stylesheet" href="pluim-workstation.css?v=20261021-1">
 <script src="harmoneps-data.js?v=20260910" defer></script>
-<script src="pluim-workstation-data.js?v=20261027-native-only" defer></script>
-<script src="pluim-workstation.js?v=20261225-clock12" defer></script>
+<script src="pluim-workstation-data.js?v=20261230-zonder-iconeps" defer></script>
+<script src="pluim-workstation.js?v=20261230-zonder-iconeps" defer></script>
 </head>
 <body>
 
 <div class="header">
-  <h1>ECMWF &amp; ICON Ensemble Pluim</h1>
+  <h1>Ensemblepluimen</h1>
   <div class="meta">
     <span id="header-sub">51 ensembleleden &middot; Bron: ECMWF</span>
     <span class="sep">·</span>
@@ -501,10 +501,10 @@ select, input[type=date], input[type=text] {
     <span class="pill actief" title="ECMWF IFS ENS (standaard)">&#127760; ECMWF</span>
     <button class="pill type-btn" data-type="aifs">&#129302; AIFS</button>
     <button class="pill" onclick="setActieveType('harmonie');laadData()" title="KNMI HarmonEPS Cy43 — 2.5 km, 6 members, 60u lead">&#127475;&#127473; HARMONIE 43</button>
-    <button class="pill type-btn" data-type="icon">&#127465;&#127466; ICON EPS</button>
+
 
     <span class="sub-label" style="margin-left:8px">Vergelijk</span>
-    <button class="pill type-btn" data-type="vergelijking">+ ICON</button>
+
     <button class="pill type-btn" data-type="vergaifs">+ AIFS</button>
     <button class="pill type-btn" data-type="verggfs">+ GFS</button>
   </div>
@@ -2250,6 +2250,7 @@ async function ensureEcmwfTypeSource(type,lat,lon){
 }
 
 function setActieveType(val){
+  if(val==="icon"||val==="vergelijking")val="temp";
   actieveType = val;
   // Knoppen synchroniseren
   document.querySelectorAll('.type-btn').forEach(x=>x.classList.remove('actief'));
@@ -2374,11 +2375,9 @@ async function laadData(){
     else if(actieveType==='uv') await laadUV(lat,lon,naam,dagen,van,tot);
     else if(actieveType==='runhistorie') await laadRunHistorie(lat,lon,naam,dagen,van,tot);
     else if(actieveType==='hoogte') await laadHoogte(lat,lon,naam,dagen,van,tot);
-    else if(actieveType==='icon') await laadIcon(lat,lon,naam,dagen,van,tot);
     else if(actieveType==='aifs') await laadAifs(lat,lon,naam,dagen,van,tot);
     else if(actieveType==='dauwpunt') await laadDauwpunt(lat,lon,naam,dagen,van,tot);
     else if(actieveType==='scenario') await laadScenario(lat,lon,naam,dagen,van,tot);
-    else if(actieveType==='vergelijking') await laadVergelijkingModel(lat,lon,naam,dagen,van,tot,'icon');
     else if(actieveType==='vergaifs') await laadVergelijkingModel(lat,lon,naam,dagen,van,tot,'aifs');
     else if(actieveType==='verggfs') await laadVergelijkingModel(lat,lon,naam,dagen,van,tot,'gfs');
     else if(actieveType==='hres') await laadHres(lat,lon,naam,dagen,van,tot);
@@ -3443,109 +3442,7 @@ async function laadAifs(lat,lon,naam,dagen,van,tot){
   });
 }
 
-async function laadIcon(lat,lon,naam,dagen,van,tot){
-  document.getElementById('header-sub').textContent='40 ensembleleden · ICON EPS seamless · geen onbewezen deterministische overlay';
-  const bronDagen=dagenMetSluitpunt(dagen);
-  const ens=await fetchEnsembleCoherent(`https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,precipitation&models=icon_global&timezone=Europe%2FAmsterdam&forecast_days=${bronDagen}`);
-  const times=ens.hourly.time;
-  const bereik=gekozenUtcDagbereik(times,van,tot,dagen);
-  const idx=filterT(times,bereik.van,bereik.tot),ts=idx.map(i=>times[i]);
-  const tK=PM.ensembleMemberKeys(ens.hourly,'temperature_2m');
-  const pK=PM.ensembleMemberKeys(ens.hourly,'precipitation');
-  const tA=tK.map(k=>idx.map(i=>ens.hourly[k][i]));
-  const pFull=pK.map(k=>ens.hourly[k]);
-  const tMed=ts.map((_,j)=>medC(tA,j));
-  const tP25=ts.map((_,j)=>pctC(tA,j,25));
-  const tP75=ts.map((_,j)=>pctC(tA,j,75));
-  const p6=agg6h(pFull,times,bereik.van,bereik.tot);
-  const ts6=p6.ts6,lab6=p6.lab6,pA=p6.agg;
-  const pMed=ts6.map((_,j)=>medC(pA,j));
-  const pKans=ts6.map((_,j)=>chanceAt(pA,j,v=>v>=0.1));
-  const lab=getLab(ts);
-
-  document.getElementById('blok-icon').style.display='';
-  document.getElementById('titel-icon').textContent=`ICON – ${naam}  Temperatuur`;
-  document.getElementById('leg-icon').innerHTML=legHtml([
-    [PT.rgba(TH.members.color,Math.min(1,TH.members.opacity*2)),TH.members.label,'lijn'],['rgba(51,187,51,0.25)','IQR p25–p75','blok'],
-    ['#ee3333','Mediaan','lijn'],
-  ]);
-  chartTimestamps['canvas-icon']=ts;
-  actieveCharts.icon=new Chart(document.getElementById('canvas-icon'),{
-    plugins:[frostBackground],
-    data:{labels:lab,datasets:[
-      ...ensDatasets(tA,'rgba(20,120,20,0.60)'),
-      {type:'line',data:tP25,borderColor:'transparent',backgroundColor:'rgba(51,187,51,0.12)',fill:'+1',pointRadius:0,tension:0,order:9},
-      {type:'line',data:tP75,borderColor:'transparent',fill:false,pointRadius:0,tension:0,order:9},
-      {type:'line',data:tMed,borderColor:'#ee3333',borderWidth:2.5,pointRadius:0,fill:false,tension:0,order:1},
-    ]},
-    options:{...cfgBase,
-      plugins:{legend:{display:false},tooltip:{
-        backgroundColor:'rgba(255,255,255,0.96)',titleColor:'#1a2b40',bodyColor:'#333',borderColor:'#d0d8e4',borderWidth:1,
-        filter:item=>item.datasetIndex===tA.length+2,
-        callbacks:{label:ctx=>{
-          return ` Mediaan: ${ctx.parsed.y!=null?ctx.parsed.y.toFixed(1):'-'}°C`;
-        }}
-      }},
-      scales:{x:cfgBase.scales.x,y:yAs('left','°C')},
-    }
-  });
-
-  document.getElementById('blok-icon-neerslag').style.display='';
-  document.getElementById('titel-icon-neerslag').textContent=`ICON – ${naam}  Neerslag (mm per 6 uur)`;
-  document.getElementById('leg-icon-neerslag').innerHTML=legHtml([
-    ['rgba(40,160,40,0.6)','Ensembleleden','lijn'],
-    ['#ee3333','Mediaan','lijn'],
-  ]);
-  chartTimestamps['canvas-icon-neerslag']=ts6;
-  actieveCharts['icon-neerslag']=new Chart(document.getElementById('canvas-icon-neerslag'),{
-    data:{labels:lab6,datasets:[
-      ...pA.map(m=>({type:'line',data:m,borderColor:'rgba(40,160,40,0.35)',borderWidth:0.7,pointRadius:0,fill:false,tension:0,order:10,borderCapStyle:'butt',borderJoinStyle:'miter'})),
-      {type:'line',data:pMed,borderColor:'#ee3333',borderWidth:2.5,pointRadius:0,fill:false,tension:0,order:1},
-    ]},
-    options:{...cfgBase,
-      plugins:{legend:{display:false},tooltip:{
-        backgroundColor:'rgba(255,255,255,0.96)',titleColor:'#1a2b40',bodyColor:'#333',borderColor:'#d0d8e4',borderWidth:1,
-        filter:item=>item.datasetIndex===pA.length,
-        callbacks:{label:ctx=>{
-          if(ctx.datasetIndex===pA.length)return ` Mediaan: ${ctx.parsed.y?.toFixed(2)} mm/6u`;
-        }}
-      }},
-      scales:{
-        x:cfgBase.scales.x,
-        y:{...yAs('left',' mm/6u'),min:0,suggestedMax:10},
-      }
-    }
-  });
-
-  // ── ICON Neerslagkansen ──
-  const iKans1=ts6.map((_,j)=>chanceAt(pA,j,v=>v>=1.0));
-  const iKans5=ts6.map((_,j)=>chanceAt(pA,j,v=>v>=5.0));
-  document.getElementById('blok-icon-kansen').style.display='';
-  document.getElementById('titel-icon-kansen').textContent=`ICON – ${naam}  Neerslagkansen per 6 uur`;
-  document.getElementById('leg-icon-kansen').innerHTML=legHtml([
-    ['rgba(34,170,34,0.4)','Kans >0.1mm','blok'],
-    ['rgba(34,170,136,0.6)','Kans >1mm','blok'],
-    ['rgba(20,100,80,0.8)','Kans >5mm','blok'],
-  ]);
-  chartTimestamps['canvas-icon-kansen']=ts6;
-  actieveCharts['icon-kansen']=new Chart(document.getElementById('canvas-icon-kansen'),{
-    data:{labels:lab6,datasets:[
-      {type:'bar',data:pKans,backgroundColor:'rgba(34,221,170,0.35)',order:3,barPercentage:1,categoryPercentage:1},
-      {type:'bar',data:iKans1,backgroundColor:'rgba(34,170,136,0.55)',order:2,barPercentage:1,categoryPercentage:1},
-      {type:'bar',data:iKans5,backgroundColor:'rgba(20,100,80,0.75)',order:1,barPercentage:1,categoryPercentage:1},
-    ]},
-    options:{...cfgBase,
-      plugins:{legend:{display:false},tooltip:{
-        backgroundColor:'rgba(255,255,255,0.96)',titleColor:'#1a2b40',bodyColor:'#333',borderColor:'#d0d8e4',borderWidth:1,
-        callbacks:{label:ctx=>{
-          const n=['>0.1mm','>1mm','>5mm'];
-          return ` Kans ${n[ctx.datasetIndex]}: ${ctx.parsed.y.toFixed(0)}%`;
-        }}
-      }},
-      scales:{x:cfgBase.scales.x,y:{...yAs('left','%'),min:0,max:100}}
-    }
-  });
-}
+async function laadIcon(lat,lon,naam,dagen,van,tot){return laadTemp(lat,lon,naam,dagen,van,tot);}
 
 // ── Dauwpunt / Vochtigheid ──
 async function laadDauwpunt(lat,lon,naam,dagen,van,tot){
@@ -4022,6 +3919,7 @@ function setVergPeriode(d,btn){
   if(d!=='custom') vergAutoLaad();
 }
 function setVergModel(m,btn){
+  if(m==="icon")m="ecmwf";
   vergModel=m;
   document.querySelectorAll('.vmbtn').forEach(b=>b.classList.remove('actief'));
   if(btn) btn.classList.add('actief');
@@ -4181,7 +4079,7 @@ function openVergelijking(){
       <button class="pill actief vmbtn" onclick="setVergModel('ecmwf',this)">&#127760; ECMWF</button>
       <button class="pill vmbtn" onclick="setVergModel('aifs',this)">&#129302; AIFS</button>
       <button class="pill vmbtn" onclick="setVergModel('harmonie',this)">&#127475;&#127473; HARMONIE 43</button>
-      <button class="pill vmbtn" onclick="setVergModel('icon',this)">&#127465;&#127466; ICON</button>
+
       <button class="pill vmbtn" onclick="setVergModel('hres',this)">&#9654;&#65038; HRES</button>
     </div>
   </div>`;
@@ -4505,8 +4403,9 @@ async function laadVergelijking(){
 }
 
 async function laadVergPluim(idx,lat,lon,naam,type,dagen,model,van,tot,runContext=null){
+  if(model==="icon")model="ecmwf";
   if(model==='hres'){await laadVergHres(idx,lat,lon,naam,type,dagen,van,tot,runContext);return;}
-  const ensModel=model==='icon'?'icon_global':model==='aifs'?'ecmwf_aifs025':'ecmwf_ifs025';
+  const ensModel=model==='aifs'?'ecmwf_aifs025':'ecmwf_ifs025';
   // GFS ensemble ondersteunt alleen temp en neerslag (geen wind/cloud members)
   if(model==='gfs'&&(type==='wind'||type==='cloud'||type==='onweer')){
     const cel=document.getElementById(`verg-cel-${idx}`);
@@ -4976,11 +4875,10 @@ async function laadVergPluim(idx,lat,lon,naam,type,dagen,model,van,tot,runContex
 async function laadVergelijkingModel(lat,lon,naam,dagen,van,tot,vsModel){
   // Configuratie per vergelijkings-model
   const VS = {
-    icon: { model:'icon_global', label:'ICON', kleur:'#22aa22', iqr:'rgba(20,130,20,0.40)' },
     aifs: { model:'ecmwf_aifs025', label:'AIFS', kleur:'#cc6600', iqr:'rgba(200,100,0,0.40)' },
     gfs:  { model:'gfs025',        label:'GFS',  kleur:'#0099cc', iqr:'rgba(0,153,204,0.40)' },
   };
-  const cfg = VS[vsModel] || VS.icon;
+  const cfg = VS[vsModel==="icon"?"gfs":vsModel] || VS.gfs;
   const model2 = cfg.model;
   const label2 = cfg.label;
   const kleur2 = cfg.kleur;
@@ -6041,7 +5939,8 @@ function restoreState(){
   if(!h)return false;
   const parts=h.split('|');
   if(parts.length<5)return false;
-  const[type,preset,lat,lon,naam]=parts;
+  let[type,preset,lat,lon,naam]=parts;
+  if(type==="icon"||type==="vergelijking")type="temp";
   if(!lat||!lon||isNaN(parseFloat(lat))||isNaN(parseFloat(lon)))return false;
   // Herstel type
   document.querySelectorAll('.type-btn').forEach(b=>{

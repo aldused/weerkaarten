@@ -576,8 +576,8 @@ const MENU_PRODUCTS = [
 {id:'pluim-aifs',name:'ECMWF vs ECMWF AIFS',description:'Temperatuur, neerslag en wind naast elkaar met gelijke assen',category:'verwachting',type:'pluim',section:'Pluimen',icon:'pluim6',href:'index.html#pluim-aifs',thumbnail:null,facets:{bron:['ens'],grootheid:['temp','neerslag','wind'],vorm:['6']},keywords:'ECMWF IFS AIFS ensemble AI modelvergelijking zesluik',restricted:false},
 {
   "id": "pluim-modellenweer",
-  "name": "ECMWF vs GFS en ICON",
-  "description": "ECMWF, GFS en ICON: temperatuur en neerslag in één zesluik",
+  "name": "ECMWF vs GFS",
+  "description": "ECMWF en GFS: temperatuur en neerslag in één vierluik",
   "category": "verwachting",
   "type": "pluim",
   "section": "Pluimen",
@@ -596,13 +596,13 @@ const MENU_PRODUCTS = [
       "6"
     ]
   },
-  "keywords": "ECMWF GFS ICON ensemble modelvergelijking zesluik",
+  "keywords": "ECMWF GFS ensemble modelvergelijking vierluik",
   "restricted": false
 },
 {
   "id": "pluim-modellenwind",
   "name": "Modelvergelijking · wind & windstoten",
-  "description": "ECMWF, GFS en ICON: wind in Bft en windstoten in km/u",
+  "description": "ECMWF en GFS: wind in Bft en windstoten in km/u",
   "category": "verwachting",
   "type": "pluim",
   "section": "Pluimen",
@@ -620,7 +620,7 @@ const MENU_PRODUCTS = [
       "6"
     ]
   },
-  "keywords": "ECMWF GFS ICON ensemble modelvergelijking zesluik",
+  "keywords": "ECMWF GFS ensemble modelvergelijking vierluik",
   "restricted": false
 },
 {
@@ -651,7 +651,7 @@ const MENU_PRODUCTS = [
 {
   "id": "pluim-wolken",
   "name": "Bewolking · modelvergelijking",
-  "description": "Hoge, middelbare en lage bewolking van ECMWF, GFS en ICON",
+  "description": "Totale bewolking van ECMWF en GFS; wolkenlagen van ECMWF",
   "category": "verwachting",
   "type": "pluim",
   "section": "Pluimen",
@@ -669,7 +669,7 @@ const MENU_PRODUCTS = [
       "9"
     ]
   },
-  "keywords": "wolken hoge middelbare lage bewolking sluierbewolking ECMWF GFS ICON ensemble",
+  "keywords": "wolken hoge middelbare lage bewolking sluierbewolking ECMWF GFS ensemble",
   "restricted": false
 },
   {

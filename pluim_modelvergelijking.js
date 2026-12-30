@@ -4,7 +4,7 @@
 const PM=typeof module!=='undefined'&&module.exports?require('./pluim_math.js'):root.WeerlabPlumeMath;
 const DN=typeof module!=='undefined'&&module.exports?require('./pluim-dag-nacht.js'):root.WeerlabDayNight;
 const HOUR=3600000, DAY=24*HOUR;
-const MODELS=[{id:'ecmwf_ifs025',name:'ECMWF',sources:[['IFS','ecmwf_ifs025_ensemble']]},{id:'gfs_seamless',name:'GFS',sources:[['0,25°','ncep_gefs025'],['0,5°','ncep_gefs05']]},{id:'icon_global',name:'ICON',sources:[['Global','dwd_icon_global_eps_native']]}];
+const MODELS=[{id:'ecmwf_ifs025',name:'ECMWF',sources:[['IFS','ecmwf_ifs025_ensemble']]},{id:'gfs_seamless',name:'GFS',sources:[['0,25°','ncep_gefs025'],['0,5°','ncep_gefs05']]}];
 const AIFS_MODELS=[MODELS[0],{id:'ecmwf_aifs025',name:'ECMWF AIFS',sources:[['AIFS','ecmwf_aifs025_ensemble']]}];
 const FIELDS={cloud_cover:{title:'Totale bewolking',unit:'%'},cloud_cover_high:{title:'Hoge bewolking',unit:'%'},cloud_cover_mid:{title:'Middelbare bewolking',unit:'%'},cloud_cover_low:{title:'Lage bewolking',unit:'%'},temperature_2m:{title:'Temperatuur',unit:'°C'},precipitation:{title:'Neerslag',unit:'mm / 6 uur'},wind_speed_10m:{title:'Wind',unit:'Bft'},wind_gusts_10m:{title:'Windstoten',unit:'km/u'}};
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -89,15 +89,10 @@ function panel(r,field,domain,scale,ox,oy,index){
 }
 function renderClouds(results,place,start,days){
  const end=start+days*DAY,ecmwf=results.find(r=>r.id==='ecmwf_ifs025'||r.name==='ECMWF')||{name:'ECMWF'},layers=['cloud_cover_high','cloud_cover_mid','cloud_cover_low'];
- let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1580 1080" role="img" aria-labelledby="chart-title chart-description" font-family="Arial,sans-serif"><title id="chart-title">${esc(place)} · Bewolking</title><desc id="chart-description">Links totale bewolking van ECMWF, GFS en ICON. Rechts hoge, middelbare en lage bewolking van ECMWF. Staafjes tonen de mediaan, lijnen P10–P90.</desc><rect width="1580" height="1080" fill="white"/><text x="38" y="46" font-size="27" font-weight="700" fill="#20394d">${esc(place)} · Bewolking</text><text x="38" y="73" font-size="13" fill="#617789">${date(start)} – ${date(end)} · ${days} dagen · tijdas Nederlandse tijd · staafjes: mediaan · lijnen: P10–P90</text><text x="38" y="112" font-size="17" font-weight="700" fill="#20394d">Totale bewolking · drie modellen</text><text x="798" y="112" font-size="17" font-weight="700" fill="#20394d">Wolkenlagen · ECMWF</text>`;
- for(let row=0;row<3;row++){
-  const model=results[row]||{name:MODELS[row].name};
-  for(const [col,r,field] of [[0,model,'cloud_cover'],[1,ecmwf,layers[row]]]){
-   const data={...series(r.data,field,start,end),name:r.name,place,runLabel:r.runLabel,error:r.error};
-   s+=panel(data,field,[start,end],[0,100],38+col*760,130+row*296,row*2+col);
-  }
- }
- return s+'<text x="38" y="1040" font-size="12" fill="#617789">Weerlab · ECMWF via Open-Meteo · NOAA rechtstreeks · DWD rechtstreeks · alle assen 0–100% bedekkingsgraad</text><text x="38" y="1061" font-size="11" fill="#617789">Hoge bewolking omvat sluierbewolking. De wolkenlagen rechts horen uitsluitend bij ECMWF.</text></svg>';
+ let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1580 1080" role="img" aria-labelledby="chart-title chart-description" font-family="Arial,sans-serif"><title id="chart-title">${esc(place)} · Bewolking</title><desc id="chart-description">Boven totale bewolking van ECMWF en GFS. Daarna hoge, middelbare en lage bewolking van ECMWF. Staafjes tonen de mediaan, lijnen P10–P90.</desc><rect width="1580" height="1080" fill="white"/><text x="38" y="46" font-size="27" font-weight="700" fill="#20394d">${esc(place)} · Bewolking</text><text x="38" y="73" font-size="13" fill="#617789">${date(start)} – ${date(end)} · ${days} dagen · tijdas Nederlandse tijd · staafjes: mediaan · lijnen: P10–P90</text><text x="38" y="112" font-size="17" font-weight="700" fill="#20394d">Totale bewolking · ECMWF en GFS</text>`;
+ const panels=[...MODELS.map(m=>[results.find(r=>r.id===m.id||r.name===m.name)||m,'cloud_cover']),...layers.map(f=>[ecmwf,f])];
+ panels.forEach(([r,field],i)=>{const data={...series(r.data,field,start,end),name:r.name,place,runLabel:r.runLabel,error:r.error};s+=panel(data,field,[start,end],[0,100],i===4?418:38+(i%2)*760,130+Math.floor(i/2)*296,i);});
+ return s+'<text x="38" y="1040" font-size="12" fill="#617789">Weerlab · ECMWF · NOAA rechtstreeks · alle assen 0–100% bedekkingsgraad</text><text x="38" y="1061" font-size="11" fill="#617789">De drie afzonderlijke wolkenlagen horen uitsluitend bij ECMWF.</text></svg>';
 }
 function renderAifs(results,place,start,days){
  const end=start+days*DAY,fields=['temperature_2m','precipitation','wind_speed_10m'];
@@ -113,12 +108,13 @@ function render(results,view,place,start,days,cloudMode='layers'){
  if(view==='aifs')return renderAifs(results,place,start,days);
  if(view==='wolken')return renderClouds(results,place,start,days);
  const fields=view==='wolken'?(cloudMode==='total'?['cloud_cover']:['cloud_cover_high','cloud_cover_mid','cloud_cover_low']):view==='wind'?['wind_speed_10m','wind_gusts_10m']:['temperature_2m','precipitation'],end=start+days*DAY;
- const columns=fields.map(f=>results.map(r=>({...series(r.data,f,start,end),name:r.name,place,runLabel:r.runLabel,error:r.error})));
+ const selected=MODELS.map(m=>results.find(r=>r.id===m.id||r.name===m.name)||m);
+ const columns=fields.map(f=>selected.map(r=>({...series(r.data,f,start,end),name:r.name,place,runLabel:r.runLabel,error:r.error})));
  const width=60+fields.length*760;
  const scales=columns.map((r,i)=>limits(r,fields[i]));
- let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} 1080" role="img" aria-labelledby="chart-title chart-description" font-family="Arial,sans-serif"><title id="chart-title">${esc(place)} — ${view==='wolken'?'Bewolking':view==='wind'?'Wind en windstoten':'Temperatuur en neerslag'}: ECMWF, GFS en ICON</title><desc id="chart-description">Drie modelrijen met ${fields.length} grafieken per rij. Groene lijnen zijn verstoorde leden, blauw is controle, zwart gestippeld het gemiddelde en magenta gestreept de mediaan. Ontbrekende waarden blijven leeg.</desc><rect width="${width}" height="1080" fill="white"/><text x="38" y="46" font-size="27" font-weight="700" fill="#20394d">${esc(place)} <tspan font-weight="400" fill="#617789">· ${view==='wolken'?(cloudMode==='total'?'Totale bewolking':'Hoge, middelbare &amp; lage bewolking'):view==='wind'?'Wind &amp; windstoten':'Temperatuur &amp; neerslag'}</tspan></text><text x="38" y="73" font-size="13" fill="#617789">ECMWF · GFS · ICON  |  ${date(start)} – ${date(end)}  |  ${days} dagen · tijdas Nederlandse tijd</text><text x="38" y="101" font-size="12" fill="#555">${view==='wolken'?'Staafjes: mediaan · dunne lijnen: P10–P90 (middelste 80% van de leden)':'Controle · verstoorde leden · gemiddelde · mediaan (P50)'}</text>`;
- for(let row=0;row<3;row++)for(let col=0;col<fields.length;col++)s+=panel(columns[col][row],fields[col],[start,end],scales[col],38+col*760,130+row*296,row*fields.length+col);
- s+='<text x="38" y="1040" font-size="12" fill="#617789">Weerlab · Bron: ECMWF · NOAA rechtstreeks · DWD rechtstreeks · laatst beschikbare gegevens per model</text><text x="38" y="1061" font-size="11" fill="#617789">Gelijke assen · modelstappen; DWD tussenuren per lid geïnterpoleerd · ontbrekende gegevens blijven leeg.</text></svg>';
+ let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} 784" role="img" aria-labelledby="chart-title chart-description" font-family="Arial,sans-serif"><title id="chart-title">${esc(place)} — ${view==='wolken'?'Bewolking':view==='wind'?'Wind en windstoten':'Temperatuur en neerslag'}: ECMWF en GFS</title><desc id="chart-description">Twee modelrijen met ${fields.length} grafieken per rij. Groene lijnen zijn verstoorde leden, blauw is controle, zwart gestippeld het gemiddelde en magenta gestreept de mediaan. Ontbrekende waarden blijven leeg.</desc><rect width="${width}" height="784" fill="white"/><text x="38" y="46" font-size="27" font-weight="700" fill="#20394d">${esc(place)} <tspan font-weight="400" fill="#617789">· ${view==='wolken'?(cloudMode==='total'?'Totale bewolking':'Hoge, middelbare &amp; lage bewolking'):view==='wind'?'Wind &amp; windstoten':'Temperatuur &amp; neerslag'}</tspan></text><text x="38" y="73" font-size="13" fill="#617789">ECMWF · GFS  |  ${date(start)} – ${date(end)}  |  ${days} dagen · tijdas Nederlandse tijd</text><text x="38" y="101" font-size="12" fill="#555">${view==='wolken'?'Staafjes: mediaan · dunne lijnen: P10–P90 (middelste 80% van de leden)':'Controle · verstoorde leden · gemiddelde · mediaan (P50)'}</text>`;
+ for(let row=0;row<MODELS.length;row++)for(let col=0;col<fields.length;col++)s+=panel(columns[col][row],fields[col],[start,end],scales[col],38+col*760,130+row*296,row*fields.length+col);
+ s+='<text x="38" y="744" font-size="12" fill="#617789">Weerlab · Bron: ECMWF · NOAA rechtstreeks · laatst beschikbare gegevens per model</text><text x="38" y="765" font-size="11" fill="#617789">Gelijke assen · native modelstappen · ontbrekende gegevens blijven leeg.</text></svg>';
  return s;
 }
 const api={beaufort,bftSpeed,runLabel,metaSignature,median,series,limits,path,render,utc};
@@ -126,7 +122,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports=api;return;}root.
 const cloudMode='overview';
 const $=id=>document.getElementById(id),view=['wind','winter','wolken','mist','aifs'].includes(new URLSearchParams(location.search).get('view'))?new URLSearchParams(location.search).get('view'):'weer';
 if(view==='mist'){root.FogPlume.init();return;}
-document.title=(view==='aifs'?'ECMWF vs ECMWF AIFS':view==='wolken'?'Bewolking':view==='winter'?'Winterpluim':view==='wind'?'Wind & windstoten':'ECMWF vs GFS en ICON')+' · Weerlab';
+document.title=(view==='aifs'?'ECMWF vs ECMWF AIFS':view==='wolken'?'Bewolking':view==='winter'?'Winterpluim':view==='wind'?'Wind & windstoten':'ECMWF vs GFS')+' · Weerlab';
 document.querySelector(`[data-view="${view}"]`).setAttribute('aria-current','page');
 let place={name:'De Bilt',lat:52.101,lon:5.178},generation=0,controller,svg='',searchGeneration=0;
 try{const p=JSON.parse(sessionStorage.getItem('weerlab-modelpluim-plaats'));if(p&&finite(p.lat)&&finite(p.lon)&&typeof p.name==='string')place=p;}catch{}
@@ -134,7 +130,6 @@ const sharedParams=new URLSearchParams(location.search);if(sharedParams.has('lat
 function syncPlace(){let o=[...$('station').options].find(o=>o.textContent===place.name&&o.value===`${place.lat},${place.lon}`);if(!o){o=new Option(place.name,`${place.lat},${place.lon}`);$('station').add(o);}$('station').value=o.value;}
 async function json(url,signal){const r=await fetch(url,{signal,cache:'no-store'});const d=await r.json();if(!r.ok||d.error)throw new Error(d.reason||'Bron tijdelijk niet bereikbaar');return d;}
 async function modelMetadata(m,signal){
- if(m.id==='icon_global'){const d=await json('https://data.weerlab.nl/icon_global_eps_manifest.json',signal);if(!d.complete||d.member_count!==40)throw Error('Eigen ICON Global-run onvolledig');return [{label:'DWD ICON Global EPS',domain:'dwd_icon_global_direct',meta:{last_run_initialisation_time:Date.parse(d.run_utc)/1000,data_end_time:Date.parse(d.run_utc)/1000+(d.steps-1)*3600}}];}
  if(m.id==='gfs_seamless'){const d=await json('https://data.weerlab.nl/gefs_manifest.json',signal);if(!d.complete||d.member_count!==31)throw Error('Eigen GEFS-run onvolledig');return [{label:'NOAA GEFS',domain:'noaa_gefs',meta:{last_run_initialisation_time:Date.parse(d.run_utc)/1000,data_end_time:Date.parse(d.run_utc)/1000+384*3600}}];}
  return Promise.all(m.sources.map(async ([label,domain])=>{
   const meta=await json('https://ensemble-api.open-meteo.com/data/'+domain+'/static/meta.json?_weerlab_full_ecmwf='+(view==='wolken'?'1':'0')+'&_weerlab_meta='+Date.now(),signal);
@@ -144,7 +139,6 @@ async function modelMetadata(m,signal){
 }
 async function modelData(m,base,fields,days,signal){
  if(m.id==='ecmwf_aifs025')throw Error('AIFS-ensemble tijdelijk uitgeschakeld: nog geen eigen rechtstreekse bron');
- if(m.id==='icon_global'){fields=fields.split(',').filter(f=>['temperature_2m','dew_point_2m','relative_humidity_2m','precipitation','cloud_cover','wind_speed_10m','wind_direction_10m','wind_gusts_10m'].includes(f)).join(',');if(!fields)throw Error('Dit element ontbreekt in de rechtstreekse ICON Global EPS-bron');}
  for(let attempt=0;attempt<2;attempt++){
   const before=await modelMetadata(m,signal).catch(()=>null);
   const q=new URLSearchParams({latitude:place.lat,longitude:place.lon,models:m.id,hourly:fields,forecast_days:view==='winter'?Math.min(16,days+1):days,wind_speed_unit:'kmh',timezone:'GMT',temporal_resolution:view==='winter'?'hourly':'native',_weerlab_request:String(Date.now())});
@@ -172,7 +166,7 @@ async function load(){
   root.dispatchEvent(new CustomEvent('weerlab:plume-source-runs',{detail:{label:view==='winter'?'ECMWF-run':'Modelruns',runs:sourceRuns,note:'Laatst beschikbare run per model'}}));
   svg=view==='winter'?root.WinterPlume.render(results[0],place.name,start,days):render(results,view,place.name,start,days,cloudMode);$('chart').innerHTML=svg;
   const missing=results.filter(r=>r.error).map(r=>r.name+': '+r.error),loaded=results.filter(r=>r.data&&r.available!==false).length;
-  $('status').textContent=`${place.name} · ${loaded}/${view==='aifs'?2:view==='winter'?1:3} modellen geladen · opgehaald ${new Date().toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'})} · ${results.filter(r=>r.data).map(r=>r.name+': '+r.runLabel).join(' | ')}${missing.length?' · Niet beschikbaar: '+missing.join(', ')+'. Probeer Vernieuw.':''}`;
+  $('status').textContent=`${place.name} · ${loaded}/${view==='aifs'?2:view==='winter'?1:MODELS.length} modellen geladen · opgehaald ${new Date().toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'})} · ${results.filter(r=>r.data).map(r=>r.name+': '+r.runLabel).join(' | ')}${missing.length?' · Niet beschikbaar: '+missing.join(', ')+'. Probeer Vernieuw.':''}`;
   $('download').disabled=!loaded;
  }finally{clearTimeout(timeout);if(id===generation)document.querySelector('.comparison-card').setAttribute('aria-busy','false');}
 }
@@ -187,9 +181,9 @@ $('controls').addEventListener('submit',async e=>{
 });
 $('download').onclick=async()=>{
  if(!svg)return;const source=svg,label=place.name,blob=new Blob([source],{type:'image/svg+xml'}),url=URL.createObjectURL(blob);$('download').disabled=true;
- try{const im=new Image();im.src=url;await im.decode();const canvas=document.createElement('canvas');canvas.width=2*Number(/viewBox="0 0 (\d+) 1080"/.exec(source)?.[1]||1580);canvas.height=2160;canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height);const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!png)throw new Error('Export mislukt');const link=document.createElement('a'),downloadURL=URL.createObjectURL(png);link.href=downloadURL;link.download=`weerlab-${view}-${label.replace(/[^a-z0-9-]/gi,'-')}.png`;link.click();setTimeout(()=>URL.revokeObjectURL(downloadURL),1000);}catch(e){$('status').textContent='Download mislukt. Probeer opnieuw.';}finally{URL.revokeObjectURL(url);$('download').disabled=!svg;}
+ try{const im=new Image();im.src=url;await im.decode();const canvas=document.createElement('canvas');const size=/viewBox="0 0 (\d+) (\d+)"/.exec(source);canvas.width=2*Number(size?.[1]||1580);canvas.height=2*Number(size?.[2]||1080);canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height);const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!png)throw new Error('Export mislukt');const link=document.createElement('a'),downloadURL=URL.createObjectURL(png);link.href=downloadURL;link.download=`weerlab-${view}-${label.replace(/[^a-z0-9-]/gi,'-')}.png`;link.click();setTimeout(()=>URL.revokeObjectURL(downloadURL),1000);}catch(e){$('status').textContent='Download mislukt. Probeer opnieuw.';}finally{URL.revokeObjectURL(url);$('download').disabled=!svg;}
 };
-if(view==='wolken')document.querySelector('.comparison-note').textContent='Links: totale bewolking van ECMWF, GFS en ICON. Rechts: hoge, middelbare en lage bewolking van ECMWF. Staafjes tonen de mediaan; lijntjes de middelste 80% van de ensembleleden (P10–P90). Alle assen 0–100%.';
+if(view==='wolken')document.querySelector('.comparison-note').textContent='Boven: totale bewolking van ECMWF en GFS. Daaronder: hoge, middelbare en lage bewolking van ECMWF. Staafjes tonen de mediaan; lijntjes de middelste 80% van de ensembleleden (P10–P90). Alle assen 0–100%.';
 if(view==='winter')document.querySelector('.comparison-note').textContent='Etmalen 00–24 UTC. Sneeuw vanaf 0,1 cm; sneeuwdek vanaf 1 cm op enig moment. Vorstkansen tellen koudere temperaturen mee. Alleen volledige etmalen en geldige leden tellen mee.';
 if(view==='aifs')document.querySelector('.comparison-note').textContent='AIFS-ensemble is tijdelijk niet aangesloten. ECMWF IFS links blijft actueel. AIFS Single voor WGT/TX is een afzonderlijk product. '+'ECMWF links, ECMWF AIFS rechts: temperatuur, neerslag en wind. Dezelfde tijdas en schaal per rij. Laatst beschikbare ensemblegegevens; runtijden kunnen verschillen. Neerslag per volledige 6 uur (UTC), wind met Beaufort-as. Ontbrekende gegevens blijven leeg.';
 syncPlace();load();
