@@ -78,7 +78,8 @@ h1 em{font-style:normal;color:var(--calm)}
 .modal .x{background:transparent;border:0;color:var(--muted);font-size:18px;cursor:pointer;padding:4px 8px}
 .modal img{width:100%;aspect-ratio:1;max-width:100%;border-radius:8px;background:var(--sea);display:block}
 .modal-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
-.modal .dl{font:600 14px var(--f-body);color:#071622;background:var(--fresh);border:0;border-radius:10px;padding:10px 16px;cursor:pointer}
+.modal .dl{font:600 14px var(--f-body);color:#071622;background:var(--fresh);border:0;border-radius:10px;padding:10px 16px;cursor:pointer;text-decoration:none}
+.modal .dl[aria-disabled="true"]{opacity:.55;pointer-events:none}
 
 /* kernwaarden */
 .stats{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
@@ -287,7 +288,7 @@ h1 em{font-style:normal;color:var(--calm)}
   <div class="modal-box">
     <div class="modal-head"><h2 id="vierkant-titel">Vierkant voor social</h2><button type="button" class="x" id="vierkant-sluit" aria-label="Sluiten">✕</button></div>
     <img id="vierkant-img" alt="">
-    <div class="modal-foot"><span id="vierkant-status" role="status"></span><button type="button" class="dl" id="vierkant-dl">Download PNG</button></div>
+    <div class="modal-foot"><span id="vierkant-status" role="status"></span><a class="dl" id="vierkant-dl" aria-disabled="true">Download PNG</a></div>
   </div>
 </div>
 
@@ -1013,27 +1014,37 @@ $('model-keuze').onchange=async()=>{
 };
 
 async function openVierkant() {
-  const dlg = $('vierkant'), img = $('vierkant-img');
-  $('vierkant-status').textContent = 'Afbeelding maken…';
+  const dlg = $('vierkant'), img = $('vierkant-img'), dl = $('vierkant-dl'), status = $('vierkant-status');
+  dl.removeAttribute('href'); dl.removeAttribute('download'); dl.setAttribute('aria-disabled','true'); dl.onclick = null;
+  img.removeAttribute('src');
+  status.textContent = 'Afbeelding maken…';
   dlg.hidden = false;
-  const c = await maakVierkant();
-  img.src = c.toDataURL('image/png');
-  img.alt = `Windplaat ${state.location}, vierkant`;
-  $('vierkant-status').textContent = '1080 × 1080 px · klaar voor Instagram, Facebook en LinkedIn';
-  $('vierkant-dl').onclick = async () => {
+  try {
+    const c = await maakVierkant();
+    if (dlg.hidden) return;
     const name = `wind_${slug(state.location)}_${({harmonie:'harmonie43',ecmwf:'ecmwf',icond2:'icon_d2',weather24:'mos_ecmwf'}[M.model]||'model')}_${state.rows.length}uur${windUnit==='ms'?'_ms':''}.png`;
-    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-    if (EMBEDDED) {
-      try {
-        const dl = window.claude && await window.claude.use('downloads');
-        if (dl) { await dl.save({filename: name, data: blob}); $('vierkant-status').textContent = 'Opgeslagen.'; return; }
-      } catch (e) { if (e && e.code === 'declined') { $('vierkant-status').textContent = 'Opslaan geannuleerd.'; return; } }
-      $('vierkant-status').textContent = 'Opslaan kan hier niet: houd de afbeelding ingedrukt of klik met rechts en kies "Afbeelding opslaan".';
-      return;
-    }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
-    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-  };
+    const png = c.toDataURL('image/png');
+    img.src = png;
+    img.alt = `Windplaat ${state.location}, vierkant`;
+    dl.href = png; dl.download = name; dl.removeAttribute('aria-disabled');
+    status.textContent = '1080 × 1080 px · klaar voor Instagram, Facebook en LinkedIn';
+    dl.onclick = e => {
+      if (EMBEDDED && window.claude) {
+        e.preventDefault();
+        (async () => {
+          try {
+            const bridge = await window.claude.use('downloads');
+            if (bridge) { const blob = await new Promise(r => c.toBlob(r, 'image/png')); await bridge.save({filename:name,data:blob}); status.textContent = 'Opgeslagen.'; return; }
+          } catch (err) { if (err && err.code === 'declined') { status.textContent = 'Opslaan geannuleerd.'; return; } }
+          status.textContent = 'Klik met rechts op de afbeelding en kies “Afbeelding opslaan als”.';
+        })();
+        return;
+      }
+      status.textContent = 'Download gestart. Kijk in de map Downloads van je browser.';
+    };
+  } catch (e) {
+    status.textContent = 'De PNG kon niet worden gemaakt. Sluit dit venster en probeer opnieuw.';
+  }
 }
 ForecastPeriod.bind(()=>{if(current)show(current,{quiet:true});$('vierkant').hidden=true});
 $('btn-vierkant').addEventListener('click', openVierkant);
