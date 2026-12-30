@@ -14,7 +14,7 @@ export const baseMaps={
  veil:{sea:'#0d2853',land:'#4e6a3c',casing:'#0d285326',coast:'#a9b8e6',border:'#c3cde9',lake:'#a9b8e6',province:'#c9d3e8a0'},
  dark:{...light,casing:'#15202de0',coast:'#f2f6fa',border:'#d3dde6',lake:'#dfe7ee',lakeCasing:'#15202da0',province:'#e6edf4d0',provinceCasing:'#15202d80'}
 };
-const openLayers=new Set(['rate','rainNow','radar','ptot','ptypeMap','sdep']);
+const openLayers=new Set(['rate','rainNow','radar','ptot','ptypeMap','sdep','snow1','snow3','snowSum']);
 const cloudLayers=new Set(['clouds']);
 const veilLayers=new Set(['weather','cloudTotal','cloudLowFirst','cloudHigh','cloudMiddle','cloudLow']);
 export function baseMapFor(layer){

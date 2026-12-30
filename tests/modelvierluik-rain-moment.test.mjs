@@ -2,13 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {momentFields,rateFromReflectivity,momentMissing,momentFailed,momentFeed,momentTime} from '../vierluik/rain-moment.js';
-import {estimateReflectivity} from '../vierluik/radar-reflectivity.js';
 import {HOUR,validateFeed} from '../vierluik/forecast-core.js';
 import {readCatalog} from '../vierluik/data-source.js';
 
 test('Rate survives the dBZ detour within the 1/3 dB source step',()=>{
  const source=[.05,.1,.3,1,2,5,10,20,50];
- const stored=estimateReflectivity(source).map(v=>Math.round(v*3)/3);
+ const stored=source.map(r=>Math.round(10*Math.log10(200*r**1.6)*3)/3);
  rateFromReflectivity(stored).forEach((v,i)=>assert.ok(Math.abs(v/source[i]-1)<.03,`${source[i]} -> ${v}`));
 });
 test('Dry stays dry and missing stays missing',()=>{
@@ -56,4 +55,20 @@ test('ECMWF shows its nearest moment, never an interpolated one',()=>{
  for(const [h,source] of [[3,3],[4,3],[5,6],[6,6],[2,3]])assert.equal(momentTime(f,at(h)),at(source));
  assert.equal(momentTime(f,at(60)),at(60));assert.equal(momentTime({},at(4)),at(4));
  const rain=Float32Array.of(1);assert.equal(momentFields({rainNow:rain}).rainNow,rain);
+});
+test('Snowfall has its own files; a window starts once it is complete',()=>{
+ const m=meta('harmonie','HARMONIE 43',1),id='moment_harmonie_2026122818';
+ for(const [name,first] of [['sneeuw1',1],['sneeuw3',3],['sneeuwsom',1]])m.parameters[name]={file:id+'_'+name+'.bin',components:1,scale:16,power:2,vanaf_uur:first};
+ const feed=layer=>validateFeed(momentFeed('harmonie',m,'"a"','https://harmonie-data.weerlab.nl/',start,layer),'harmonie').runs[0];
+ assert.equal(feed('snow3').steps[0].lead,3);assert.equal(feed('snow3').steps[0].nativeIndex,2);assert.equal(feed('snow1').steps[0].lead,1);
+ assert.deepEqual(feed('snowSum').steps[0].keys,['snowSum']);assert.notEqual(feed('snow1').native.version,feed('snow3').native.version);
+ assert.throws(()=>momentFeed('harmonie',meta('harmonie','HARMONIE 43',1),'"a"','https://harmonie-data.weerlab.nl/',start,'snow1'));
+});
+test('Snowfall without a source gives a labelled empty panel',async()=>{
+ const original=globalThis.fetch;globalThis.fetch=async url=>String(url).includes('runs.json')?{ok:true,json:async()=>({schema:1,runs:[{steps:[]}]})}:{ok:false,json:async()=>({})};
+ try{
+  assert.match((await readCatalog('ecmwf','snow1')).momentUnavailable,/alleen over 3 uur/);
+  assert.match((await readCatalog('icond2ruc','snowSum')).momentUnavailable,/HARMONIE/);
+  assert.match((await readCatalog('harmonie46','snow3')).momentUnavailable,/tijdelijk/);
+ }finally{globalThis.fetch=original;}
 });

@@ -43,3 +43,11 @@ export const snowScale=logScale([.5,1,2,5,10,20,50,100,200],[
  [0.5,'#fbeaf8'],[0.75,'#f7d4f0'],[1,'#f3bfea'],[1.5,'#eeaae3'],[2,'#ea9cde'],[2.5,'#e590da'],[3,'#e187d7'],[4,'#d978d2'],[5,'#d46cce'],
  [7.5,'#bf52c4'],[10,'#b13fbd'],[12.5,'#a439b6'],[15,'#9a33b1'],[20,'#8a2aa8'],[25,'#7d2aa5'],[30,'#702aa2'],[40,'#5f2b9f'],[50,'#5133ac'],
  [60,'#453ab9'],[70,'#3c40c3'],[75,'#394eca'],[80,'#375bd0'],[100,'#3187e6'],[125,'#5ba2eb'],[150,'#7fb9ef'],[175,'#aad2f8'],[200,'#d0eaff']]);
+// Snowfall in cm, measured from the legends of "Snowfall 1 h / 3 h" and "Accumulated snowfall".
+export const snowfallScale=logScale([.1,.2,.5,1,2,5,10,20],[
+ [0.1,'#fbeaf7'],[0.15,'#fae2f4'],[0.2,'#f8daf2'],[0.3,'#f6cfef'],[0.4,'#f5c7ec'],[0.5,'#f3bfea'],[0.75,'#eeaae3'],[1,'#eb9ade'],[1.5,'#dd81d5'],[2,'#d46cce'],
+ [2.5,'#c054c5'],[3,'#b03ebc'],[4,'#9b33b1'],[5,'#8a2aa8'],[7.5,'#642a9f'],[10,'#4b36b3'],[12.5,'#3b46c6'],[15,'#365fd2'],[20,'#2f84e5']]);
+export const snowfallTotalScale=logScale([.5,1,2,5,10,20,50,100,150],[
+ [0.5,'#fbe9f6'],[0.75,'#f6d5f0'],[1,'#f3bfea'],[1.5,'#edabe1'],[2,'#ea9cde'],[3,'#e187d6'],[4,'#d97bd1'],[5,'#d46ece'],[7.5,'#c053c3'],[10,'#b240bc'],
+ [15,'#9b32b0'],[20,'#8a2aa8'],[30,'#702ba2'],[40,'#5f2a9c'],[50,'#5033aa'],[75,'#3a4dc6'],[100,'#3287e5'],[125,'#89bef3'],[150,'#cae7fd']]);
+export const snowfallScaleFor=layer=>layer==='snowSum'?snowfallTotalScale:snowfallScale;

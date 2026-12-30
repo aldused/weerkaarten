@@ -1,12 +1,12 @@
-import {nativeCatalog} from './native-catalog.js?v=20261230-type';
-import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261230-type';
-import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261230-type';
-import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261230-type';
-import {significantCatalog} from './significant-catalog.js?v=20261230-type';
-import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261230-type';
-import {hasQuarters,quarterCatalog} from './quarter.js?v=20261230-type';
-import {hasMomentFile,momentCatalog,momentModels,momentMissing,momentFailed} from './rain-moment.js?v=20261230-type';
-import {hasStandard,packsReady} from './pack-check.js?v=20261230-type';
+import {nativeCatalog} from './native-catalog.js?v=20261230-radar';
+import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261230-radar';
+import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261230-radar';
+import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261230-radar';
+import {significantCatalog} from './significant-catalog.js?v=20261230-radar';
+import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261230-radar';
+import {hasQuarters,quarterCatalog} from './quarter.js?v=20261230-radar';
+import {hasMomentFile,momentCatalog,momentModels,momentMissing,momentFailed,isSnowfall,snowfallMissing,snowfallFailed} from './rain-moment.js?v=20261230-radar';
+import {hasStandard,packsReady} from './pack-check.js?v=20261230-radar';
 const nativeModels=new Set(['arome','ukv','gfs','iconeu']);
 const models=new Set(['harmonie','harmonie46','icond2','icond2ruc','ecmwf',...nativeModels]);
 export async function readCatalog(key,mode='standard',signal){
@@ -17,11 +17,20 @@ export async function readCatalog(key,mode='standard',signal){
    return fine&&!await packsReady(feed,signal)?cloudCatalog(key,field,signal,false):feed;
  }
  // Never fall back to an hourly sum here: an empty, labelled panel is honest.
+ if(isSnowfall(mode)){
+   let momentUnavailable=snowfallMissing(key,mode);
+   if(hasMomentFile(key)&&!(key==='ecmwf'&&mode==='snow1')){
+     try{return await momentCatalog(key,signal,mode);}
+     catch(error){if(signal?.aborted)throw error;}
+     momentUnavailable=snowfallFailed;
+   }
+   return {...await readCatalog(key,'standard',signal),momentUnavailable};
+ }
  if(mode==='rainNow'){
    let momentUnavailable=momentMissing,outage;
    if(momentModels.has(key)){
      try{
-       if(hasMomentFile(key))return await momentCatalog(key,signal);
+       if(hasMomentFile(key)){try{return await momentCatalog(key,signal);}catch(error){if(signal?.aborted||!key.startsWith('harmonie'))throw error;}}
        const feed=await radarCatalog(key,signal);
        if(feed.runs[0].native.meta.parameters.radar?.radarKind==='instant')return feed;
      }catch(error){if(signal?.aborted)throw error;if(error?.name==='RainOutage')outage=error.message;}
@@ -36,6 +45,10 @@ export async function readCatalog(key,mode='standard',signal){
      catch(error){if(signal?.aborted)throw error;}
    }
    return readCatalog(key,'rain',signal);
+ }
+ if(mode==='radar'&&key.startsWith('harmonie')){
+   try{return await momentCatalog(key,signal);}
+   catch(error){if(signal?.aborted)throw error;}
  }
  if(mode==='radar'&&hasRadarSource(key)){
    try{return await radarCatalog(key,signal);}

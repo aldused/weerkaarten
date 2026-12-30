@@ -54,5 +54,5 @@ export const sunColors=sunLevels.map(v=>css(blend(solar,v)));
 export const sunRGB=sunLevels.map(v=>blend(solar,v));
 export const sunTicks=['0','','10','','20','','30','','40','','50','','60'];
 export const band=(levels,v)=>Number.isFinite(v)&&v>=levels[0]?levels.findLastIndex(x=>v>=x):-1;
-export const scalarLayers=new Set(['t2m','td2m','rh','cape','windchill','t850','t500','vis','cloudBase','frz','sdep','sun','sunTotal','ptypeMap']);
+export const scalarLayers=new Set(['t2m','td2m','rh','cape','windchill','t850','t500','vis','cloudBase','frz','sdep','snow1','snow3','snowSum','sun','sunTotal','ptypeMap']);
 export const discreteRasterLayer=layer=>layer==='ptypeMap';
