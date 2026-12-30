@@ -14,6 +14,12 @@ const gust=[[0,'#f9fbfc'],[5.8,'#ecf2f8'],[10.7,'#c8def0'],[12.9,'#b2d1ec'],[19.
  [75,'#ee6731'],[83.1,'#db332b'],[91.1,'#b7192c'],[100,'#8a0b26'],[100,'#ce68d8'],[112.1,'#a53dd0'],[125.6,'#7825ba'],[143.1,'#4f1798'],[180,'#22094a']];
 // From here the scale is red or purple, and the source map writes its numbers in white.
 export const redGust=75;
+// Wind at 300 hPa, measured from the same site, from 20 to 220 knots.
+const jet=[[20,'#fbfcfd'],[35,'#f4f8fb'],[40,'#edf3f9'],[45,'#d6e6f3'],[50,'#b1d1eb'],[55,'#a2d1e1'],[60,'#94d0d1'],[65,'#8dceb4'],[70,'#85cc99'],[75,'#74c288'],[80,'#63b974'],[85,'#93c768'],[90,'#c3d558'],[95,'#dcd95d'],[100,'#f1dc5d'],[105,'#f3cb54'],[110,'#f7b94a'],[115,'#f29a3f'],[120,'#f07a36'],[125,'#e35c30'],[130,'#dc402c'],[135,'#c72e30'],[140,'#b11e35'],[150,'#b02a63'],[160,'#b23592'],[170,'#a032ab'],[180,'#8b2fbe'],[190,'#7327b3'],[200,'#5e1da5'],[210,'#431481'],[220,'#2b0b5b']];
+export const jetFrom=20,jetColors=Array.from({length:200},(_,i)=>ramp(jet,jetFrom+i+.5));
+export const jetTicks=['≤20','40','60','80','100','120','140','160','180','200','≥220'];
+// From here arrows turn white, as on the source map.
+export const lightArrows={ws:75,wind100:75,wind300:118};
 const perKmh=(stops,end)=>Array.from({length:end},(_,i)=>ramp(stops,i+.5));
 export const meanWindColors=perKmh(mean,150),gustColors=perKmh(gust,180);
 // Evenly spaced labels; the scale itself runs in equal steps too.

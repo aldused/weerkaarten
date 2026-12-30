@@ -17,7 +17,7 @@
     weather:['Significant weer','weather'],t2m:['Temperatuur','temperature'],td2m:['Dauwpunt','temperature'],rh:['Luchtvochtigheid','rain'],cape:['CAPE','temperature'],
     windchill:['Gevoelstemperatuur','temperature'],t850:['Temperatuur 850 hPa','temperature'],t500:['Temperatuur 500 hPa','temperature'],
     rate:['Neerslag','rain'],rateQuarter:['Neerslag per kwartier','rain'],rainNow:['Neerslag, moment','rain'],ptot:['Neerslagsom','rain'],ptypeMap:['Neerslagtype','rain'],radar:['Gesimuleerde radar','radar'],
-    ws:['Windkracht','wind'],windDir:['Windrichting','wind'],gust:['Windstoten','gust'],
+    ws:['Windkracht','wind'],windDir:['Windrichting','wind'],gust:['Windstoten','gust'],gustMax:['Hoogste windstoot','gust'],wind100:['Wind op 100 m','wind'],wind300:['Straalstroom','wind'],
     cloudBase:['Wolkenbasis','cloud'],clouds:['Bewolking','cloud'],cloudTotal:['Totale bewolking','cloud'],cloudLowFirst:['Bewolking L/M/H','cloud'],cloudRgb:['Wolkenlagen','cloud'],
     cloudHigh:['Hoge bewolking','cloud'],cloudMiddle:['Middelbare bewolking','cloud'],cloudLow:['Lage bewolking','cloud'],
     sun:['Zonduur','sun'],sunTotal:['Zonuren','sun'],frz:['0 °C-niveau','snow'],sdep:['Sneeuwhoogte','snow'],snow1:['Sneeuwval 1 uur','snow'],snow3:['Sneeuwval 3 uur','snow'],snowSum:['Sneeuwval totaal','snow'],vis:['Zicht','visibility']

@@ -1,6 +1,6 @@
 // Specialised wind products use the actual supplied raster and the same valid
 // hours as the already published regional run. Never promote a stale HR run.
-import {cloudTime,preferHighResolutionCloud} from './cloud-catalog.js?v=20261230-wind';
+import {cloudTime,preferHighResolutionCloud} from './cloud-catalog.js?v=20261230-isobaren';
 const models={
  ecmwf:{meta:"ecmwf_native_canvas_meta.json",stem:"ecmwf_native"},
  harmonie:{meta:'harmonie_canvas_meta.json',stem:'harmonie',hr:true},
@@ -31,15 +31,15 @@ export async function windCatalog(key,mode,standard,signal,options={}){
    (key==='icond2ruc'&&meta.model!=='ICON-D2-RUC'))throw Error('Windbron hoort niet bij actuele modelrun');
  const valid=meta.tijden.map(cloudTime),mapping=new Map(valid.map((t,i)=>[t,i]));
  if(mapping.size!==valid.length||valid.some((t,i)=>i&&t<=valid[i-1])||!eligible.length||eligible.some(s=>!mapping.has(Date.parse(s.valid))))throw Error('Windbron mist geldige uren');
- async function parameter(name,high=false){
+ async function parameter(name,high=false,components=2){
   const suffix=high?'_hr':'',obj=meta.parameters?.[name+suffix];
   const expected=(key==='ecmwf'?'ecmwf-native/'+sr.id+'/':'')+config.stem+(high?'_native_':'_data_')+name+'.bin';
-  if(!obj||obj.file!==expected||obj.components!==2||!exactWindGrid(obj.grid||meta.grid))return null;
+  if(!obj||obj.file!==expected||obj.components!==components||!exactWindGrid(obj.grid||meta.grid))return null;
   try{
    const r=await fetcher(base+obj.file,{method:'HEAD',cache:'no-store',signal});
    const etag=r.headers.get('ETag')?.replace(/^W\//,'');
    if(!r.ok||!etag)return null;
-   return {file:obj.file,components:2,grid:obj.grid||meta.grid,etag,highResolution:high};
+   return {file:obj.file,components,grid:obj.grid||meta.grid,etag,highResolution:high};
   }catch(error){if(signal?.aborted)throw error;return null;}
  }
  const kind=gust?'windstoten':'wind';
@@ -52,6 +52,9 @@ export async function windCatalog(key,mode,standard,signal,options={}){
  const wind=gust?await parameter('wind',false):main;
  if(!wind)throw Error('Windrichting niet beschikbaar');
  const parameters=gust?{wind,windstoten:main}:{wind:main};
+ // The isobars may be missing or arrive late: that never holds up the wind itself.
+ const pressure=await parameter('druk',false,1),fields=Object.keys(parameters);
+ if(pressure)parameters.druk={...pressure,optional:true};
  if(JSON.stringify(await read())!==JSON.stringify(meta))throw Error('Windbron wijzigt tijdens het ophalen');
  const target=exactWindGrid(main.grid),id=sr.id;
  target.windHighResolution=main.highResolution;
@@ -62,5 +65,5 @@ export async function windCatalog(key,mode,standard,signal,options={}){
   return {lead:s.lead,valid:s.valid,gustPeriod:s.gustPeriod,nativeIndex:index,keys:gust?['ws','u','v','gust']:['ws','u','v'],asset:key+'-'+id+'-'+hash+index.toString(16).padStart(4,'0')+'.json'};
  });
  return {...standard,updated:'wind-'+hash,grid:target,runs:[{id,time:sr.time,enc:{},regional:true,steps,
-  native:{key,version:hash,fields:Object.keys(parameters),wholeFile:key!=='ecmwf',windArrowsStandard:gust&&main.highResolution,meta:{grid:meta.grid,parameters,times:meta.tijden,source:meta.source,attribution:meta.attribution}}}]};
+  native:{key,version:hash,fields,isobars:!!pressure,wholeFile:key!=='ecmwf',windArrowsStandard:gust&&main.highResolution,meta:{grid:meta.grid,parameters,times:meta.tijden,source:meta.source,attribution:meta.attribution}}}]};
 }

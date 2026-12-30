@@ -24,7 +24,7 @@ REMOTE = 'r2:weerlab-harmonie/vierluik-uren/'
 RCLONE = '/opt/homebrew/bin/rclone'
 MODELS = ('harmonie', 'harmonie46', 'icond2', 'icond2ruc')
 FIELDS = ('windstoten_hr','wind_hr','bewolking_hr','temp_hr','neerslag','cumul',
-          'zicht_hr','wolkenbasis_hr','radar','windstoten','wind','bewolking',
+          'zicht_hr','wolkenbasis_hr','radar','windstoten','wind','druk','bewolking',
           'temp','zicht','wolkenbasis','dauwpunt','zon','temperature_850hPa',
           'snow_depth','cloud_total','cape')
 FILE = re.compile(r'^(?:harmonie(?:46)?_(?:data|native)_|wolken_native_|icond2(?:ruc)?_data_)[a-z0-9_]+\.bin$')

@@ -1,12 +1,13 @@
-import {nativeCatalog} from './native-catalog.js?v=20261230-wind';
-import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261230-wind';
-import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261230-wind';
-import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261230-wind';
-import {significantCatalog} from './significant-catalog.js?v=20261230-wind';
-import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261230-wind';
-import {hasQuarters,quarterCatalog} from './quarter.js?v=20261230-wind';
-import {hasMomentFile,momentCatalog,momentModels,momentMissing,momentFailed,isSnowfall,snowfallMissing,snowfallFailed} from './rain-moment.js?v=20261230-wind';
-import {hasStandard,packsReady} from './pack-check.js?v=20261230-wind';
+import {nativeCatalog} from './native-catalog.js?v=20261230-isobaren';
+import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261230-isobaren';
+import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261230-isobaren';
+import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261230-isobaren';
+import {significantCatalog} from './significant-catalog.js?v=20261230-isobaren';
+import {scalarCatalog,isScalarMode,regularScalarFeed} from './scalar-catalog.js?v=20261230-isobaren';
+import {hasQuarters,quarterCatalog} from './quarter.js?v=20261230-isobaren';
+import {hasMomentFile,momentCatalog,momentModels,momentMissing,momentFailed,isSnowfall,snowfallMissing,snowfallFailed} from './rain-moment.js?v=20261230-isobaren';
+import {hasWindExtra,isWindExtra,windExtraCatalog,windExtraMissing,windExtraFailed} from './wind-extra.js?v=20261230-isobaren';
+import {hasStandard,packsReady} from './pack-check.js?v=20261230-isobaren';
 const nativeModels=new Set(['arome','ukv','gfs','iconeu']);
 const models=new Set(['harmonie','harmonie46','icond2','icond2ruc','ecmwf',...nativeModels]);
 export async function readCatalog(key,mode='standard',signal){
@@ -23,6 +24,15 @@ export async function readCatalog(key,mode='standard',signal){
      try{return await momentCatalog(key,signal,mode);}
      catch(error){if(signal?.aborted)throw error;}
      momentUnavailable=snowfallFailed;
+   }
+   return {...await readCatalog(key,'standard',signal),momentUnavailable};
+ }
+ if(isWindExtra(mode)){
+   let momentUnavailable=windExtraMissing;
+   if(hasWindExtra(key)){
+     try{return await windExtraCatalog(key,mode,signal);}
+     catch(error){if(signal?.aborted)throw error;}
+     momentUnavailable=windExtraFailed;
    }
    return {...await readCatalog(key,'standard',signal),momentUnavailable};
  }

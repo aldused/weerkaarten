@@ -3,7 +3,7 @@
 // version are there, the page uses the standard map of the same run instead.
 import {cleanPackEtag,packSlot,packSourcePattern} from './hour-pack.js?v=20261227-uurblokken';
 const known=new Set(),avoid=new Map();
-const sources=feed=>{const native=feed?.runs?.[0]?.native;return native?.wholeFile?Object.values(native.meta.parameters).filter(p=>p.etag&&packSourcePattern.test(p.file)):[];};
+const sources=feed=>{const native=feed?.runs?.[0]?.native;return native?.wholeFile?Object.values(native.meta.parameters).filter(p=>p.etag&&!p.optional&&packSourcePattern.test(p.file)):[];};
 // A map that could not be drawn from these packs gets the standard map for two minutes.
 export function avoidPacks(feed,now=Date.now()){
  for(const {file,etag} of sources(feed)){known.delete(file+'|'+etag);avoid.set(file+'|'+etag,now+120000);}

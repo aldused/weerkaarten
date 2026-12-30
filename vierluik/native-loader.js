@@ -1,8 +1,10 @@
 import {createFrameCache} from './frame-cache.js?v=20261127-kaartbuffer';
-import {cloudBaseData} from './cloud-base.js?v=20261230-wind';
-import {noFalseFog} from './visibility-labels.js?v=20261230-wind';
-import {missingCells} from './rain-gaps.js?v=20261230-wind';
-import {nativeHeader,resampleNative} from './native-format.js?v=20261230-wind';
+import {cloudBaseData} from './cloud-base.js?v=20261230-isobaren';
+import {windVector} from './wind-extra.js?v=20261230-isobaren';
+import {exactWindGrid} from './wind-catalog.js?v=20261230-isobaren';
+import {noFalseFog} from './visibility-labels.js?v=20261230-isobaren';
+import {missingCells} from './rain-gaps.js?v=20261230-isobaren';
+import {nativeHeader,resampleNative} from './native-format.js?v=20261230-isobaren';
 import {packSourcePattern,packSlot,validateHourIndex,expandHourBlock} from './hour-pack.js?v=20261227-uurblokken';
 const headers=new Map(),frames=new Map();
 const rangeHeaders=createFrameCache(32768,64,()=>256,async ({url,info,meta},signal,priority)=>{
@@ -75,6 +77,12 @@ async function byteRange(url,begin,end,etag,signal,priority){
 }
 async function field(name,step,run,target,magnitude,signal,priority){
  const source=run.native,info=source.meta.parameters[name];if(!info)return null;
+ if(info.offsets){
+  const grid=info.grid||source.meta.grid,o=info.offsets,i=step.nativeIndex;
+  const header={nLat:grid.n_lat,nLon:grid.n_lon,nComp:info.components,dtype:info.dtype,bytes:info.dtype===3?2:1,grid};
+  const {buffer}=await byteRange(nativeUrl(info.file),o[i],o[i+1]-1,undefined,signal,priority);
+  return resampleNative(await expandHourBlock(buffer,header),header,info,target,false,step.lead);
+ }
  // Mutable products may be stored with Content-Encoding: gzip.
  // Their byte ranges refer to the compressed stream.
  if(source.wholeFile){
@@ -112,9 +120,16 @@ async function field(name,step,run,target,magnitude,signal,priority){
  return frames.get(key);
 }
 const fraction=x=>Math.max(0,Math.min(1,x));
+// Isobars are drawn from the pressure on its own grid. Without them the wind map stays valid.
+async function isobars(step,run,signal,priority){
+ const info=run.native.meta.parameters.druk,grid=exactWindGrid(info?.grid||run.native.meta.grid);
+ if(!info||!grid)return null;
+ try{const [p]=await field('druk',step,run,grid,false,signal,priority);return {values:Float32Array.from(p,x=>x/100),grid,step:1,bold:5};}
+ catch(error){if(signal?.aborted)throw error;return null;}
+}
 export async function loadNativeFrame(step,run,target,signal,priority){
  const names=run.native.fields|| (run.native.singleField?[run.native.singleField]:['temp','dauwpunt','wind','windstoten','bewolking','neerslag','cumul','druk','zicht','cloud_total','sneeuwhoogte']);
- const values=await Promise.all(names.map(name=>field(name,step,run,target,name==='windstoten',signal,priority))),raw=Object.fromEntries(names.map((name,i)=>[name,values[i]]));
+ const [lines,...values]=await Promise.all([run.native.isobars?isobars(step,run,signal,priority):null,...names.map(name=>field(name,step,run,target,name==='windstoten',signal,priority))]),raw=Object.fromEntries(names.map((name,i)=>[name,values[i]]));
  const f={nativeSource:true,regional:true,gustPeriod:step.gustPeriod,rainSourceHours:step.rainSourceHours,windArrowsStandard:!!run.native.windArrowsStandard};
  for(const [source,dest] of [['temp','t2m'],['dauwpunt','td2m'],['neerslag','rain'],['cumul','ptot'],['zicht','vis'],['cloud_total','tcc'],['sneeuwhoogte','sdep']])if(raw[source])f[dest]=raw[source][0];
  if(['neerslag','cumul'].some(n=>raw[n]&&missingCells(run.native.meta.parameters[n].gaps,step.lead)))f.rainGaps=true;
@@ -130,8 +145,15 @@ export async function loadNativeFrame(step,run,target,signal,priority){
  if(raw.radar){f.radar=raw.radar[0];f.radarKind=run.native.meta.parameters.radar.radarKind;}
  if(raw.wolkenbasis){const info=run.native.meta.parameters.wolkenbasis,data=cloudBaseData(raw.wolkenbasis[0],info);f.cloudBase=data.values;f.cloudBaseStatus=data.status;f.cloudBaseKind=info.kind;}
  if(raw.wind){[f.u,f.v]=raw.wind;f.ws=Float32Array.from(f.u,(u,i)=>Math.hypot(u,f.v[i])*3.6);}
+ if(lines)f.lines=lines;
+ if(raw.stootmax)f.gustMax=raw.stootmax[0];
+ for(const [name,unit,line,step,bold] of [['wind100',3.6,'druk',1,5],['wind300',3600/1852,'hoogte300',8,40]])if(raw[name]){
+  [f.u,f.v]=windVector(raw[name],run.native.meta.parameters[name]);
+  f[name]=Float32Array.from(raw[name][0],v=>v*unit);
+  f.lines={values:raw[line][0],grid:target,step,bold};
+ }
  if(raw.windstoten)f.gust=Float32Array.from(raw.windstoten[0],v=>v*3.6);
- if(raw.druk)f.msl=Float32Array.from(raw.druk[0],p=>p/100);
+ if(raw.druk&&!raw.wind100)f.msl=Float32Array.from(raw.druk[0],p=>p/100);
  if(raw.bewolking){[f.cloudHigh,f.cloudMiddle,f.cloudLow]=raw.bewolking.map(layer=>Float32Array.from(layer,v=>Number.isFinite(v)&&v>=0&&v<=1?100*v:NaN));f.clouds=f.cloudHigh;}
  if(raw.bewolking&&!f.tcc)f.tcc=Float32Array.from(raw.bewolking[0],(_,i)=>100*(1-raw.bewolking.reduce((v,layer)=>v*(1-fraction(layer[i])),1)));
  if(raw.bewolking||raw.cloud_total)f.cloudTotal=f.tcc;
