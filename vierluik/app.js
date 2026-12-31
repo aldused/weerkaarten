@@ -1,3 +1,4 @@
+import {regionNames,regionHome,validRegion} from './regions.js?v=20261231-regio';
 import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261226-overige';
@@ -80,7 +81,8 @@ const pointInfoStorage='weerlab.vierluik.point-info.v1';
 try{$('point-info').checked=localStorage.getItem(pointInfoStorage)==='1';}catch{}
 // AROME has gaps north of 55.08. With that map open, all maps stop there together.
 const northLimit=()=>shownModels().includes('arome')?55.05:55.95;
-const details=()=>({northLimit:northLimit(),headerSpace:$('maps').dataset.layout==='4'?42:0,narrowHeader:$('maps').dataset.shape==='grid'&&matchMedia('(min-width: 700px)').matches,pointInfo:$('point-info').checked,values:$('show-values').checked,province:$('provinces').checked,direction:$('arrows').checked,pressure:$('pressure').checked,fog:$('fog').checked,windKmh:$('wind-style').value!=='bft',windMs:$('wind-style').value==='ms',radarCells:$('radar-style').value==='cells',quad:$('maps').dataset.layout==='4'});
+const chosenRegion=()=>validRegion($('region-select').value);
+const details=()=>({region:chosenRegion(),northLimit:northLimit(),headerSpace:$('maps').dataset.layout==='4'?42:0,narrowHeader:$('maps').dataset.shape==='grid'&&matchMedia('(min-width: 700px)').matches,pointInfo:$('point-info').checked,values:$('show-values').checked,province:$('provinces').checked,direction:$('arrows').checked,pressure:$('pressure').checked,fog:$('fog').checked,windKmh:$('wind-style').value!=='bft',windMs:$('wind-style').value==='ms',radarCells:$('radar-style').value==='cells',quad:$('maps').dataset.layout==='4'});
 const actualLegends = new Map();
 let lastLegend;
 const policy=()=>preloadPolicy(navigator.connection,navigator.deviceMemory,matchMedia('(max-width: 700px)').matches);
@@ -415,7 +417,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261231-windeenheden';
+const MAP_URL='map.html?v=20261231-regio';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -772,12 +774,19 @@ function togglePlay(){
    warmFrames(presented.selections);scheduleNext();
  }
 }
-let lastView='',viewTimer;
+let lastView='',viewTimer,resetViewUntil=0;
+function resetAllViews(){
+ clearTimeout(viewTimer);lastView='';resetViewUntil=Date.now()+250;
+ const home=regionHome(chosenRegion());views.fill(home);
+ for(const frame of document.querySelectorAll('.map-card iframe'))frame.contentWindow?.resetVierluikView?.();
+ saveTab();
+}
 window.addEventListener('message',e=>{
  if(e.origin!==location.origin)return;
  const id=cards.findIndex((_,i)=>$(`frame-${i}`)?.contentWindow===e.source);if(id<0)return;
  const d=e.data;
  if(d.type==='map-view'){
+   if(Date.now()<resetViewUntil||validRegion(d.region)!==chosenRegion())return;
    const view=validView(d.view);
    if(!view)return;
    if(!state.sync){views[id]=view;saveTab();return;}
@@ -810,7 +819,13 @@ $('rain-window').onchange=e=>setRainWindow(e.target.value);
  document.querySelectorAll('button[data-wind-choice]').forEach(b=>b.onclick=()=>setMeanWindUnit(b.dataset.windChoice));
  $('radar-style').onchange=()=>broadcast({details:details()});$('show-values').onchange=()=>broadcast({details:details()});
 $('prev').onclick=()=>{stop();setTime(state.index-1);};$('next').onclick=()=>{stop();setTime(state.index+1);};$('time-slider').oninput=e=>{stop();setTime(e.target.value,{debounce:33});};$('play').onclick=togglePlay;$('speed').onchange=()=>{if(state.playing&&animation)scheduleNext();};
-$('zoomout').onclick=()=>broadcast({zoom:1/1.25});$('zoomin').onclick=()=>broadcast({zoom:1.25});$('reset').onclick=()=>broadcast({reset:true});
+function zoomAllViews(by){
+ if(chosenRegion()==='benelux'){broadcast({zoom:by});return;}
+ clearTimeout(viewTimer);lastView='';resetViewUntil=Date.now()+150;
+ for(const [i,frame] of [...document.querySelectorAll('.map-card iframe')].entries()){const v=frame.contentWindow?.zoomVierluikView?.(by);if(v)views[Number(frame.id.slice(6))]=v;}
+ saveTab();
+}
+$('zoomout').onclick=()=>zoomAllViews(1/1.25);$('zoomin').onclick=()=>zoomAllViews(1.25);$('reset').onclick=resetAllViews;
 function syncLinkButton(){
  $('sync').classList.toggle('active',state.sync);
  $('sync').setAttribute('aria-pressed',String(state.sync));
@@ -818,7 +833,7 @@ function syncLinkButton(){
 }
 $('sync').onclick=()=>{
  state.sync=!state.sync;syncLinkButton();
- if(state.sync){lastView='';views.fill(null);broadcast({reset:true});}
+ if(state.sync)resetAllViews();
  saveTab();
  showToast(state.sync?'Zoomen en verschuiven zijn gekoppeld.':'Elke kaart kan nu afzonderlijk worden verschoven.');
 };
@@ -833,7 +848,7 @@ $('maps').addEventListener('click',async e=>{
  if(!card)return;
  if(button.matches('.card-video')){openVideo(Number(card.id.slice(5)));return;}
  let saved=false;
- try{saved=!card.querySelector('.card-time').classList.contains('loading')&&await card.querySelector('iframe').contentWindow.downloadVierluikMap({title:select.selectedOptions[0].textContent.trim(),name:select.value});}catch{}
+ try{saved=!card.querySelector('.card-time').classList.contains('loading')&&await card.querySelector('iframe').contentWindow.downloadVierluikMap({title:select.selectedOptions[0].textContent.trim(),name:select.value+(chosenRegion()==='zh'?'-zuid-holland':'')});}catch{}
  showToast(saved?'Kaart opgeslagen als PNG.':'Deze kaart is nu niet beschikbaar om te downloaden.');
 });
 let video=null;
@@ -864,7 +879,7 @@ $('video-cancel').onclick=()=>$('video-dialog').close();
 $('video-dialog').addEventListener('close',()=>video?.controller?.abort());
 $('video-start').onclick=async()=>{
  const job=video,{i}=job,{times,perSecond,size}=videoChoice(),{signal}=job.controller=new AbortController();
- const select=$('layer-select'),title=select.selectedOptions[0].textContent.trim(),name=select.value,map=$(`frame-${i}`).contentWindow;
+ const select=$('layer-select'),title=select.selectedOptions[0].textContent.trim(),name=select.value+(chosenRegion()==='zh'?'-zuid-holland':''),map=$(`frame-${i}`).contentWindow;
  // Fixed at the start, so a newer model run cannot slip in halfway.
  const selections=new Map(times.map(t=>[t,makeSelections(t)[i]])),legend={},canvas=document.createElement('canvas');
  const fields=['video-hours','video-speed','video-size','video-style','video-start'],style=$('video-style').value,tv=style!=='weerlab',tvJob={out:canvas,numbers:style==='tvNumbers'};
@@ -1014,6 +1029,21 @@ $('reset-card-order').onclick=()=>{
  showToast('De standaardvolgorde is hersteld.');
 };
 const focusSelect=$('focus-model');
+function syncRegion(){
+ const regional=chosenRegion()!=='benelux';
+ $('region-caption').textContent=regional?regionNames[chosenRegion()]:'Regio';
+ $('maps').dataset.region=chosenRegion();
+ $('region-footer').textContent='Modelkaarten '+regionNames[chosenRegion()];
+ $('region-select').parentElement.dataset.active=String(regional);
+ $('reset').title=regional?'Hele regio Zuid-Holland tonen':'Hele Benelux tonen';$('reset').setAttribute('aria-label',$('reset').title);
+}
+function changeRegion(){
+ const maps=$('maps');
+ clearTimeout(viewTimer);lastView='';resetViewUntil=Date.now()+250;views.fill(null);
+ for(const frame of maps.querySelectorAll('iframe'))frame.contentWindow?.setVierluikOptions?.(details());
+ broadcast({details:details()});syncRegion();saveTab();
+}
+$('region-select').onchange=changeRegion;
 function layout(n,focus=focusSelect.value,shape=$('maps').dataset.shape){
  const maps=$('maps');maps.dataset.layout=n;maps.dataset.focus=focus;maps.dataset.shape=shape==='grid'?'grid':'row';
  focusSelect.value=focus;$('focus-model-label').hidden=n!==1;
@@ -1026,7 +1056,7 @@ focusSelect.onchange=()=>layout(1);
 
 // sessionStorage hoort bij dit browsertabblad, ook wanneer de browser het uit geheugen haalt.
 const tabKey='weerlab.vierluik.tab.v1';
-const tabControls=['rain-window','radar-style','wind-style','speed','show-values',
+const tabControls=['rain-window','radar-style','wind-style','region-select','speed','show-values',
  'point-info','provinces','arrows','pressure','fog'];
 let savedTime=null,savedPosition=null,resetRequested=false;
 const views=cards.map(()=>null);
@@ -1078,6 +1108,7 @@ function restoreTab(){
  layout(['1','2','4'].includes(tab.layout)?Number(tab.layout):4,/^[0-3]$/.test(tab.focus)?String(tab.focus):'0',tab.shape);
 }
 restoreTab();
+syncRegion();
 syncLinkButton();syncLayerControls();
 document.addEventListener('change',saveTab);
 $('maps').addEventListener('scrollend',saveTab);

@@ -241,6 +241,7 @@ import {radarScale,radarSources,radarExplanation,estimateReflectivity,dbzFromRat
 import {createFrameCache,preloadPolicy} from './frame-cache.js?v=20261127-kaartbuffer';
 import {elevationLabels,freezingColor,freezingLevels,freezingLegend} from './height-levels.js?v=20261230-tvgetallen';
 import {HOME,mapScale,shownCentre,behindHeader} from './map-view.js?v=20261230-tvgetallen';
+import {regionHome,regionalMapScale,regionalCentre,validRegion,regionBounds,regionContains,zhGeometry} from './regions.js?v=20261231-regio';
 import {noFalseFog,visibilityMinima,visibilityScale,shortMeters,logField,lightNumber} from './visibility-labels.js?v=20261230-tvgetallen';
 import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261230-tvgetallen';
 import {borderLines} from './border-lines.js?v=20261122-bereik';
@@ -546,7 +547,7 @@ async function decodeFrame(step,run,signal,priority){
 let width=1,height=1,dpr=1,scale=1;
 function xy(lon,lat){return [width/2+(lon-state.lon)*scale*HORIZONTAL,height/2+(state.lat-lat)*scale];}
 function ll(x,y){return [state.lon+(x-width/2)/(scale*HORIZONTAL),state.lat-(y-height/2)/scale];}
-let want=HOME,shown=null,headerSpace=0,narrowHeader=false,videoFrame=false,wordless=false,numberFields=null;
+let regionKey='benelux',want=HOME,shown=null,headerSpace=0,narrowHeader=false,videoFrame=false,wordless=false,numberFields=null;
 const covered=(x,y)=>!videoFrame&&behindHeader(x,y,headerSpace,narrowHeader);
 // Somebody who moved the map since the last fit gave it a new centre.
 function wanted(){
@@ -556,8 +557,10 @@ function wanted(){
 function fit(){
   const pane={width,height,horizontal:HORIZONTAL,limits:LIMITS,header:headerSpace,quad:$('quad').checked,fill:videoFrame};
   const centre=wanted();
-  scale=mapScale(state.zoom,pane);
-  shown=shownCentre(centre,{...pane,scale});
+  const regional=regionalMapScale(state.zoom,pane,regionKey);
+  scale=regional===null?mapScale(state.zoom,pane):Math.max(regional,height/(LIMITS.north-LIMITS.south),width/((LIMITS.east-LIMITS.west)*HORIZONTAL));
+  const target=regionKey==='benelux'?centre:regionalCentre(centre,{...pane,scale},regionKey);
+  shown=shownCentre(target,{...pane,scale});
   Object.assign(state,shown);
 }
 function geom(g,ctx){
@@ -873,10 +876,11 @@ const wetFrom={rate:.3,rainNow:.5,ptot:.3,snow1:.5,snow3:.5,snowSum:.5};
 function valueGrid(spaceX,spaceY){
   const layer=state.layer,wet=wetFrom[layer],wind=layer==='ws',short=logLayers.has(layer),font=Math.round(clamp(12+(scale-170)/70,12,17));
   const area={west:grid.lon0,north:grid.lat0,east:grid.lon0+(grid.w-1)*grid.dx,south:grid.lat0+(grid.h-1)*grid.dy};
+  if(regionKey==='zh'){const b=regionBounds.zh,[w,n]=ll(0,0),[e,s]=ll(width,height);area.west=Math.max(area.west,w,b.west);area.east=Math.min(area.east,e,b.east);area.north=Math.min(area.north,n,b.north);area.south=Math.max(area.south,s,b.south);}
   return {font,spots:gridSpots(area,scale*HORIZONTAL,scale,font*(spaceX||(wet?3.1:short?3.9:3.5)),font*(spaceY||(wind?3.6:wet?2.2:2.6)))};
 }
 function gridLabels(ctx,fields){
-  const layer=state.layer,wet=wetFrom[layer],{font,spots}=valueGrid();
+  const layer=state.layer,regional=regionKey==='zh',wet=regional&&['rate','rainNow','ptot'].includes(layer)?.1:wetFrom[layer],{font,spots}=valueGrid();
   // Keep the numbers off the figures on the pressure lines.
   const taken=lineNumbers.map(p=>[p.x-p.font*1.4,p.y-p.font*.7,p.x+p.font*1.4,p.y+p.font*.7]),spoken=[];
   const cells=$('radarCells').checked,ceiling=layer==='cloudBase'&&fields.cloudBaseKind==='ceiling';
@@ -888,7 +892,7 @@ function gridLabels(ctx,fields){
     const [i,j]=gridPoint(lon,lat);
     const value=minimum??(wet?(cells?fields[layer]?.[index(i,j)]:bilinear(fields[layer],i,j)):layerValue(fields,layer,i,j));
     if(!Number.isFinite(value)||(wet&&value<wet))continue;
-    const text=layer==='ws'?toWind(value,false,true):layer==='vis'&&value<100?'<100':ceiling&&value>=5000?'≥5k':logLayers.has(layer)?shortMeters(value):wet&&wet<.5?num(value,value<.95?1:0):num(value);
+    const text=layer==='ws'?toWind(value,false,true):regional&&layer==='t2m'?num(value,1):regional&&['rate','rainNow','ptot'].includes(layer)?num(value,value<10?1:0):layer==='vis'&&value<100?'<100':ceiling&&value>=5000?'≥5k':logLayers.has(layer)?shortMeters(value):wet&&wet<.5?num(value,value<.95?1:0):num(value);
     const half=ctx.measureText(text).width/2+2;
     if(taken.some(t=>x+half>t[0]&&x-half<t[2]&&y+font*.6>t[1]&&y-font*.6<t[3]))continue;
     if(minimum!==undefined)taken.push([x-half-4,y-font*.8,x+half+4,y+font*.8]);
@@ -952,6 +956,14 @@ function cityLabels(ctx,fields){
 function render(ctx,fields){
   ctx.setTransform(dpr,0,0,dpr,0,0);
   const map=baseMapFor(state.layer);
+  const localBounds=regionBounds[regionKey];
+  if(localBounds){
+    // Letterbox unused pane area instead of showing the rest of the country.
+    // Clean borders and weather values are clipped to the selected regional extent.
+    ctx.save();ctx.fillStyle='#e7eff4';ctx.fillRect(0,0,width,height);
+    const [x,y]=xy(localBounds.west,localBounds.north),[r,b]=xy(localBounds.east,localBounds.south);
+    ctx.beginPath();ctx.rect(x,y,r-x,b-y);ctx.clip();
+  }
   ctx.fillStyle=map.sea;ctx.fillRect(0,0,width,height);
   aroundDetail(ctx,()=>{featureSet(ctx,'wide:land',map.land,null,0);featureSet(ctx,'wide:lakes',map.sea,null,0);});
   featureSet(ctx,'nl:land',map.land,null,0);
@@ -967,6 +979,7 @@ function render(ctx,fields){
   }
   // Geographic ink sits above every weather fill.
   baseLines(ctx,map);
+  if(regionKey==='zh'&&$('province').checked){ctx.save();ctx.beginPath();geom(zhGeometry,ctx);ctx.strokeStyle='#ffffffe0';ctx.lineWidth=2.8;ctx.stroke();ctx.strokeStyle='#184461';ctx.lineWidth=1.25;ctx.stroke();ctx.restore();}
   if(state.layer==='weather'&&$('pressure').checked&&fields?.msl){
     contours(ctx,fields.msl,Array.from({length:30},(_,i)=>944+4*i),'#28334ec8',1.1);
   }
@@ -992,6 +1005,7 @@ function render(ctx,fields){
     }
   }
   selectedMark(ctx);
+  if(localBounds)ctx.restore();
 }
 function selectedMark(ctx){
   if(!state.selected)return;
@@ -1245,6 +1259,7 @@ function updateLegend(){
   $('compare-note').hidden=!caveat;$('compare-note').textContent=caveat;
 }
 function valuesAt(lon,lat,f=state.frame){
+  if(!regionContains(regionKey,lon,lat))return ['Buiten gekozen regio'];
   if(!f)return [];
   const [x,y]=gridPoint(lon,lat),i=index(x,y);
   if(x<0||y<0||x>grid.w-1||y>grid.h-1)return ['Buiten het modelraster'];
@@ -1782,15 +1797,17 @@ $('place').addEventListener('change',()=>{
 function zoom(by,x=width/2,y=height/2){
   const coord=ll(x,y),before=state.zoom;
   state.zoom=clamp(state.zoom*by,1,5);
-  if(state.zoom===1&&before>1){Object.assign(state,HOME);hideTips();schedule();return;}
+  if(state.zoom===1&&before>1){resetRegionView();hideTips();schedule();return;}
   fit();
   const newCoord=ll(x,y);
   state.lon+=coord[0]-newCoord[0];state.lat+=coord[1]-newCoord[1];
   hideTips();schedule();
 }
+window.zoomVierluikView=by=>{zoom(by);const v=wanted();return {lon:v.lon,lat:v.lat,zoom:state.zoom};};
 $('zin').onclick=()=>zoom(1.25);
 $('zout').onclick=()=>zoom(1/1.25);
-$('reset').onclick=()=>{Object.assign(state,HOME);schedule();};
+function resetRegionView(){const home=regionHome(regionKey);Object.assign(state,home);want=home;shown=null;hideTips();schedule();}
+$('reset').onclick=resetRegionView;window.resetVierluikView=resetRegionView;
 const canvas=$('canvas');
 function bindMap(canvas,other=false){
 const tip=$(other?'compare-tip':'tip');
@@ -1962,7 +1979,7 @@ async function downloadMap(other,{title,name}={}){
   c.fillStyle='#0d1f3c';c.fillRect(0,0,820,header);
   c.fillStyle='#63b9e7';c.fillRect(0,header-2,820,2);
   c.fillStyle='#c8ddf0';c.font='700 12px system-ui';c.textAlign='right';
-  c.fillText('MODELKAARTEN BENELUX',800,31);
+  c.fillText(regionKey==='zh'?'MODELKAARTEN ZUID-HOLLAND':'MODELKAARTEN BENELUX',800,31);
   c.textAlign='left';c.fillStyle='#fff';c.font='700 22px system-ui';
   c.fillText(models[modelKey].label+' · '+(title||layerTitle(step)),20,74,780);
   c.font='14px system-ui';c.fillStyle='#dbe9f8';
@@ -2205,7 +2222,12 @@ window.vierluikTv={
       paintSky(im.data,w,h,pair.first,pair.second,pair.flow,f,significantColor);x.putImageData(im,0,0);
       c.imageSmoothingQuality='high';
       c.drawImage(job.land.ground,0,0);c.drawImage(tvCanvas,0,0,out.width,out.height);c.drawImage(job.land.lines,0,0);
-      if(numbers)tvView(out,nearest,()=>{c.setTransform(dpr,0,0,dpr,0,0);cityLabels(c,nearest.fields);},true);
+      if(numbers||regionKey==='zh')tvView(out,nearest,()=>{
+        c.setTransform(dpr,0,0,dpr,0,0);
+        if(numbers)cityLabels(c,nearest.fields);
+        const b=regionBounds[regionKey];
+        if(b){const [x,y]=xy(b.west,b.north),[r,z]=xy(b.east,b.south);c.save();c.beginPath();c.rect(0,0,width,height);c.rect(x,y,r-x,z-y);c.fillStyle='#e7eff4';c.fill('evenodd');c.restore();}
+      },numbers);
       return;
     }
     const {from,to}=pair,layer=from.selection.layer,fields={...nearest.fields};
@@ -2328,7 +2350,7 @@ async function selectedFields(selection,run,index,signal,priority){
 }
 
 function viewKey(){
-  return JSON.stringify([width,height,dpr,state.lon,state.lat,state.zoom,state.selected,
+  return JSON.stringify([regionKey,width,height,dpr,state.lon,state.lat,state.zoom,state.selected,
     ...['values','province','direction','pressure','fog','windKmh','windMs','radarCells','quad'].map(id=>$(id).checked)]);
 }
 
@@ -2437,6 +2459,7 @@ window.presentVierluikMap=prepared=>{
 let presentedLegend;
 
 window.setVierluikOptions=options=>{
+  if(typeof options.region==='string'&&validRegion(options.region)!==regionKey){regionKey=validRegion(options.region);resetRegionView();}
   if(typeof options.pointInfo==='boolean'){
     pointInfoEnabled=options.pointInfo;
     document.body.classList.toggle('point-info-enabled',pointInfoEnabled);
@@ -2453,11 +2476,11 @@ window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==parent||e.data.type!=='map-command')return;
   const d=e.data;
   if(d.zoom)zoom(d.zoom);
-  if(d.reset){Object.assign(state,HOME);schedule();}
+  if(d.reset)resetRegionView();
   if(d.view){Object.assign(state,d.view);priorView=JSON.stringify(d.view);schedule();}
   if(d.details)window.setVierluikOptions(d.details);
 });
-let priorView='';setInterval(()=>{const view={lon:wanted().lon,lat:want.lat,zoom:state.zoom};const k=JSON.stringify(view);if(k!==priorView){priorView=k;parent.postMessage({type:'map-view',id:new URLSearchParams(location.search).get('id'),view},location.origin);}},120);
+let priorView='';setInterval(()=>{const view={lon:wanted().lon,lat:want.lat,zoom:state.zoom};const k=JSON.stringify(view);if(k!==priorView){priorView=k;parent.postMessage({type:'map-view',id:new URLSearchParams(location.search).get('id'),region:regionKey,view},location.origin);}},120);
 $('values').checked=true;
 showNotice('Actuele modelgegevens laden…');
 </script>
