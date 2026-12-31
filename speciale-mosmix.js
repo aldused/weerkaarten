@@ -193,7 +193,7 @@ function leesWaarde(param, dag, st) {
       const per = windPerioden(dag).filter(x => {const v=x.waarden[id]?.[param];return fin(v)&&v>=0&&v<=(param==='bft'?12:450)});
       if (!per.length) return null;
       let keuze;
-      if (S.dagdeel === 'dag') {
+      if (S.dagdeel === 'dag' || S.dagdeel === 'jaarwisseling') {
         keuze = per.reduce((a, b) => (b.waarden[id][p.soort === 'stoot' ? 'stoot' : 'bft'] ?? -1) > (a.waarden[id][p.soort === 'stoot' ? 'stoot' : 'bft'] ?? -1) ? b : a);
       } else keuze = per.find(x => x.dagdeel === S.dagdeel);
       if (!keuze) return null;
@@ -308,23 +308,49 @@ function veldNaarCanvas(canvas, celWaarde, stops) {
   ctx.drawImage(klein, x0, y0, x1 - x0, y1 - y0);
   ctx.restore();
 }
+// Tijdelijk jaarwisselingsproduct: uitsluitend oudejaarsdag 2026 in Nederland.
+const JAARDAG='2026-12-31', JAAR_TIJD=Date.parse('2026-12-31T23:00:00Z');
+const jaarParams=['tx','tn','bft','stoot'];
+const jaarBeschikbaar=(id,nu=Date.now())=>jaarParams.includes(id)&&localDay(nu)===JAARDAG;
+const jaarKaart=id=>S.dagdeel==='jaarwisseling'&&jaarBeschikbaar(id);
+const jaarWind=id=>jaarKaart(id)&&['bft','stoot'].includes(id);
+// Wind-MOS is op volledige dagdelen getraind; gebruik voor het exacte uur de echte
+// DWD MOSMIX-bron, zonder dagdeelwaarden als uurwaarden voor te stellen.
+function jaarwindWaarde(param,st){
+  const j=D.jaarwind;
+  if(!j||!WIND_ID[st.knmi])return null;
+  const naam=KNMI_NAAR_DWD[st.knmi]||st.knmi;
+  const r=j.data?.[naam],run=Date.parse(j.run);
+  if(!r||!fin(run)||Date.parse(j.runs?.[naam])!==run||run>=JAAR_TIJD)return null;
+  const i=r.tijden_utc?.findIndex(t=>Date.parse(t)===JAAR_TIJD)??-1;
+  if(i<0)return null;
+  const ff=r.FF?.[i],dd=r.DD?.[i],fx=r.FX1?.[i];
+  const bft=fin(ff)&&ff>=0&&ff<=450?[.3,1.6,3.4,5.5,8,10.8,13.9,17.2,20.8,24.5,28.5,32.7].filter(grens=>ff/3.6>=grens).length:null;
+  const stoot=fin(fx)&&fx>=0&&fx<=450?fx:null;
+  const richting=fin(dd)&&dd>=0&&dd<=360?dd:null;
+  const v=param==='bft'?bft:stoot;
+  return fin(v)?{v,dd:richting,bft,stoot,dagdeel:'jaarwisseling'}:null;
+}
 const basisKnop={tx:'Hoogste van de dag',tn:'Nachtminimum 18–09',neerslagsom:'Dagsom'};
 const perDeel=id=>id===S.param && Object.hasOwn(basisKnop,id) && S.dagdeel!=='dag';
 const ochtendTijden={ochtend:'10 uur',twaalf:'12 uur'};
 const ochtendTijd=id=>id==='tx' && ochtendTijden[S.dagdeel];
 const txDelen=DAGDELEN.flatMap(([id])=>id==='ochtend'?Object.keys(ochtendTijden):[id]);
 function deelNaam(id,deel){
+  if(deel==='jaarwisseling')return '00 uur · Jaarwisseling';
   if(deel==='dag'&&basisKnop[id])return basisKnop[id];
   if(id==='tx'&&ochtendTijden[deel])return 'Ochtend '+ochtendTijden[deel];
   return DAGDELEN.find(([k])=>k===deel)[1];
 }
 function uitleg(id){
+  if(jaarKaart(id))return 'Vrijdag 1 januari 2027 · 00:00 Nederlandse tijd · '+(jaarWind(id)?'DWD MOSMIX per uur'+(id==='stoot'?' · hoogste windstoot 23:00–00:00':' · wind op 10 m'):'temperatuur op 2 m · TX-MOS per uur');
   if(!perDeel(id))return PARAMS[id].toelichting;
   const bron=id==='neerslagsom'?'Neerslagsom · Weerlab-MOS':
     (ochtendTijd(id)?'Temperatuur':PARAMS[id].naam)+' op 2 m · TX-MOS per uur';
   return deelNaam(id,S.dagdeel)+' · Nederlandse tijd · '+bron;
 }
 function tijdvak(id,dag){
+  if(jaarKaart(id))return [JAAR_TIJD,JAAR_TIJD+3600000];
   // Reken terug vanaf de volgende lokale middernacht vanwege zomer- en wintertijd.
   const eind=middernacht(plusDag(dag)), uur=3600000;
   if(id==='tx' && S.dagdeel==='twaalf')return [eind-12*uur,eind-11*uur];
@@ -338,6 +364,7 @@ function deelVeld(id,dag){
   const u=D.uur;
   if(!u)return null;
   const [start,eind]=tijdvak(id,dag);
+  if(jaarKaart(id)){const i=u.tijdMs.indexOf(JAAR_TIJD);return i<0?null:c=>v16(u.t2[i*u.C+c]);}
   const offsets=[];
   for(let t=start;t<eind;t+=3600000){
     const i=u.tijdMs.indexOf(t);
@@ -355,6 +382,7 @@ function deelVeld(id,dag){
 }
 // De dagtabellen blijven hun oorspronkelijke etmaal- en nachtwaarden gebruiken.
 function kaartWaarde(param,dag,st,veld){
+  if(jaarWind(param))return dag===JAARDAG?jaarwindWaarde(param,st):null;
   if(!perDeel(param))return waarde(param,dag,st);
   const v=st.cel==null?NaN:veld?.(st.cel);
   return fin(v)?{v}:null;
@@ -413,6 +441,7 @@ function tekenWeerbeeld(svg, st, code, temp) {
 
 // ── Kaartkaarten ───────────────────────────────────────────────────────────
 function kaartTitel(param, dag) {
+  if(jaarKaart(param))return {naam:'Jaarwisseling · 00:00',datum:'vr 1 jan 2027',sub:'NL'};
   if(PARAMS[param].uur)return {naam:tijd(dag),datum:fmtDag(new Date(dag),{weekday:'short',day:'numeric',month:'short'})};
   const p = PARAMS[param];
   if (p.nacht && !perDeel(param)) {
@@ -466,7 +495,9 @@ function vulKaart(card, canvas, over, ext, param, dag) {
   // tags
   const d = txDag(dag), n = nachtNa(dag);
   const tags = [];
-  if(perDeel(param)){
+  if(jaarKaart(param)){
+    if(!aantal)tags.push(['nb','Geen gegevens exact om 00:00']);
+  }else if(perDeel(param)){
     if(!aantal)tags.push(['nb','Dagdeel niet beschikbaar']);
     else if(cf?.onvolledig)tags.push(['warn','Onvolledig dagdeel']);
   }else if (p.bron === 'eigen' || p.bron === 'mix') {
@@ -808,13 +839,14 @@ function bouwMenu(){
   compact.onchange=()=>ga(compact.value);
   $('detail').hidden=!details[S.param];$('detail').href=details[S.param]||'#';
   dd.hidden=!basisKnop[S.param]&&!['bft','stoot'].includes(S.param);
-  const delen=S.param==='tx'?txDelen:DAGDELEN.map(([id])=>id);
+  const delen=[...(S.param==='tx'?txDelen:DAGDELEN.map(([id])=>id))];
+  if(jaarBeschikbaar(S.param))delen.splice(delen.indexOf(S.param==='tx'?'twaalf':'ochtend')+1,0,'jaarwisseling');
   if(!dd.hidden)for(const id of delen)knop(dd,deelNaam(S.param,id),id===S.dagdeel,()=>{S.dagdeel=id;kiesParam(S.param)});
   $('uren').hidden=!PARAMS[S.param].uur;
   document.querySelector('.sm-tijd').hidden=dd.hidden&&$('uren').hidden;
   if(!dd.hidden){
     const actief=dd.querySelector('[aria-pressed=true]');
-    dd.scrollLeft=actief.offsetLeft-(dd.clientWidth-actief.offsetWidth)/2;
+    if(actief)dd.scrollLeft=actief.offsetLeft-(dd.clientWidth-actief.offsetWidth)/2;
   }
 }
 const lopend=new Map();
@@ -831,6 +863,10 @@ async function laadUren(id){
     D[id]={plaats:j.statisch?.plaats,lucht:gras?i2(j.velden.t2):null,tijden:j.tijden,tijdMs:j.tijden.map(Date.parse),t2:i2(j.velden[gras?'t10':'t2']),C:R.iy.length,analyse_utc:j.analyse_utc,gemaakt_utc:j.gemaakt_utc};
   });
 }
+async function laadJaarwind(){
+  if(D.jaarwind)return;
+  return eenmaal('jaarwind',async()=>{D.jaarwind=await json(DATA+'mosmix_uurlijks_nl.json')});
+}
 function uurVeld(id,t){
   const u=D[id],i=u.tijden.indexOf(t);
   return c=>v16(u.t2[i*u.C+c]);
@@ -845,6 +881,7 @@ function heeftKaartwaarden(id,dag){
 }
 function kaartDagen(){
   const id=S.param;
+  if(jaarKaart(id))return [JAARDAG];
   if(PARAMS[id].uur)return D[id].tijden.slice(S.begin,S.begin+UREN_PER_PAGINA);
   // DWD dateert ochtendminima op de einddatum. Na de ochtend geen oude dag-1-waarden tonen.
   const morgen=['dwdt5','dwdtn','gevoel','td'].includes(id)&&Date.now()>=Date.parse(S.vandaag+'T09:00:00Z');
@@ -866,13 +903,15 @@ async function kiesParam(id){
   const n=++keuze;++generatie;
   if(id!==S.param && !(basisKnop[id]&&basisKnop[S.param]) &&
      !(['bft','stoot'].includes(id)&&['bft','stoot'].includes(S.param)))S.dagdeel='dag';
+  if(S.dagdeel==='jaarwisseling'&&!jaarBeschikbaar(id))S.dagdeel='dag';
   if(id!=='tx'&&S.dagdeel==='twaalf')S.dagdeel='ochtend';
   S.param=id;bouwMenu();
   const deelTemp=perDeel(id)&&id!=='neerslagsom';
   const grid=$('grid');grid.setAttribute('aria-busy','true');
-  if((deelTemp&&!D.uur)||(PARAMS[id].uur&&!D[id])||(id==='zicht'&&!D.zicht)){status('','Gegevens laden…');$('sub').replaceChildren();grid.replaceChildren(...Array.from({length:PARAMS[id].uur?UREN_PER_PAGINA:MAX_DAGEN},()=>el('div','skelet')))}
+  if((deelTemp&&!D.uur)||(jaarWind(id)&&!D.jaarwind)||(PARAMS[id].uur&&!D[id])||(id==='zicht'&&!D.zicht)){status('','Gegevens laden…');$('sub').replaceChildren();grid.replaceChildren(...Array.from({length:PARAMS[id].uur?UREN_PER_PAGINA:MAX_DAGEN},()=>el('div','skelet')))}
   try{
     if(deelTemp)await laadUren('uur');
+    if(jaarWind(id))await laadJaarwind();
     if(id==='zicht'&&!D.zicht)await eenmaal('zicht',laadZicht);
     if(PARAMS[id].uur){
       await laadUren(id);
@@ -919,12 +958,12 @@ let lijnstand='provincies';
 try{lijnstand=localStorage.getItem('wl-temp-lijnen')||'provincies'}catch{}
 function renderSub(){
   const id=S.param,p=PARAMS[id],sub=$('sub'),leg=el('div','sm-legend');
-  const bron=perDeel(id)&&!p.schaal?D.uur:p.schaal?D.neerslag:p.uur?D[id]:p.bron==='dwd'?D.dwd:p.nacht?D.nacht:id==='zicht'?D.zicht:['stoot','bft'].includes(id)?D.wind:D.tx;
+  const bron=jaarWind(id)?D.jaarwind:perDeel(id)&&!p.schaal?D.uur:p.schaal?D.neerslag:p.uur?D[id]:p.bron==='dwd'?D.dwd:p.nacht?D.nacht:id==='zicht'?D.zicht:['stoot','bft'].includes(id)?D.wind:D.tx;
   const run=bron?.analyse_utc||bron?.run;
-  const oud=leeftijdU(bron?.gemaakt_utc||run)>(p.schaal?3:bron===D.wind?30:bron===D.dwd?12:6);
+  const oud=leeftijdU(bron?.gemaakt_utc||run)>(p.schaal?3:bron===D.wind?30:(bron===D.dwd||bron===D.jaarwind)?12:6);
   if(p.schaal)status(!bron?'fout':oud?'oud':'ok',bron?(oud?'Verouderd · ':'')+'Berekend '+datum(bron.gemaakt_utc):'Geen neerslaggegevens');
   else status(!run?'fout':oud?'oud':'ok',run?(oud?'Verouderd · ':'')+'Run '+datum(run)+(bron.gemaakt_utc?' · berekend '+datum(bron.gemaakt_utc):'')+(id==='weerbeeld'?' · DWD '+datum(D.dwd.run):''):'Geen run');
-  sub.replaceChildren(el('strong','',(ochtendTijd(id)?'Temperatuur':p.naam)+' '+p.eenheid),el('span','',uitleg(id)));
+  sub.replaceChildren(el('strong','',((jaarKaart(id)&&p.temperatuur)||ochtendTijd(id)?'Temperatuur':p.naam)+' '+p.eenheid),el('span','',uitleg(id)));
   const stops=id==='zicht'?klassen.map((k,i)=>[k,ZICHT_KLEUR[i]]):id==='bft'?BFT_KLEUR.map((c,i)=>[i,c]):p.stops;
   for(const [v,c] of stops||[]){
     const s=el('span','',String(v).replace('.',',')),i=el('i');i.style.background=c;s.prepend(i);leg.append(s);
@@ -961,9 +1000,9 @@ function renderSub(){
   bronInfo.append(el('summary','','Stations en bron'),el('p','',
     (p.schaal?'':p.temperatuur?'Alleen beschikbare temperaturen worden getoond. ':'De basis volgt de 31 posities van de DWD-minikaarten. Een grijs streepje betekent dat de gekozen bron hier geen waarde levert. Voor roosterkaarten kun je ook alle 34 KNMI-stations kiezen. ')+
     (p.bron==='dwd'?'Nederlandse uitersten over de Nederlandse DWD-stations van dezelfde run. Grensstations buiten Nederland tellen niet mee.':
-    ['stoot','bft'].includes(id)?'Wind-MOS levert waarden voor 17 Nederlandse stations.':'De eerste regels onder de kaart tonen de uitersten van alle geldige Nederlandse roosterpunten. De plaatsnaam verwijst naar de dichtstbijzijnde plaats. De stationsregel vergelijkt de modelwaarden bij 34 KNMI-stations.')+
+    ['stoot','bft'].includes(id)?(jaarWind(id)?'Jaarwisseling: DWD MOSMIX-uurwaarden op de 17 stations van Wind-MOS; geen dagdeelcorrectie.':'Wind-MOS levert waarden voor 17 Nederlandse stations.'):'De eerste regels onder de kaart tonen de uitersten van alle geldige Nederlandse roosterpunten. De plaatsnaam verwijst naar de dichtstbijzijnde plaats. De stationsregel vergelijkt de modelwaarden bij 34 KNMI-stations.')+
     ' Bij gedeelde uitersten toont de kaart één locatie en vermeldt de strook het aantal overige locaties. Klik op de kaart voor de volledige lijst. Alle tijden zijn Nederlands tenzij UTC is vermeld.'));
-  if(!perDeel(id)&&(p.bron==='eigen'||p.bron==='mix')){
+  if(!jaarKaart(id)&&!perDeel(id)&&(p.bron==='eigen'||p.bron==='mix')){
     const indicatief=S.kaartDagen.filter(dag=>(id==='tx'||id==='weerbeeld')?txDag(dag)?.buiten_training:p.nacht&&nachtNa(dag)?.buiten_training);
     if(indicatief.length)bronInfo.append(el('p','', 'De verwachting voor '+indicatief.map(dag=>kaartTitel(id,dag).datum).join(', ')+' is indicatief en valt buiten het geverifieerde bereik.'));
   }
@@ -993,8 +1032,9 @@ async function ververs(){
     const nieuw=neerslag?.gemaakt_utc!==D.neerslag?.gemaakt_utc||tx!==D.tx||nacht!==D.nacht||
       wind?.run!==D.wind?.run||dwd.bijgewerkt!==D.dwd.bijgewerkt||dwd.run!==D.dwd.run||vandaag!==S.vandaag;
     if(nieuw){
-      if($('dlg').open)return;
+      if($('dlg').open){if(vandaag!==S.vandaag&&S.dagdeel==='jaarwisseling')$('dlg').close();else return;}
       if(tx!==D.tx)D.uur=null;
+      if(wind?.run!==D.wind?.run||dwd.run!==D.dwd.run||dwd.bijgewerkt!==D.dwd.bijgewerkt)D.jaarwind=null;
       if(nacht!==D.nacht){D.grasuur=null;D.zicht=null}
       Object.assign(D,{tx,nacht,wind,dwd,neerslag});bouwStations();if(wind)bouwWindIndex();
       S.vandaag=vandaag;S.dagen=dagenVanaf(vandaag);
@@ -1036,7 +1076,7 @@ function renderTabel() {
     (dwd?'<th class="dwd-kop" title="DWD MOSMIX · hoogste hoeveelheid sneeuw in 24 uur">Sneeuw cm</th>':'<th title="Weerlab-MOS · hoogste sneeuwkans bij de stations">Sneeuwkans</th>')+
     '<th title="Wind-MOS · middag, mediaan boven land">Wind</th><th title="Wind-MOS · middag, mediaan aan zee">Zee</th><th title="Wind-MOS · zwaarste windstoot van de dag">Stoot</th><th class="dwd-kop" title="DWD MOSMIX · gemiddelde zonneschijn">Zon</th></tr>';
   const tb = t.tBodies[0]; tb.replaceChildren();
-  for (const dag of PARAMS[S.param].uur?S.dagen:S.kaartDagen) {
+  for (const dag of (PARAMS[S.param].uur||jaarKaart(S.param))?S.dagen:S.kaartDagen) {
     const tr = el('tr'); tr.dataset.dag = dag;
     if (dag === S.vandaag) tr.classList.add('is-today'); if (dag === S.gekozen) tr.classList.add('is-selected');
     const tx = extremen('tx', dag), tnPrev = extremen('tn', plusDag(dag, -1));
@@ -1204,7 +1244,7 @@ function openDialoog(dag) {
 function vulDialoog() {
   const p = PARAMS[S.param], kop = kaartTitel(S.param, dlgDag);
   $('dlgTitel').textContent = kop.naam + ' · ' + kop.datum;
-  $('dlgSub').textContent = perDeel(S.param)?uitleg(S.param):p.naam + ' · ' + p.toelichting;
+  $('dlgSub').textContent = (jaarKaart(S.param)||perDeel(S.param))?uitleg(S.param):p.naam + ' · ' + p.toelichting;
   const map = $('dlgMap'); map.replaceChildren(bouwKaart(S.param, dlgDag, true));
   const i=S.kaartDagen.indexOf(dlgDag);
   $('dlgPrev').disabled=i<=0;
@@ -1232,7 +1272,7 @@ function vulDialoog() {
     extra.textContent = txt; ext.append(extra);
   } else ext.append(el('p', 'sm-note', 'Geen extremen beschikbaar.'));
   // stationstabel
-  const t = $('dlgTabel'); t.tHead.innerHTML = `<tr><th class="l">Station</th><th>${ochtendTijd(S.param)||p.naam}</th>${p.soort === 'wind' ? '<th>Stoot</th>' : ''}</tr>`;
+  const t = $('dlgTabel'); t.tHead.innerHTML = `<tr><th class="l">Station</th><th>${jaarKaart(S.param)?(p.temperatuur?'Temperatuur 00:00':p.naam+' 00:00'):ochtendTijd(S.param)||p.naam}</th>${p.soort === 'wind' ? '<th>Stoot</th>' : ''}</tr>`;
   const tb = t.tBodies[0]; tb.replaceChildren();
   const rows = stationsVoor(S.param).map(st => ({ st, w: kaartWaarde(S.param, dlgDag, st,veld) })).sort((a, b) => (b.w?.v ?? -1e9) - (a.w?.v ?? -1e9));
   for (const { st, w } of rows) {
@@ -1252,6 +1292,11 @@ function vulDialoog() {
 }
 async function renderUur() {
   const box = $('dlgUur'), naam = $('dlgStation').value, st = stationsVoor(S.param).find(s => s.naam === naam);
+  if(jaarWind(S.param)){
+    const w=st&&jaarwindWaarde(S.param,st);
+    box.textContent=w?naam+' · 00:00 NL · '+(fin(w.bft)?w.bft+' Bft':'–')+' · '+(fin(w.dd)?kompas(w.dd):'–')+' · stoot 23–00 '+(fin(w.stoot)?nf(w.stoot,1)+' km/u':'–')+' · DWD MOSMIX':'Geen exacte uurwaarde beschikbaar.';
+    return;
+  }
   if (!st || st.cel == null) { box.textContent = 'Geen roostercel voor dit station.'; return; }
   const nacht=PARAMS[S.param].nacht&&!perDeel(S.param),bron=nacht||S.param==='grasuur'?'grasuur':'uur';
   if(!D[bron]){
@@ -1265,9 +1310,9 @@ async function renderUur() {
   if(nacht&&(!periode||U.analyse_utc!==D.nacht.analyse_utc)){
     box.textContent='Geen bijpassend uurverloop voor deze nacht.';return;
   }
-  if(ochtendTijd(S.param)){
+  if(jaarKaart(S.param)||ochtendTijd(S.param)){
     const v=deelVeld(S.param,dag)?.(st.cel);
-    box.textContent=fin(v)?naam+' · '+ochtendTijd(S.param)+' · '+nf(v,1)+' °C':'Geen uurverwachting voor dit tijdvak.';
+    box.textContent=fin(v)?naam+' · '+(jaarKaart(S.param)?'1 jan 00:00 NL':ochtendTijd(S.param))+' · '+nf(v,1)+' °C':'Geen uurverwachting voor dit tijdvak.';
     return;
   }
   const [t0,t1]=perDeel(S.param)?tijdvak(S.param,dag):nacht?
@@ -1344,6 +1389,12 @@ async function init() {
   if(!isOverzicht(huidig()))await kiesParam(huidig());
   $('foot').textContent = '© Ed Aldus WM · weerlab.nl';
   setInterval(()=>{if(!isOverzicht(huidig()))ververs()},300000);
+  // Ook bij een blad dat de hele avond open blijft, verdwijnt de keuze om 00:00.
+  if(jaarBeschikbaar('tx'))setTimeout(()=>{
+    if($('dlg').open&&S.dagdeel==='jaarwisseling')$('dlg').close();
+    if(S.dagdeel==='jaarwisseling')S.dagdeel='dag';
+    if(!isOverzicht(huidig())){S.vandaag=localDay(Date.now());S.dagen=dagenVanaf(S.vandaag);kiesParam(S.param);}
+  },Math.max(1,JAAR_TIJD-Date.now()+100));
 }
 let gestart=false;
 function toonPagina(){
