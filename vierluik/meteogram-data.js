@@ -1,7 +1,7 @@
 import {cloudTime} from './cloud-catalog.js?v=20261230-tvgetallen';
 const BASE='https://harmonie-data.weerlab.nl/';
 export const pointModels=new Set(['harmonie','harmonie46','icond2','icond2ruc','ecmwf']);
-const wanted=['temp','dauwpunt','wind','windstoten','neerslag','bewolking','bewolking_hr','druk','cape','wolkenbasis'];
+const wanted=['temp','dauwpunt','wind','windstoten','neerslag','bewolking','bewolking_hr','druk','wolkenbasis'];
 export function nearest(g,lat,lon){
  if(!g||!Number.isFinite(lat)||!Number.isFinite(lon)||lat<g.lat_min||lat>g.lat_max||lon<g.lon_min||lon>g.lon_max||g.n_lat<2||g.n_lon<2||g.n_lat*g.n_lon>1000000)return null;
  const y=Math.round((lat-g.lat_min)/(g.lat_max-g.lat_min)*(g.n_lat-1)),x=Math.round((lon-g.lon_min)/(g.lon_max-g.lon_min)*(g.n_lon-1));

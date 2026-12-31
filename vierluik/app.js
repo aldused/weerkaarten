@@ -1,4 +1,4 @@
-import {createMeteogram} from "./meteogram.js?v=20261231-meteogram";
+import {createMeteogram} from "./meteogram.js?v=20261231-cloudbars";
 import {regionNames,regionHome,validRegion,regionalBestShape} from './regions.js?v=20261231-regio-png';
 import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
