@@ -14,3 +14,16 @@ test('cloud chart shows H/M/L in order and preserves missing values and optional
  const rows=[{t:Date.parse('2026-12-31T23:00Z'),high:10,mid:50,low:100,base:900},{t:Date.parse('2027-01-01T00:00Z'),high:null,mid:0,low:80,base:null}];
  const svg=cloudGraph(rows,0);assert.ok(svg.indexOf('aria-label="Hoog"')<svg.indexOf('aria-label="Midden"'));assert.ok(svg.indexOf('aria-label="Midden"')<svg.indexOf('aria-label="Laag"'));assert.match(svg,/data-layer="high"[^>]+fill="url\(#mg-cloud-missing\)"/);assert.match(svg,/Basis \(m\)/);assert.doesNotMatch(cloudGraph(rows.map(r=>({...r,base:null})),1),/Basis \(m\)/);
 });
+import {timeTicks,domain,meteogramExportSVG,graph} from '../vierluik/meteogram.js';
+test('detail grid marks local midnight and 3-hour labels, with less frequent long-range labels',()=>{
+ const t=Date.parse('2026-12-31T20:00Z'),short=timeTicks(t,t+60*3600000),long=timeTicks(t,t+120*3600000);
+ assert.equal(short.find(v=>v.day).t,Date.parse('2026-12-31T23:00Z'));
+ assert.ok(short.some(v=>v.hour===3&&v.show));assert.ok(long.some(v=>v.hour===3&&!v.show));assert.ok(long.some(v=>v.hour===6&&v.show));
+ assert.ok(domain([-12,-8],false)[1]<0);
+ const svg=graph([{t,v:-12},{t:t+3600000,v:-8}],0,{id:'temperature',title:'Temperatuur',unit:'°C',series:[{get:r=>r.v,color:'#000'}]});
+ assert.doesNotMatch(svg,/NaN|Infinity/);
+});
+test('full export contains escaped metadata, extra charts, units and footer',()=>{
+ const data=meteogramExportSVG({label:'<Model>',location:'51,9 NB',period:'NL',summary:'6°C',footnote:'modeldata',panels:[{title:'Temperatuur',legend:'°C',height:180,svg:'<svg viewBox="0 0 800 180"><text>6</text></svg>'},{title:'Bewolking',legend:'geen data'}]});
+ assert.equal(data.width,1000);assert.ok(data.height>400);assert.match(data.svg,/&lt;Model&gt;/);assert.match(data.svg,/© Ed Aldus/);assert.match(data.svg,/Niet beschikbaar/);assert.match(data.svg,/width="952" height="214.2"/);
+});
