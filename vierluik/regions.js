@@ -24,12 +24,13 @@ export function regionalCentre(want,{width,height,scale,horizontal,header=0},key
  return {lon,lat:lat+inset/(2*scale)};
 }
 
-// Only these four landmarks are shown in the regional view. Coordinates are town centres.
+// Only these five landmarks are shown in the regional view. Coordinates are town centres.
 export const regionalPlaces={zh:[
  {name:'Hoek van Holland',lon:4.13,lat:51.98},
  {name:'Rotterdam',lon:4.479,lat:51.926},
  {name:'Gorinchem',lon:4.97,lat:51.83},
- {name:'Dordrecht',lon:4.667,lat:51.813}
+ {name:'Dordrecht',lon:4.667,lat:51.813},
+ {name:'Ouddorp',lon:3.9347,lat:51.8117}
 ]};
 // Small, readable labels with a dot on the geographic anchor; never overlap each other.
 export function regionalPlaceLabels(key,project,measure,{width,height,covered=()=>false}){

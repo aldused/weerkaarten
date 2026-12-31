@@ -24,7 +24,7 @@ test('Regional landmarks remain small, geographically anchored and nonoverlappin
   const pane={width,height,horizontal,header};const scale=regionalMapScale(1,pane,'zh');const c=regionalCentre(regionHome('zh'),{...pane,scale},'zh');
   const project=(lon,lat)=>[width/2+(lon-c.lon)*scale*horizontal,height/2+(c.lat-lat)*scale];
   const labels=regionalPlaceLabels('zh',project,(text,font)=>text.length*font*.49,{width,height});
-  assert.deepEqual(labels.map(x=>x.name),['Hoek van Holland','Rotterdam','Gorinchem','Dordrecht']);
+  assert.deepEqual(labels.map(x=>x.name),['Hoek van Holland','Rotterdam','Gorinchem','Dordrecht','Ouddorp']);
   assert.ok(labels.every(x=>x.font>=10&&x.font<=12&&x.x===project(x.lon,x.lat)[0]&&x.y===project(x.lon,x.lat)[1]));
   assert.ok(labels.every((x,i)=>labels.every((y,j)=>i===j||!boxesOverlap(x.box,y.box))));
   assert.deepEqual(regionalPlaceLabels('benelux',project,(text,font)=>text.length*font*.49,{width,height}),[]);
