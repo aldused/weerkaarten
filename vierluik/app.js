@@ -417,7 +417,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261231-arome-phase';
+const MAP_URL='map.html?v=20261231-compact-png';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten

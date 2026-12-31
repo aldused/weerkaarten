@@ -1912,7 +1912,7 @@ function exportLegendBlocks(){
   if(regionBounds[regionKey]&&state.layer==='weather'&&$('values').checked)blocks.push({caption:'Getallen: temperatuur (°C); blauwe waarden: neerslag (mm/u).',height:24});
   if(state.layer==='wind100')blocks.push({caption:'Windkracht (Bft) in de balk, km/u eronder.',height:24});
   if(['weather','ws','wind100','wind300'].includes(state.layer)&&$('direction').checked){
-    blocks.push({caption:'Windpijlen wijzen in de richting waarin de lucht stroomt.',height:24});
+    blocks.push({caption:'Pijlen: richting waarin de lucht stroomt.',height:24});
   }
   if(state.layer==='windchill'){
     blocks.push({caption:'JAG/TI (KNMI) · Modeltemperatuur op 2 m en gemiddelde wind op 10 m · Zonder zonnewarmte.',height:24});
@@ -1941,46 +1941,6 @@ function drawExportSwatch(c,el,x,y){
   }
   c.strokeStyle='#14253b40';c.lineWidth=.6;c.strokeRect(x,y,14,12);
 }
-function drawExportLegend(c,blocks,top){
-  c.fillStyle='#ffffff';
-  c.fillRect(0,top,820,42+blocks.reduce((h,b)=>h+b.height,0));
-  c.fillStyle='#14253b';c.font='700 18px system-ui';
-  c.fillText('Legenda',20,top+26);
-  let y=top+40;
-  for(const block of blocks){
-    if(block.heading){
-      c.fillStyle='#365371';c.font='700 13px system-ui';
-      c.fillText(block.heading,20,y+13);
-    }else if(block.rows){
-      c.font='13px system-ui';
-      block.rows.forEach((row,i)=>{
-        const x=20+(i%3)*260, by=y+Math.floor(i/3)*22;
-        drawExportSwatch(c,row.firstElementChild,x,by);
-        c.fillStyle='#14253b';c.fillText(row.textContent,x+21,by+11,234);
-      });
-    }else if(block.bar){
-      const colors=[...block.bar.querySelectorAll('span')],marks=[...block.bar.querySelectorAll('b')],w=780/colors.length,tall=marks.length?15:11;
-      colors.forEach((color,i)=>{
-        c.fillStyle=color.style.backgroundColor;
-        c.fillRect(20+w*i,y,Math.ceil(w),tall);
-      });
-      c.font='bold 12px system-ui';c.textAlign='center';
-      for(const m of marks){c.fillStyle=m.matches('.light')?'#fff':'#14253b';c.fillText(m.textContent,20+7.8*parseFloat(m.style.left),y+12);}
-      const ticks=[...block.bar.nextElementSibling.children];
-      c.font='13px system-ui';c.fillStyle='#14253b';
-      ticks.forEach((tick,i)=>{
-        const x=20+780*i/Math.max(1,ticks.length-1);
-        c.textAlign=i===0?'left':i===ticks.length-1?'right':'center';
-        c.fillText(tick.textContent,x,y+tall+14);
-      });
-      c.textAlign='left';
-    }else if(block.caption){
-      c.fillStyle='#365371';c.font='13px system-ui';
-      c.fillText(block.caption,20,y+15);
-    }
-    y+=block.height;
-  }
-}
 // A regional PNG uses its own geographic canvas, independent of the screen/pane ratio.
 // This keeps the original model raster and projection but draws the labels/lines at print size.
 function regionalExportMap(frame,run,pixelWidth){
@@ -2001,49 +1961,96 @@ function regionalExportMap(frame,run,pixelWidth){
     Object.assign(state,kept.state);
   }
 }
-// Compose compact, two-column legend groups. Long scales get a full row, and all
-// source swatches, units and tick values are retained rather than shortened or dropped.
-function regionalLegendLayout(c,blocks){
-  const groups=[];let g=null;
+// Compact export legend for every map, with variable-length keys and measured
+// scale ticks. The map and its projection remain unchanged.
+function compactLegendLayout(c,blocks,frame){
+  const W=780,X=20,GAP=22,HALF=(W-GAP)/2,groups=[];let g=null;
   for(const block of blocks){
     if(block.heading){g={heading:block.heading,blocks:[]};groups.push(g);}
     else if(block.caption){groups.push({caption:block.caption});g=null;}
     else{if(!g){g={heading:'',blocks:[]};groups.push(g);}g.blocks.push(block);}
   }
-  const plan=[];let y=12,rowHeight=0,col=0;
-  const flush=()=>{if(col){y+=rowHeight+9;rowHeight=0;col=0;}};
-  // Combine independent weather scales in the same row, then the type/visibility keys.
-  if(state.layer==='weather')groups.sort((a,b)=>{const rank=g=>g.caption?9:g.heading.startsWith('Totale')?0:g.heading.startsWith('Neerslagintensiteit')?1:g.heading==='Neerslagtype'?2:3;return rank(a)-rank(b);});
+  const plan=[],weather=state.layer==='weather',hasVisibility=!!frame?.vis?.some(Number.isFinite);
+  let y=10,col=0,rowHeight=0;
+  const flush=()=>{if(col){y+=rowHeight+7;rowHeight=0;col=0;}};
+  const textWidth=(t,font)=>{c.font=font;return c.measureText(t).width;};
+  const scaleFits=(b,w)=>{
+    if(!b.bar)return true;
+    const marks=[...b.bar.querySelectorAll('b')],ticks=[...b.bar.nextElementSibling.children].map(t=>t.textContent);
+    if(marks.length)return false;
+    const shown=ticks.map((t,i)=>({i,t})).filter(x=>x.t);
+    for(let k=1;k<shown.length;k++){
+      const a=shown[k-1],b=shown[k],aw=textWidth(a.t,'11px system-ui'),bw=textWidth(b.t,'11px system-ui');
+      const distance=w*(b.i-a.i)/Math.max(1,ticks.length-1);
+      if(distance<(a.i===0?aw:aw/2)+(b.i===ticks.length-1?bw:bw/2)+5)return false;
+    }
+    return true;
+  };
+  if(weather){
+    // Put the two quantitative scales side by side, then pack the categories.
+    groups.sort((a,b)=>{const rank=g=>g.caption?9:g.heading.startsWith('Totale')?0:g.heading.startsWith('Neerslagintensiteit')?1:g.heading==='Neerslagtype'?2:3;return rank(a)-rank(b);});
+  }
+  function shortenHeading(t){return weather&&t.startsWith('Neerslagintensiteit')?'Neerslagintensiteit (mm/u) · regen':t;}
+  const captionLines=[];
   for(const g of groups){
-    if(g.caption){flush();plan.push({...g,x:20,y,w:780,h:17});y+=17;continue;}
-    const full=groups.filter(q=>!q.caption).length===1||(state.layer!=='weather'&&g.blocks.some(b=>b.bar&&b.bar.nextElementSibling.children.length>9));
+    if(g.caption){captionLines.push(g.caption);continue;}
+    if(weather&&/^(Modelzicht|Geschat zicht)$/.test(g.heading)&&!hasVisibility)continue;
+    const heading=shortenHeading(g.heading);
+    const onlyRows=g.blocks.every(b=>b.rows);
+    if(onlyRows){
+      flush();let rx=heading?Math.ceil(textWidth(heading+':','700 11.5px system-ui'))+12:0,ry=0;const items=[];
+      const rows=g.blocks.flatMap(b=>b.rows),merge=weather&&g.heading==='Neerslagtype'&&rows.some(r=>r.textContent==='Regen')&&rows.some(r=>r.textContent==='Type onbekend');
+      for(const row of rows){
+        if(merge&&row.textContent==='Type onbekend')continue;
+        const label=merge&&row.textContent==='Regen'?'Regen / onbekend':row.textContent;
+        const size=Math.ceil(textWidth(label,'11.5px system-ui'))+29;
+        if(rx&&rx+size>W){rx=0;ry+=16;}
+        items.push({row,label,x:rx,y:ry});rx+=size;
+      }
+      plan.push({kind:'keys',heading,x:X,y,w:W,items});y+=ry+18;
+      continue;
+    }
+    const barGroups=groups.filter(q=>q.blocks?.some(b=>b.bar));
+    const full=barGroups.length===1||g.blocks.some(b=>!scaleFits(b,HALF));
     if(full)flush();
-    const w=full?780:378,x=20+(full?0:col*402);let h=g.heading?19:0;
-    const placed=[];
+    const w=full?W:HALF,x=X+(full?0:col*(HALF+GAP));
+    let h=heading?17:0;const placed=[];
     for(const b of g.blocks){
-      if(b.bar){placed.push({...b,y:h});h+=b.bar.querySelectorAll('b').length?34:29;}
+      if(b.bar){placed.push({...b,y:h});h+=b.bar.querySelectorAll('b').length?32:25;}
       if(b.rows){
-        c.font='12px system-ui';let rx=0,ry=0;const items=[];
-        for(const row of b.rows){const size=Math.min(w,Math.ceil(c.measureText(row.textContent).width)+29);if(rx&&rx+size>w){rx=0;ry+=18;}items.push({row,x:rx,y:ry,w:size});rx+=size;}
-        placed.push({...b,items,y:h});h+=ry+18;
+        let rx=0,ry=0;const items=[];
+        for(const row of b.rows){const label=row.textContent,size=Math.ceil(textWidth(label,'11.5px system-ui'))+29;if(rx&&rx+size>w){rx=0;ry+=16;}items.push({row,label,x:rx,y:ry});rx+=size;}
+        placed.push({...b,items,y:h});h+=ry+17;
       }
     }
-    plan.push({...g,blocks:placed,x,y,w,h});
-    if(full)y+=h+9;else{rowHeight=Math.max(rowHeight,h);if(++col===2)flush();}
+    plan.push({kind:'scales',heading,blocks:placed,x,y,w,h});
+    if(full)y+=h+7;else{rowHeight=Math.max(rowHeight,h);if(++col===2)flush();}
   }
-  flush();return {plan,height:y+4};
+  flush();
+  if(captionLines.length){
+    const text=captionLines.join(' · '),font='10.5px system-ui';let line='';
+    for(const word of text.split(/\s+/)){const next=line?line+' '+word:word;if(line&&textWidth(next,font)>W){plan.push({caption:line,x:X,y,w:W});y+=13;line=word;}else line=next;}
+    if(line){plan.push({caption:line,x:X,y,w:W});y+=13;}
+  }
+  return {plan,height:y+6};
 }
-function drawRegionalLegend(c,layout,top){
+function drawCompactLegend(c,layout,top){
   c.fillStyle='#fff';c.fillRect(0,top,820,layout.height);
+  c.fillStyle='#d5dfe6';c.fillRect(0,top,820,.65);
+  function keyItems(items,x,y){
+    c.font='11.5px system-ui';
+    for(const item of items){drawExportSwatch(c,item.row.firstElementChild,x+item.x,y+item.y+1);c.fillStyle='#14253b';c.fillText(item.label,x+item.x+20,y+item.y+11);}
+  }
   for(const g of layout.plan){
     const x=g.x,y=top+g.y;c.textAlign='left';c.fillStyle='#365371';
-    if(g.caption){c.font='11px system-ui';c.fillText(g.caption,x,y+12,g.w);continue;}
-    if(g.heading){c.font='700 12px system-ui';c.fillText(g.heading,x,y+12,g.w);}
+    if(g.caption){c.font='10.5px system-ui';c.fillText(g.caption,x,y+11);continue;}
+    if(g.heading){c.font='700 11.5px system-ui';c.fillText(g.heading+(g.kind==='keys'?':':''),x,y+11);}
+    if(g.kind==='keys'){keyItems(g.items,x,y);continue;}
     for(const b of g.blocks){
       const at=y+b.y;
-      if(b.items){c.font='12px system-ui';for(const item of b.items){drawExportSwatch(c,item.row.firstElementChild,x+item.x,at+item.y);c.fillStyle='#14253b';c.fillText(item.row.textContent,x+item.x+20,at+item.y+11,item.w-22);}}
+      if(b.items)keyItems(b.items,x,at);
       if(b.bar){
-        const colors=[...b.bar.querySelectorAll('span')],marks=[...b.bar.querySelectorAll('b')],sw=g.w/colors.length,tall=marks.length?14:10;
+        const colors=[...b.bar.querySelectorAll('span')],marks=[...b.bar.querySelectorAll('b')],sw=g.w/colors.length,tall=marks.length?14:9;
         colors.forEach((color,i)=>{c.fillStyle=color.style.backgroundColor;c.fillRect(x+sw*i,at,Math.min(sw+.5,g.w-sw*i),tall);});
         c.font='700 11px system-ui';c.textAlign='center';for(const m of marks){c.fillStyle=m.matches('.light')?'#fff':'#14253b';c.fillText(m.textContent,x+g.w*parseFloat(m.style.left)/100,at+11);}
         const ticks=[...b.bar.nextElementSibling.children];c.font='11px system-ui';c.fillStyle='#14253b';
@@ -2072,8 +2079,8 @@ async function downloadMap(other,{title,name}={}){
   const mapHeight=Math.round(out.width*source.height/source.width)/factor;
   const legendTop=header+mapHeight;
   const blocks=exportLegendBlocks();
-  const legendLayout=regional?regionalLegendLayout(out.getContext('2d'),blocks):null;
-  const footerTop=legendTop+(regional?legendLayout.height:42+blocks.reduce((h,b)=>h+b.height,0));
+  const legendLayout=compactLegendLayout(out.getContext('2d'),blocks,frame);
+  const footerTop=legendTop+legendLayout.height;
   const footerHeight=regional?36:40;
   out.height=Math.ceil((footerTop+footerHeight)*factor);
   const c=out.getContext('2d');
@@ -2088,7 +2095,7 @@ async function downloadMap(other,{title,name}={}){
   c.fillText('Geldig '+dateFormat.format(new Date(step.valid))+' · '+stepLabel(step),20,regional?85:97,480);
   c.textAlign='right';c.fillText('Modelrun '+formatRun(run),800,regional?85:97,290);c.textAlign='left';
   c.drawImage(source,0,header,820,mapHeight);
-  if(regional)drawRegionalLegend(c,legendLayout,legendTop);else drawExportLegend(c,blocks,legendTop);
+  drawCompactLegend(c,legendLayout,legendTop);
   c.fillStyle='#0d1f3c';c.fillRect(0,footerTop,820,footerHeight);
   c.font='700 14px system-ui';c.fillStyle='#ffffff';
   c.fillText('Weerlab.nl · Ed Aldus',20,footerTop+(regional?22:25));
