@@ -23,3 +23,53 @@ export function regionalCentre(want,{width,height,scale,horizontal,header=0},key
  const lat=clamp(want.lat,bounds.south+halfY,bounds.north-halfY,home.lat);
  return {lon,lat:lat+inset/(2*scale)};
 }
+
+// Only these four landmarks are shown in the regional view. Coordinates are town centres.
+export const regionalPlaces={zh:[
+ {name:'Hoek van Holland',lon:4.13,lat:51.98},
+ {name:'Rotterdam',lon:4.479,lat:51.926},
+ {name:'Gorinchem',lon:4.97,lat:51.83},
+ {name:'Dordrecht',lon:4.667,lat:51.813}
+]};
+// Small, readable labels with a dot on the geographic anchor; never overlap each other.
+export function regionalPlaceLabels(key,project,measure,{width,height,covered=()=>false}){
+ const bounds=regionBounds[key];if(!bounds)return [];
+ const [left,top]=project(bounds.west,bounds.north),[right,bottom]=project(bounds.east,bounds.south);
+ const minX=Math.max(2,left+2),maxX=Math.min(width-2,right-2),minY=Math.max(2,top+2),maxY=Math.min(height-2,bottom-2);
+ const font=Math.round(Math.max(10,Math.min(12,10+(width-320)/240))), groups=[];
+ const anchors=(regionalPlaces[key]||[]).map(place=>{const [x,y]=project(place.lon,place.lat);return {name:place.name,box:[x-3,y-3,x+3,y+3]};});
+ for(const place of regionalPlaces[key]||[]){
+  const [x,y]=project(place.lon,place.lat);if(x<minX||x>maxX||y<minY||y>maxY||covered(x,y))continue;
+  const w=measure(place.name,font),h=font+4;
+  const positions=[[x+5,y-7],[x-w-5,y-7],[x+5,y+8],[x-w-5,y+8],[x-w/2,y-12],[x-w/2,y+12],[x-w-5,y],[x+5,y],[x-w-5,y+4],[x-w-5,y+13],[x-w-5,y-15],[x-w-5,y+17],[x-w-5,y-23],[x-w-5,y+24]];
+  for(const d of [16,-16,23,-23,30,-30])positions.push([x+5,y+d],[x-w-5,y+d],[Math.max(minX+2,Math.min(maxX-w-2,x-w/2)),y+d]);
+  const candidates=[];
+  for(const [tx,ty] of positions){
+   const box=[tx-2,ty-h/2,tx+w+2,ty+h/2],dotBox=[x-3,y-3,x+3,y+3];
+   if(box[0]<minX||box[1]<minY||box[2]>maxX||box[3]>maxY||covered(box[0],box[1])||covered(box[2],box[1])||anchors.some(a=>a.name!==place.name&&boxesOverlap(a.box,box)))continue;
+   candidates.push({...place,x,y,tx,ty,font,box,dotBox});
+  }
+  groups.push(candidates);
+ }
+ // A greedy choice can trap the adjacent eastern towns; choose a complete layout when possible.
+ let best=[];
+ function search(i,placed){
+  if(placed.length+groups.length-i<=best.length)return false;
+  if(i===groups.length){best=placed.slice();return best.length===groups.length;}
+  for(const p of groups[i]){
+   if(placed.some(q=>[q.box,q.dotBox].some(b=>boxesOverlap(b,p.box)||boxesOverlap(b,p.dotBox))))continue;
+   placed.push(p);if(search(i+1,placed))return true;placed.pop();
+  }
+  return search(i+1,placed);
+ }
+ search(0,[]);return best;
+}
+export function boxesOverlap(a,b){return a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];}
+
+// Choose the layout that maximises the actual regional map, not the pane's empty space.
+export function regionalBestShape(width,height){
+ const ratio=(padded.east-padded.west)*Math.cos(52*Math.PI/180)/(padded.north-padded.south);
+ const row=Math.min(Math.max(0,width/4-14),Math.max(0,height-86)*ratio);
+ const grid=Math.min(Math.max(0,width/2-14),Math.max(0,height/2-86)*ratio);
+ return grid>row?'grid':'row';
+}

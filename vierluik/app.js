@@ -1,4 +1,4 @@
-import {regionNames,regionHome,validRegion} from './regions.js?v=20261231-regio';
+import {regionNames,regionHome,validRegion,regionalBestShape} from './regions.js?v=20261231-regio-detail';
 import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261226-overige';
@@ -417,7 +417,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261231-regio';
+const MAP_URL='map.html?v=20261231-regio-detail';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -1033,12 +1033,20 @@ function syncRegion(){
  const regional=chosenRegion()!=='benelux';
  $('region-caption').textContent=regional?regionNames[chosenRegion()]:'Regio';
  $('maps').dataset.region=chosenRegion();
- $('region-footer').textContent='Modelkaarten '+regionNames[chosenRegion()];
+ $('region-footer').textContent='Modelkaarten '+regionNames[chosenRegion()]+(regional?' · Water: Kadaster BRT TOP10NL (CC BY 4.0)':'');
  $('region-select').parentElement.dataset.active=String(regional);
  $('reset').title=regional?'Hele regio Zuid-Holland tonen':'Hele Benelux tonen';$('reset').setAttribute('aria-label',$('reset').title);
 }
+let autoRegionalLayout=false;
 function changeRegion(){
- const maps=$('maps');
+ const maps=$('maps'),prior=maps.dataset.region||'benelux';
+ // The regional shape is nearly square: 2×2 makes better use of laptop height.
+ if(prior==='benelux'&&chosenRegion()==='zh'&&maps.dataset.layout==='4'&&maps.dataset.shape==='row'){
+   const preferred=regionalBestShape(maps.clientWidth,maps.clientHeight);
+   autoRegionalLayout=preferred==='grid';if(autoRegionalLayout)layout(4,focusSelect.value,preferred);
+ }else if(chosenRegion()==='benelux'&&autoRegionalLayout){
+   autoRegionalLayout=false;if(maps.dataset.layout==='4'&&maps.dataset.shape==='grid')layout(4,focusSelect.value,'row');
+ }
  clearTimeout(viewTimer);lastView='';resetViewUntil=Date.now()+250;views.fill(null);
  for(const frame of maps.querySelectorAll('iframe'))frame.contentWindow?.setVierluikOptions?.(details());
  broadcast({details:details()});syncRegion();saveTab();
@@ -1051,7 +1059,7 @@ function layout(n,focus=focusSelect.value,shape=$('maps').dataset.shape){
  maps.scrollLeft=0;maps.scrollTop=0;resizeNavigation();
  broadcast({details:details()});saveTab();followShownModels();renderRunStatus();
 }
-for(const b of document.querySelectorAll('button[data-layout]'))b.onclick=()=>layout(+b.dataset.layout,focusSelect.value,b.dataset.shape);
+for(const b of document.querySelectorAll('button[data-layout]'))b.onclick=()=>{autoRegionalLayout=false;layout(+b.dataset.layout,focusSelect.value,b.dataset.shape);};
 focusSelect.onchange=()=>layout(1);
 
 // sessionStorage hoort bij dit browsertabblad, ook wanneer de browser het uit geheugen haalt.

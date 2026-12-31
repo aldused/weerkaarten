@@ -241,7 +241,8 @@ import {radarScale,radarSources,radarExplanation,estimateReflectivity,dbzFromRat
 import {createFrameCache,preloadPolicy} from './frame-cache.js?v=20261127-kaartbuffer';
 import {elevationLabels,freezingColor,freezingLevels,freezingLegend} from './height-levels.js?v=20261230-tvgetallen';
 import {HOME,mapScale,shownCentre,behindHeader} from './map-view.js?v=20261230-tvgetallen';
-import {regionHome,regionalMapScale,regionalCentre,validRegion,regionBounds,regionContains,zhGeometry} from './regions.js?v=20261231-regio';
+import {zhWater} from './region-water.js?v=20261231-regio-detail';
+import {regionHome,regionalMapScale,regionalCentre,validRegion,regionBounds,regionContains,zhGeometry,regionalPlaceLabels,boxesOverlap} from './regions.js?v=20261231-regio-detail';
 import {noFalseFog,visibilityMinima,visibilityScale,shortMeters,logField,lightNumber} from './visibility-labels.js?v=20261230-tvgetallen';
 import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261230-tvgetallen';
 import {borderLines} from './border-lines.js?v=20261122-bereik';
@@ -549,6 +550,17 @@ function xy(lon,lat){return [width/2+(lon-state.lon)*scale*HORIZONTAL,height/2+(
 function ll(x,y){return [state.lon+(x-width/2)/(scale*HORIZONTAL),state.lat-(y-height/2)/scale];}
 let regionKey='benelux',want=HOME,shown=null,headerSpace=0,narrowHeader=false,videoFrame=false,wordless=false,numberFields=null;
 const covered=(x,y)=>!videoFrame&&behindHeader(x,y,headerSpace,narrowHeader);
+let activePlaceLabels=[];
+const overlapsPlace=(x,y,halfX,halfY)=>activePlaceLabels.some(p=>[p.box,p.dotBox].some(b=>boxesOverlap(b,[x-halfX,y-halfY,x+halfX,y+halfY])));
+function drawRegionPlaces(ctx){
+ ctx.save();ctx.textAlign='left';ctx.textBaseline='middle';ctx.lineJoin='round';
+ for(const p of activePlaceLabels){
+  if(Math.abs(p.ty-p.y)>13){const ex=Math.max(p.box[0]+2,Math.min(p.box[2]-2,p.x)),ey=p.ty>p.y?p.box[1]+1:p.box[3]-1;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(ex,ey);ctx.strokeStyle='#ffffffe0';ctx.lineWidth=2;ctx.stroke();ctx.strokeStyle='#17364c';ctx.lineWidth=.8;ctx.stroke();}
+  ctx.beginPath();ctx.arc(p.x,p.y,2.1,0,Math.PI*2);ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke();ctx.fillStyle='#15364b';ctx.fill();
+  ctx.font='650 '+p.font+'px system-ui';ctx.lineWidth=3;ctx.strokeStyle='#fffffff2';ctx.strokeText(p.name,p.tx,p.ty);ctx.fillStyle='#17364c';ctx.fillText(p.name,p.tx,p.ty);
+ }
+ ctx.restore();
+}
 // Somebody who moved the map since the last fit gave it a new centre.
 function wanted(){
   if(shown&&(state.lon!==shown.lon||state.lat!==shown.lat)||!shown)want={lon:state.lon,lat:state.lat};
@@ -576,7 +588,7 @@ function geom(g,ctx){
   if(g.type==='MultiLineString')for(const p of g.coordinates)line(p);
   if(g.type==='GeometryCollection')for(const p of g.geometries)geom(p,ctx);
 }
-let pathView='',paths=new Map();
+let pathView='',paths=new Map(),waterPath=null,waterView='';
 function featureSet(ctx,key,fill,stroke,lw){
   const view=[width,height,scale,state.lon,state.lat].join('/');
   if(view!==pathView){paths.clear();pathView=view;}
@@ -787,6 +799,7 @@ function pressureLines(ctx,fields){
 function lineLabelText(ctx){
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
   for(const {x,y,level,font} of lineNumbers){
+    if(overlapsPlace(x,y,font*1.5,font*.7))continue;
     ctx.font='800 '+font+'px system-ui';ctx.strokeStyle='#ffffffb8';ctx.lineWidth=3;ctx.strokeText(level,x,y);ctx.fillStyle='#0b1420';ctx.fillText(level,x,y);
   }
 }
@@ -803,7 +816,7 @@ function arrows(ctx,fields){
   if(state.layer==='ws'&&$('values').checked){const {font,spots}=valueGrid();for(const [lon,lat] of spots){const [x,y]=xy(lon,lat);places.push([x,y-font*1.05]);}}
   else for(let y=24;y<height-18;y+=sy)for(let x=sx*.6;x<width-12;x+=sx)places.push([x,y]);
   for(const [x,y] of places){
-    if(x<0||x>width||y<0||y>height)continue;
+    if(x<0||x>width||y<0||y>height||overlapsPlace(x,y,11*markerScale,8*markerScale))continue;
     const [i,j]=gridPoint(...ll(x,y));if(i<0||j<0||i>grid.w-1||j>grid.h-1)continue;
     const u=bilinear(fields.u,i,j),v=bilinear(fields.v,i,j), speed=Math.hypot(u,v);
     if(!Number.isFinite(speed)||speed<(composite ? .6 : 1))continue;
@@ -845,6 +858,7 @@ function mapHeightLabels(ctx,fields){
  for(const p of valueAnchors){
   const [x,y]=xy(p.lon,p.lat),[i,j]=gridPoint(p.lon,p.lat);
   if(x<45||x>width-45||y<55||y>height-35||i<0||j<0||i>grid.w-1||j>grid.h-1||marked.some(([a,b])=>Math.abs(x-a)<font*5&&Math.abs(y-b)<font*3))continue;
+  if(overlapsPlace(x,y+font*.6,font*2,font*1.5))continue;
   const labels=elevationLabels(layerValue(fields,'frz',i,j));
   if(!labels)continue;
   marked.push([x,y]);count++;
@@ -861,7 +875,7 @@ function cloudLabels(ctx,fields){
  ctx.font='700 '+font+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
  for(const [lon,lat] of spots){
   const [x,y]=xy(lon,lat),[i,j]=gridPoint(lon,lat);
-  if(x<16||x>width-16||y<14+font||covered(x,y-font)||y>height-10-font*1.7)continue;
+  if(x<16||x>width-16||y<14+font||covered(x,y-font)||y>height-10-font*1.7||overlapsPlace(x,y,font*1.45,font*1.8))continue;
   const values=[fields.cloudHigh,fields.cloudMiddle,fields.cloudLow].map(field=>bilinear(field,i,j));if(!values.every(Number.isFinite))continue;
   count++;
   (lowFirst?[2,1,0]:[0,1,2]).forEach((n,row)=>{const text=num(values[n]),yy=y+(row-1)*font*1.05;ctx.strokeStyle='#fffffff0';ctx.lineWidth=3.2;ctx.strokeText(text,x,yy);ctx.fillStyle=labelColors[n];ctx.fillText(text,x,yy);});
@@ -874,10 +888,11 @@ function cloudLabels(ctx,fields){
 const gridLayers=new Set(['rate','rainNow','ptot','snow1','snow3','snowSum','t2m','td2m','rh','cape','windchill','t850','t500','ws','gust','gustMax','vis','cloudBase','cloudTotal','cloudHigh','cloudMiddle','cloudLow']);
 const wetFrom={rate:.3,rainNow:.5,ptot:.3,snow1:.5,snow3:.5,snowSum:.5};
 function valueGrid(spaceX,spaceY){
-  const layer=state.layer,wet=wetFrom[layer],wind=layer==='ws',short=logLayers.has(layer),font=Math.round(clamp(12+(scale-170)/70,12,17));
+  const layer=state.layer,wet=wetFrom[layer],wind=layer==='ws',short=logLayers.has(layer),regional=regionKey==='zh',font=Math.round(regional?clamp(12+(scale-170)/150,12,15):clamp(12+(scale-170)/70,12,17));
   const area={west:grid.lon0,north:grid.lat0,east:grid.lon0+(grid.w-1)*grid.dx,south:grid.lat0+(grid.h-1)*grid.dy};
   if(regionKey==='zh'){const b=regionBounds.zh,[w,n]=ll(0,0),[e,s]=ll(width,height);area.west=Math.max(area.west,w,b.west);area.east=Math.min(area.east,e,b.east);area.north=Math.min(area.north,n,b.north);area.south=Math.max(area.south,s,b.south);}
-  return {font,spots:gridSpots(area,scale*HORIZONTAL,scale,font*(spaceX||(wet?3.1:short?3.9:3.5)),font*(spaceY||(wind?3.6:wet?2.2:2.6)))};
+  const sx=font*(spaceX||(wet?3.1:short?3.9:regional?3.05:3.5)),sy=font*(spaceY||(wind?3.6:wet?2.2:2.6));
+  return {font,spots:gridSpots(area,scale*HORIZONTAL,scale,regional?Math.max(sx,Math.abs(grid.dx)*scale*HORIZONTAL):sx,regional?Math.max(sy,Math.abs(grid.dy)*scale):sy)};
 }
 function gridLabels(ctx,fields){
   const layer=state.layer,regional=regionKey==='zh',wet=regional&&['rate','rainNow','ptot'].includes(layer)?.1:wetFrom[layer],{font,spots}=valueGrid();
@@ -894,6 +909,7 @@ function gridLabels(ctx,fields){
     if(!Number.isFinite(value)||(wet&&value<wet))continue;
     const text=layer==='ws'?toWind(value,false,true):regional&&layer==='t2m'?num(value,1):regional&&['rate','rainNow','ptot'].includes(layer)?num(value,value<10?1:0):layer==='vis'&&value<100?'<100':ceiling&&value>=5000?'≥5k':logLayers.has(layer)?shortMeters(value):wet&&wet<.5?num(value,value<.95?1:0):num(value);
     const half=ctx.measureText(text).width/2+2;
+    if(overlapsPlace(x,y,half,font*.65))continue;
     if(taken.some(t=>x+half>t[0]&&x-half<t[2]&&y+font*.6>t[1]&&y-font*.6<t[3]))continue;
     if(minimum!==undefined)taken.push([x-half-4,y-font*.8,x+half+4,y+font*.8]);
     // White numbers on open land or sea, in dark fog and on red gusts, dark ones on cloud.
@@ -935,6 +951,7 @@ function cityLabels(ctx,fields){
     const label=state.layer==='sunTotal'?num(value,1)+' u':text;
     ctx.font='750 '+font+'px system-ui';
     const half=ctx.measureText(label).width/2+6;
+    if(overlapsPlace(x,y+(composite?font*.5:0),half,composite?font*1.25:font*.65))continue;
     if(x<half||x>width-half||marked.some(([a,b,h])=>
       Math.abs(x-a)<Math.max(minX,half+h+(extraSpacing?8:0))&&Math.abs(y-b)<minY))continue;
     marked.push([x,y,half]);
@@ -950,13 +967,14 @@ function cityLabels(ctx,fields){
     }else spoken.push(label);
   }
   canvas.dataset.valueCount=String(spoken.length);
-  canvas.setAttribute('aria-label','Weerkaart '+titles[state.layer]+(state.layer==='ws'?' in '+meanWindUnitLabel(meanWindUnit()):'')+'. '+spoken.length+' lokale waarden zonder plaatsnamen. '+(composite?'Temperatuur in graden Celsius en neerslag in millimeter per uur. ':state.layer==='ptypeMap'?'Neerslag in millimeter per uur. ':'')+'Pijltjes kiezen een tijdstap. Plus en min zoomen.');
+  canvas.setAttribute('aria-label','Weerkaart '+titles[state.layer]+(state.layer==='ws'?' in '+meanWindUnitLabel(meanWindUnit()):'')+'. '+spoken.length+' lokale waarden. '+(composite?'Temperatuur in graden Celsius en neerslag in millimeter per uur. ':state.layer==='ptypeMap'?'Neerslag in millimeter per uur. ':'')+'Pijltjes kiezen een tijdstap. Plus en min zoomen.');
 }
 
 function render(ctx,fields){
   ctx.setTransform(dpr,0,0,dpr,0,0);
   const map=baseMapFor(state.layer);
   const localBounds=regionBounds[regionKey];
+  activePlaceLabels=wordless?[]:regionalPlaceLabels(regionKey,xy,(name,font)=>{ctx.save();ctx.font='650 '+font+'px system-ui';const w=ctx.measureText(name).width;ctx.restore();return w;},{width,height,covered});
   if(localBounds){
     // Letterbox unused pane area instead of showing the rest of the country.
     // Clean borders and weather values are clipped to the selected regional extent.
@@ -979,6 +997,12 @@ function render(ctx,fields){
   }
   // Geographic ink sits above every weather fill.
   baseLines(ctx,map);
+  if(regionKey==='zh'){
+    const view=[width,height,scale,state.lon,state.lat].join('/');
+    if(waterView!==view||!waterPath){waterPath=new Path2D();geom(zhWater,waterPath);waterView=view;}
+    // Dual-stroked water edges remain legible on all weather palettes without recolouring values.
+    ctx.save();ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle='#ffffff80';ctx.lineWidth=1.35;ctx.stroke(waterPath);ctx.strokeStyle='#244e6888';ctx.lineWidth=.65;ctx.stroke(waterPath);ctx.restore();
+  }
   if(regionKey==='zh'&&$('province').checked){ctx.save();ctx.beginPath();geom(zhGeometry,ctx);ctx.strokeStyle='#ffffffe0';ctx.lineWidth=2.8;ctx.stroke();ctx.strokeStyle='#184461';ctx.lineWidth=1.25;ctx.stroke();ctx.restore();}
   if(state.layer==='weather'&&$('pressure').checked&&fields?.msl){
     contours(ctx,fields.msl,Array.from({length:30},(_,i)=>944+4*i),'#28334ec8',1.1);
@@ -989,7 +1013,7 @@ function render(ctx,fields){
   if(!wordless)cityLabels(ctx,numberFields||fields);
   if(windFills.has(state.layer)&&!wordless)lineLabelText(ctx);
   const isCloudMap=['weather','clouds','cloudTotal','cloudLowFirst','cloudRgb','cloudHigh','cloudMiddle','cloudLow','cloudBase','ws','gust','gustMax','wind100','wind300','windDir','rate','rainNow','radar','ptot'].includes(state.layer);
-  if(parent===window&&!isCloudMap&&(state.layer==='windDir'||!$('values').checked)){
+  if(regionKey==='benelux'&&parent===window&&!isCloudMap&&(state.layer==='windDir'||!$('values').checked)){
     const labels=['Rotterdam','Amsterdam','Groningen','Leeuwarden','Den Haag','Den Helder','Zwolle','Enschede','Utrecht','Arnhem','Eindhoven','Maastricht','Antwerpen','Brussel','Middelburg','Gent','Osnabrück','Münster','Bremen','Norwich'];
     const extraPlaces={'Den Haag':[4.30,52.08],'Osnabrück':[8.05,52.28],'Münster':[7.63,51.96],'Bremen':[8.80,53.08],'Norwich':[1.30,52.63]};
     if(state.zoom>=1.25)labels.push('Dordrecht','Gorinchem','Apeldoorn','De Bilt','Hoek van Holland','Breda','Nijmegen','Venlo','Alkmaar','Hoorn','Assen','Emmen','Lelystad','Barendrecht','Ridderkerk');
@@ -1004,6 +1028,8 @@ function render(ctx,fields){
       ctx.strokeStyle='#f6fbfff5';ctx.lineWidth=4;ctx.strokeText(n,x+6,y);ctx.fillStyle='#18334a';ctx.fillText(n,x+6,y);
     }
   }
+  drawRegionPlaces(ctx);
+  if(activePlaceLabels.length){ctx.canvas.setAttribute('aria-label',(ctx.canvas.getAttribute('aria-label')||'Regionale weerkaart')+' Plaatsnamen: '+activePlaceLabels.map(p=>p.name).join(', ')+'.');}
   selectedMark(ctx);
   if(localBounds)ctx.restore();
 }
