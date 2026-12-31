@@ -85,7 +85,7 @@ export function precipitationLegend(modelKey, step, regional, filled = false) {
   }
   if (modelKey === 'arome') {
     return step.ptypeSource === 'arome-hydrometeor-hour'
-      ? {types: [1, 2, 4, 9, 8], description: 'AROME: neerslagtype uit afzonderlijke hoeveelheden regen, sneeuw en korrelhagel in het voorgaande uur; mix betekent regen en natte sneeuw samen; korrelhagel heeft een eigen kleur.' + extra}
+      ? {types: [1, 2, 4, 9, 8], description: 'AROME: neerslagtype uit uursommen regen, sneeuw en graupel. In weinig onstabiele neerslag met een geschatte natteboltemperatuur rond het vriespunt wordt regen met graupel als smeltende mengvorm geduid; echte korrelhagel blijft apart. Dit is een meteorologische diagnose, geen afzonderlijk berekend natte-sneeuwveld.' + extra}
       : {types: missing, description: (prefix || 'Berekende neerslag; ') + 'de AROME-bron bevat nog geen afzonderlijk neerslagtype.' + extra};
   }
   if (regional) {

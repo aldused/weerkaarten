@@ -155,7 +155,7 @@ def write_bin(path, arrays):
 # Ignore trace components below 0.02 mm or 10% of the total to avoid
 # classifying numerical packing noise or very small admixtures as a mix.
 PHASE_KIND = 'arome-hydrometeor-hour'
-def precipitation_phase(rain, snow, graupel, total):
+def precipitation_phase(rain, snow, graupel, total, temperature=None, dewpoint=None, cape=None):
     rain, snow, graupel, total = np.broadcast_arrays(rain, snow, graupel, total)
     valid = np.isfinite(rain) & np.isfinite(snow) & np.isfinite(graupel) & np.isfinite(total)
     wet = valid & (total >= .045)
@@ -167,6 +167,17 @@ def precipitation_phase(rain, snow, graupel, total):
     r, s, g = rain >= threshold, snow >= threshold, graupel >= threshold
     kind[wet & r & g & ~s] = 9
     kind[wet & r & s] = 4
+    # Graupel is a microphysical mass, not a finished surface-weather code.
+    # In a weakly unstable, near-freezing rainy zone, a meaningful mixture of
+    # liquid rain and graupel is a diagnostic of partly melting precipitation.
+    # Keep truly graupel-only and convective cases distinct; no diagnosis if
+    # a thermodynamic field is absent. Original amounts never change.
+    if temperature is not None and dewpoint is not None and cape is not None:
+        t, td, instability = np.broadcast_arrays(temperature, dewpoint, cape)
+        wb = t - np.maximum(t - td, 0) / 3  # wet-bulb estimate
+        melting = (np.isfinite(wb) & np.isfinite(instability) &
+                   (instability >= 0) & (instability <= 75) & (wb >= -.5) & (wb <= 3))
+        kind[wet & r & g & melting] = 4
     return kind
 
 def write_phase_bin(path, phase):
@@ -181,7 +192,8 @@ def phase_metadata(run):
     return dict(file=f'arome-native/{run:%Y%m%d%H}/arome_native_data_ptype.bin',
                 components=1,scale=1,power=1,kind=PHASE_KIND,
                 label='Neerslagtype over voorgaand uur',
-                source='AROME HD afzonderlijke uursommen regen, sneeuw en korrelhagel (water-equivalent)')
+                classification='arome-frontal-melt-v2',
+                source='AROME HD uursommen regen, sneeuw en graupel (water-equivalent); mengvorm bij lage CAPE en geschatte natteboltemperatuur nabij nul')
 
 def build(run,raw,out,workers):
     jobs=[]
@@ -218,7 +230,7 @@ def build(run,raw,out,workers):
             if not np.isfinite(fields[key][1:,iy,ix]).all():raise ValueError(f'{city}: onvolledig veld {key}')
     total=fields['rain_cumul']+fields['snow_cumul']+fields['graupel_cumul']
     precip=hourly_accumulation(total)
-    phase=precipitation_phase(*(hourly_accumulation(fields[k]) for k in ('rain_cumul','snow_cumul','graupel_cumul')),precip)
+    phase=precipitation_phase(*(hourly_accumulation(fields[k]) for k in ('rain_cumul','snow_cumul','graupel_cumul')),precip,fields['temp'],dewpoint(fields['temp'],fields['rv']),fields['cape'])
     # Native packed cumulative solar energy has sub-0.25 W/m² rounding differences.
     radiation=hourly_accumulation(fields['solar_cumul'],3600,tolerance=.25)
     td=dewpoint(fields['temp'],fields['rv'])
@@ -282,6 +294,13 @@ def backfill_phase(run, raw, out, meta):
     if struct.unpack('<HHHH',header[:8]) != (len(LATS),len(LONS),51,1) or header[8]!=0:
         raise ValueError('Onverwacht AROME-neerslagbestand')
     total=np.memmap(total_path,dtype='<f4',mode='r',offset=16,shape=(51,len(LATS),len(LONS)))
+    def field(name):
+        path=out/f'arome_native_data_{name}.bin'
+        with path.open('rb') as f:header=f.read(16)
+        if struct.unpack('<HHHH',header[:8]) != (len(LATS),len(LONS),51,1) or header[8]!=0:
+            raise ValueError(f'Onverwacht AROME-veld {name}')
+        return np.memmap(path,dtype='<f4',mode='r',offset=16,shape=total.shape)
+    temperature,td,cape=map(field,('temp','dauwpunt','cape'))
     def parts(h):
         result={}
         with (raw/f'001-SP2-{h:02d}H.grib2').open('rb') as f:
@@ -305,7 +324,7 @@ def backfill_phase(run, raw, out, meta):
         summed=np.maximum((cur['rain']+cur['snow']+cur['graupel'])-(prev['rain']+prev['snow']+prev['graupel']),0)
         if not np.allclose(summed,total[h-1],atol=1e-5,equal_nan=True):
             raise ValueError(f'AROME type en bestaande neerslagsom komen niet overeen +{h}')
-        phase[h-1]=precipitation_phase(*(np.maximum(d,0) for d in diff),total[h-1])
+        phase[h-1]=precipitation_phase(*(np.maximum(d,0) for d in diff),total[h-1],temperature[h-1],td[h-1],cape[h-1])
         prev=cur
     temp=phase_path.with_suffix('.tmp')
     write_phase_bin(temp,phase)
