@@ -33,3 +33,12 @@ export const beaufortColors=['#f9fbfc','#e3ecf4','#cadef0','#a2d1e1','#8bceaf','
 // legend of the 100 m map (limits 1.6 to 32.7 m/s). White from force 9 on.
 export const windForceMarks=[1.6,3.4,5.5,8,10.8,13.9,17.2,20.8,24.5,28.5,32.7].map((ms,i)=>({text:String(i+2),at:ms*3.6/150,light:i+2>=9}));
 export const windBandIndex=(value,step,count)=>Math.max(0,Math.min(count-1,Math.floor(value/step)));
+
+// Same physical speed bins for both continuous wind maps; only the displayed
+// units change. The native loader already supplies km/u, so divide once.
+export const meanWindMsTicks=meanWindTicks.map(t=>(t.startsWith('≥')?'≥':'')+Number((Number(t.replace('≥',''))/3.6).toFixed(1)).toLocaleString('nl-NL'));
+export const meanWindUnits={bft:'Bft',ms:'m/s',kmh:'km/u'};
+export const meanWindUnitLabel=unit=>meanWindUnits[unit]||meanWindUnits.bft;
+export const meanWindDisplay=(kmh,unit)=>unit==='ms'?kmh/3.6:kmh;
+export const meanWindMenuValue=unit=>unit==='ms'?'wsMs':unit==='kmh'?'wsKmh':'ws';
+export const meanWindMenuUnit=value=>({ws:'bft',wsMs:'ms',wsKmh:'kmh'})[value]||null;

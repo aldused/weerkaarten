@@ -63,7 +63,7 @@ import {significantTicks,significantSwatch,significantShades} from './significan
 const isRainLayer=layer=>['rate','rateQuarter','rainNow','radar','ptot','snow1','snow3','snowSum'].includes(layer);
 const rainWindowHours=()=>Number($('rain-window').value);
 const catalogModeFor=layer=>layer==='ptot'&&isShortSum(rainWindowHours())?'rain':['weather','ptypeMap'].includes(layer)?'significant':layer==='rate'?'rain':layer==='rateQuarter'?'rainQuarter':isMoment(layer)||isWindExtra(layer)?layer:layer==='ptot'?'rainSum':layer==='gust'?'gust':isWindLayer(layer)?'wind':layer==='radar'?'radar':layer==='cloudBase'?'cloudbase':layer==='cloudTotal'?'cloudtotal':isCloudLayer(layer)?'clouds':isScalarMode(layer)?layer:'standard';
-import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors,jetColors,jetMarks,windForceMarks} from './wind-colors.js?v=20261230-tvgetallen';
+import {meanWindColors,meanWindTicks,gustColors,gustTicks,beaufortColors,jetColors,jetMarks,windForceMarks,meanWindMsTicks,meanWindUnitLabel,meanWindMenuValue,meanWindMenuUnit} from './wind-colors.js?v=20261231-windeenheden';
 import {QUARTER,hasQuarters,quarterExplanation,quarterTimes,sourceTime,leadText} from './quarter.js?v=20261230-tvgetallen';
 import {isShortSum} from './rain-sum.js?v=20261230-tvgetallen';
 const layers={cloudBase:'Wolkenbasis',clouds:'Bewolking H/M/L',cloudTotal:'Totale bewolking',cloudLowFirst:'Bewolking L/M/H',cloudRgb:'Wolkenlagen (RGB)',cloudHigh:'Hoge bewolking',cloudMiddle:'Middelbare bewolking',cloudLow:'Lage bewolking',vis:'Zicht',td2m:'Dauwpunt',rh:'Luchtvochtigheid',cape:'CAPE',windchill:'Gevoelstemperatuur',rate:'Neerslag',rateQuarter:'Neerslag per kwartier',rainNow:'Neerslag, moment',radar:'Gesimuleerde radar',weather:'Significant weer',t2m:'Temperatuur',ws:'Windkracht',windDir:'Windrichting',gust:'Windstoten',gustMax:'Hoogste windstoot sinds modelstart',wind100:'Wind op 100 m',wind300:'Wind op 300 hPa',ptot:'Neerslagsom',ptypeMap:'Neerslagtype',t850:'Temperatuur 850 hPa',t500:'Temperatuur 500 hPa',frz:'0 °C-niveau',sdep:'Sneeuwhoogte',snow1:'Sneeuwval 1 uur',snow3:'Sneeuwval 3 uur',snowSum:'Sneeuwval sinds modelstart',sun:'Zonduur',sunTotal:'Zonuren · dagsom'};
@@ -80,7 +80,7 @@ const pointInfoStorage='weerlab.vierluik.point-info.v1';
 try{$('point-info').checked=localStorage.getItem(pointInfoStorage)==='1';}catch{}
 // AROME has gaps north of 55.08. With that map open, all maps stop there together.
 const northLimit=()=>shownModels().includes('arome')?55.05:55.95;
-const details=()=>({northLimit:northLimit(),headerSpace:$('maps').dataset.layout==='4'?42:0,narrowHeader:$('maps').dataset.shape==='grid'&&matchMedia('(min-width: 700px)').matches,pointInfo:$('point-info').checked,values:$('show-values').checked,province:$('provinces').checked,direction:$('arrows').checked,pressure:$('pressure').checked,fog:$('fog').checked,windKmh:$('wind-style').value==='kmh',radarCells:$('radar-style').value==='cells',quad:$('maps').dataset.layout==='4'});
+const details=()=>({northLimit:northLimit(),headerSpace:$('maps').dataset.layout==='4'?42:0,narrowHeader:$('maps').dataset.shape==='grid'&&matchMedia('(min-width: 700px)').matches,pointInfo:$('point-info').checked,values:$('show-values').checked,province:$('provinces').checked,direction:$('arrows').checked,pressure:$('pressure').checked,fog:$('fog').checked,windKmh:$('wind-style').value!=='bft',windMs:$('wind-style').value==='ms',radarCells:$('radar-style').value==='cells',quad:$('maps').dataset.layout==='4'});
 const actualLegends = new Map();
 let lastLegend;
 const policy=()=>preloadPolicy(navigator.connection,navigator.deviceMemory,matchMedia('(max-width: 700px)').matches);
@@ -279,7 +279,7 @@ function updatePresentedCard(index,selection,result){
    layer==='rateQuarter'?result.rainSourceHours>1?' · '+result.rainSourceHours+'-uursbron':(selection.feed.quarter?' · kwartier ':' · heel uur ')+timeFormatter.format(selection.time-(selection.feed.quarter?QUARTER:HOUR))+'–'+timeFormatter.format(selection.time):
    layer==='radar'&&result.radarKind?' · '+radarSources[result.radarKind]:
    baseKind==='ukv_cbh'?' · ≥2,5 oktas':['weather','rate'].includes(layer)&&result.rainSourceHours>1?' · '+result.rainSourceHours+'-uursbron':period?` · ${period} uur`:layer==='sun'&&result.sunSourceHours>1?' · uurgemiddelde':layer==='ptot'&&result.rainEstimated?' · tijdvak geschat':'')+(result.rainGaps?' · donker gestreept: geen gegevens':'');
- card.querySelector('.layer-unit').textContent=layer==='ws'&&$('wind-style').value==='kmh'?'km/u':units[layer];
+ card.querySelector('.layer-unit').textContent=layer==='ws'?meanWindUnitLabel($('wind-style').value):units[layer];
  card.dataset.sourceLabel=!!result.rainGaps||(layer==='vis'&&result.visibilityKind==='estimated')||(layer==='ptot'&&result.rainEstimated)||layer==='radar'||layer==='rateQuarter'||moment&&result.available||['weather','rate'].includes(layer)&&result.rainSourceHours>1||!!period||!!baseKind||layer==='sun'&&result.sunSourceHours>1?'yes':'no';
  card.querySelector('.lead-time').textContent=result.ready?leadText(selection.time-run):'';
  if(!card.classList.contains('focused'))card.querySelector('.card-expand').setAttribute('aria-label',`${d.name} vergroten`);
@@ -415,7 +415,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261230-tvgetallen';
+const MAP_URL='map.html?v=20261231-windeenheden';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -601,7 +601,7 @@ function endNote({model,feed,time}){
 
 function syncLayerSelect(){
  const select=$('layer-select');
- select.value=state.layer==='ptot'?'ptot'+$('rain-window').value:state.layer;
+ select.value=state.layer==='ptot'?'ptot'+$('rain-window').value:state.layer==='ws'?meanWindMenuValue($('wind-style').value):state.layer;
  const cloud=isCloudLayer(state.layer)||state.layer==='cloudBase';
  document.querySelectorAll('button[data-cloud-comparison]').forEach(b=>b.hidden=!cloud);
  const quick=!!document.querySelector(`button[data-quick="${state.layer}"]`);
@@ -616,7 +616,16 @@ function syncLayerSelect(){
 function setRainWindow(hours){
  $('rain-window').value=hours;syncLayerSelect();stop();cancelWarm();loadLayer();
 }
+function setMeanWindUnit(unit){
+ $('wind-style').value=unit;
+ // Update each already-loaded map before a new frame can be prepared.
+ for(const frame of document.querySelectorAll('.map-card iframe'))frame.contentWindow?.setVierluikOptions?.(details());
+ if(state.layer!=='ws'){setLayer('ws');return;}
+ syncLayerControls();renderLegend();saveTab();
+ for(const card of document.querySelectorAll('.map-card'))card.querySelector('.layer-unit').textContent=meanWindUnitLabel(unit);
+}
 function selectMenuLayer(value){
+ const unit=meanWindMenuUnit(value);if(unit){setMeanWindUnit(unit);return;}
  const match=/^ptot(0|1|3|6|12|24)$/.exec(value);
  if(!match){setLayer(value);return;}
  if(state.layer==='ptot'){setRainWindow(match[1]);return;}
@@ -628,8 +637,9 @@ function syncLayerControls(){
  $('radar-style-label').hidden=!['radar','rate','rateQuarter','rainNow','weather','ptot','snow1','snow3','snowSum'].includes(layer);
  $('wind-style-label').hidden=layer!=='ws';
  $('rain-window-label').hidden=layer!=='ptot';
- document.querySelectorAll('button[data-quick]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.quick===layer)));
- $('values-explanation').textContent=['weather','ptypeMap'].includes(layer)?'Temperatuur °C · neerslag mm/u':layers[layer]+' · '+units[layer];
+ document.querySelectorAll('button[data-quick]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.quick===layer&&(layer!=='ws'||$('wind-style').value==='bft'))));
+ document.querySelectorAll('button[data-wind-choice]').forEach(b=>{b.hidden=layer!=='ws';b.setAttribute('aria-pressed',String(layer==='ws'&&b.dataset.windChoice===$('wind-style').value));});
+ $('values-explanation').textContent=['weather','ptypeMap'].includes(layer)?'Temperatuur °C · neerslag mm/u':(layer==='ws'&&$('wind-style').value!=='bft'?'Windsnelheid':layers[layer])+' · '+(layer==='ws'?meanWindUnitLabel($('wind-style').value):units[layer]);
 }
 function setLayer(layer){
  if(!layers[layer]||layer===state.layer)return;
@@ -681,7 +691,7 @@ const rainIntensityColors=significantShades[1].map(color=>`rgb(${color.join(',')
 
 function renderLegend(){
  const layer=presented?.selections[0].shown||state.layer;
- $('legend-title').textContent=layers[layer];let html='';
+ $('legend-title').textContent=layer==='ws'&&$('wind-style').value!=='bft'?'Windsnelheid':layers[layer];let html='';
  switch(layer){
  case 'cloudBase':html=heightScale('Boven de grond · m / ft · wit: geen wolkenbasis',cloudBaseScale.legend,cloudBaseLevels,heightLabels,true);break;
  case 'cloudRgb':
@@ -706,7 +716,7 @@ function renderLegend(){
  case 'td2m':case 'windchill':case 't2m':case 't850':case 't500':{const legend=temperatureLegend(layer);html=scale(layers[layer]+' · °C',legend.colors,legend.ticks,true);break;}
  case 'cape':html=scale('CAPE · J/kg',capeLegend.colors,capeLegend.ticks,true);break;
  case 'rh':html=scale('Relatieve luchtvochtigheid op 2 m · %',humidityLegend.colors,humidityLegend.ticks,true);break;
- case 'ws':if($('wind-style').value==='kmh'){html=scale('Gemiddelde wind op 10 m · km/u',meanWindColors,meanWindTicks,true);break;}html=scale('Windkracht · Bft',beaufortColors,Array.from({length:13},(_,i)=>String(i)));break;
+ case 'ws':if($('wind-style').value!=='bft'){html=scale('Gemiddelde wind op 10 m · '+meanWindUnitLabel($('wind-style').value),meanWindColors,$('wind-style').value==='ms'?meanWindMsTicks:meanWindTicks,true);break;}html=scale('Windkracht · Bft',beaufortColors,Array.from({length:13},(_,i)=>String(i)));break;
  case 'windDir':html='<div class="wind-key">Pijlen wijzen met de wind mee. Plaatswaarde: richting waar de wind vandaan komt, in graden en windstreek.</div>';break;
  case 'gustMax':html=scale('Hoogste windstoot sinds de modelstart · km/u',gustColors,gustTicks,true);break;
  case 'wind100':html=scale('Wind op 100 m · Bft in de balk, km/u eronder',meanWindColors,meanWindTicks,true,windForceMarks);break;
@@ -796,7 +806,8 @@ phone.addEventListener('change',positionNavigation);
 positionNavigation();
 $('layer-select').onchange=e=>selectMenuLayer(e.target.value);
 $('rain-window').onchange=e=>setRainWindow(e.target.value);
- document.querySelectorAll('button[data-quick]').forEach(b=>b.onclick=()=>setLayer(b.dataset.quick));
+ document.querySelectorAll('button[data-quick]').forEach(b=>b.onclick=()=>b.dataset.quick==='ws'?setMeanWindUnit('bft'):setLayer(b.dataset.quick));
+ document.querySelectorAll('button[data-wind-choice]').forEach(b=>b.onclick=()=>setMeanWindUnit(b.dataset.windChoice));
  $('radar-style').onchange=()=>broadcast({details:details()});$('show-values').onchange=()=>broadcast({details:details()});
 $('prev').onclick=()=>{stop();setTime(state.index-1);};$('next').onclick=()=>{stop();setTime(state.index+1);};$('time-slider').oninput=e=>{stop();setTime(e.target.value,{debounce:33});};$('play').onclick=togglePlay;$('speed').onchange=()=>{if(state.playing&&animation)scheduleNext();};
 $('zoomout').onclick=()=>broadcast({zoom:1/1.25});$('zoomin').onclick=()=>broadcast({zoom:1.25});$('reset').onclick=()=>broadcast({reset:true});
@@ -811,7 +822,7 @@ $('sync').onclick=()=>{
  saveTab();
  showToast(state.sync?'Zoomen en verschuiven zijn gekoppeld.':'Elke kaart kan nu afzonderlijk worden verschoven.');
 };
-$('wind-style').onchange=()=>{broadcast({details:details()});renderLegend();};
+$('wind-style').onchange=()=>setMeanWindUnit($('wind-style').value);
 $('settings').onclick=()=>$('options-dialog').showModal();['provinces','arrows','pressure','fog'].forEach(id=>$(id).onchange=()=>broadcast({details:details()}));
 $('point-info').onchange=()=>{
  try{localStorage.setItem(pointInfoStorage,$('point-info').checked?'1':'0');}catch{}
@@ -877,7 +888,7 @@ $('video-start').onclick=async()=>{
  }finally{fields.forEach(id=>$(id).disabled=false);canvas.width=canvas.height=0;}
 };
 $('fullscreen').onclick=async()=>{if(parent!==window){parent.postMessage({type:'weerlab-fullscreen-toggle'},location.origin);return;}try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{showToast('Gebruik de beeldvullende modus van je browser.');}};
-const comparisonInfo='<p>Zonuren telt de zonduur in Nederlandse tijd op tot het gekozen uur. Op een dag met beperkte dekking begint de som op het eerste tijdstip dat alle gekozen runs bestrijken. Een deel van een meeruursvak wordt naar tijdsduur meegerekend op basis van het gemiddelde van dat vak.</p><p>Wolkenbasis wordt getoond in meters en voeten boven de grond. ICON-D2 toont ceiling bij meer dan 50% laagbedekking; UKV de basis vanaf 2,5 oktas. De eigen bronrun staat boven de kaart. Diagnosecodes en de bovengrenswaarde 20.000 m worden zonder hoogte weergegeven. Wit betekent dat het model geen wolkenbasis geeft; mist is daarbij niet uitgesloten. ICON-EU gebruikt de ceiling van DWD. AROME en GFS leveren hier geen wolkenbasis.</p><p>Wolkenlagen (RGB) mengt lage bewolking in rood, middelbare in groen en hoge in blauw. Helder is zwart, drie volledig bewolkte lagen zijn wit. De helderheid van lage en middelhoge percentages is versterkt voor beter zicht op dunne wolkenvelden; de getallen blijven de echte bronpercentages.</p><p>Bewolking H/M/L gebruikt de afzonderlijke bronvelden: hoog in blauw, midden in geel en laag in rood. De drie percentages staan als H/M/L op vaste locaties. Kies Hoge, Middelbare of Lage bewolking om één laag los te bekijken. Deze kaarten gebruiken de nieuwste wolkenrun en het aangeleverde wolkenrooster. Bij HARMONIE wordt de volledige resolutie gebruikt als de verbinding en het geheugen dit toelaten; anders het standaardrooster. Bij overlappende lagen blijft ook hoge en middelbare bewolking zichtbaar. Bewolking L/M/H toont dezelfde bronvelden van onderaf: lage bewolking heeft voorrang in de kleurweergave, dan de middelbare en ten slotte de hoge. De run en werkelijke roosterafstand staan boven iedere kaart. ECMWF-tussenuren zijn geïnterpoleerd.</p><p>Extra modellen: AROME HD 1.3 (Météo-France, Licence Ouverte 2.0) en UKMO UKV 2 km (British Crown copyright, Met Office, CC BY-SA 4.0). Bronvelden worden naar hetzelfde kaartrooster als de overige modellen vertaald. UKV gebruikt schermtemperatuur op 1,5 meter. AROME levert geen zichtveld aan; ook andere ontbrekende bronlagen krijgen een melding.</p><p>GFS gebruikt NOAA-data op 0,25°. ICON-EU gebruikt DWD-data op het Europese rooster van circa 7 km. Voor ICON-EU worden velden met drie-uurlijkse stappen na +78 uur per uur geïnterpoleerd. De neerslag uit een drie-uursvak wordt daarbij gelijk over de uren verdeeld.</p><p>De compacte bediening geeft de kaarten meer ruimte. Bij significant weer staan temperatuur en neerslag als getallen op vaste locaties; bij andere kaartlagen zie je de waarde van die laag. De uurknoppen onder de slider werken zoals in het oude vierluik.</p><p>De kaarten tonen scherpere kustlijnen, water en provinciegrenzen, zonder plaatsnamen. Temperatuur, dauwpunt, gevoelstemperatuur en zicht gebruiken waar mogelijk de originele bronvelden. Ook wolkenbasis, sneeuwhoogte en zonduur zijn verfijnd. De kaartkop vermeldt het aangeleverde rooster; standaard betekent een weergaverooster. Ontbrekende waarden blijven herkenbaar gearceerd. Gevoelstemperatuur blijft beperkt tot het JAG/TI-bereik. Kies bij neerslag tussen vloeiende kleuren en rastercellen. Dit verandert alleen de weergave, niet het modelrooster. Neerslagintensiteit, neerslagsommen en modelradar gebruiken waar beschikbaar het originele fijnere neerslagrooster; de opgegeven roosterafstand is de werkelijke bronafstand. Ook ECMWF gebruikt waar beschikbaar het originele volledige 0,1°-raster, met behoud van dezelfde modelrun, meeruursvakken en bestaande tussenuren. De radarkaart is een modelverwachting, geen waargenomen radar. Neerslagtype behoudt de oorspronkelijke modelcodes, zonder extra verzonnen detail. Bij Wind kies je tussen Beaufort en detailklassen van 2,5 km/u. Wind en windstoten gebruiken voor HARMONIE waar beschikbaar de volle modelresolutie; ICON-D2/RUC het aangeleverde windrooster. In de kaartkop staat de werkelijke roosterafstand. ECMWF behoudt de oorspronkelijke 0,1°-gegevens en de bestaande tijdvakberekening van windstoten. De vaste windstootschaal onderscheidt 75 km/u en hogere uitschieters; de kleuren zijn geen officiële waarschuwing.</p><p>Dit vierluik haalt bij openen de nieuwste modelruns op en controleert elke 90 seconden opnieuw zolang de pagina zichtbaar is. De tijdbalk past zich vanzelf aan de modellen in beeld aan: hij loopt door zolang er minstens twee te vergelijken zijn, en bij één kaart zo ver als dat model gaat. Is een model eerder afgelopen, dan blijft die kaart leeg en staat erbij tot wanneer het loopt. Bij een tijdelijke storing blijven reeds geladen kaarten staan en wordt de fout vermeld. ECMWF-velden tussen bronstappen worden volgens de bestaande kaartcode geïnterpoleerd.</p><p>Alle kaarten volgen dezelfde lokale tijd. De modelruns en verwachtingstermijnen kunnen verschillen. Het vierluik houdt alle vier de kaarten op één rij. Op een smal scherm schuif je zijwaarts of spring je met de modelknoppen naar een andere kaart. Dezelfde tijd geldt voor alle kaarten.</p><p>Sleep de greep in een kaartkop om de kaarten te herschikken. Sleep op de kaart zelf om de kaart te verschuiven. Gebruik + en − om te zoomen, of zet Infovenster bij de muis aan in Kaartopties om lokale waarden te zien.</p>';
+const comparisonInfo='<p>Zonuren telt de zonduur in Nederlandse tijd op tot het gekozen uur. Op een dag met beperkte dekking begint de som op het eerste tijdstip dat alle gekozen runs bestrijken. Een deel van een meeruursvak wordt naar tijdsduur meegerekend op basis van het gemiddelde van dat vak.</p><p>Wolkenbasis wordt getoond in meters en voeten boven de grond. ICON-D2 toont ceiling bij meer dan 50% laagbedekking; UKV de basis vanaf 2,5 oktas. De eigen bronrun staat boven de kaart. Diagnosecodes en de bovengrenswaarde 20.000 m worden zonder hoogte weergegeven. Wit betekent dat het model geen wolkenbasis geeft; mist is daarbij niet uitgesloten. ICON-EU gebruikt de ceiling van DWD. AROME en GFS leveren hier geen wolkenbasis.</p><p>Wolkenlagen (RGB) mengt lage bewolking in rood, middelbare in groen en hoge in blauw. Helder is zwart, drie volledig bewolkte lagen zijn wit. De helderheid van lage en middelhoge percentages is versterkt voor beter zicht op dunne wolkenvelden; de getallen blijven de echte bronpercentages.</p><p>Bewolking H/M/L gebruikt de afzonderlijke bronvelden: hoog in blauw, midden in geel en laag in rood. De drie percentages staan als H/M/L op vaste locaties. Kies Hoge, Middelbare of Lage bewolking om één laag los te bekijken. Deze kaarten gebruiken de nieuwste wolkenrun en het aangeleverde wolkenrooster. Bij HARMONIE wordt de volledige resolutie gebruikt als de verbinding en het geheugen dit toelaten; anders het standaardrooster. Bij overlappende lagen blijft ook hoge en middelbare bewolking zichtbaar. Bewolking L/M/H toont dezelfde bronvelden van onderaf: lage bewolking heeft voorrang in de kleurweergave, dan de middelbare en ten slotte de hoge. De run en werkelijke roosterafstand staan boven iedere kaart. ECMWF-tussenuren zijn geïnterpoleerd.</p><p>Extra modellen: AROME HD 1.3 (Météo-France, Licence Ouverte 2.0) en UKMO UKV 2 km (British Crown copyright, Met Office, CC BY-SA 4.0). Bronvelden worden naar hetzelfde kaartrooster als de overige modellen vertaald. UKV gebruikt schermtemperatuur op 1,5 meter. AROME levert geen zichtveld aan; ook andere ontbrekende bronlagen krijgen een melding.</p><p>GFS gebruikt NOAA-data op 0,25°. ICON-EU gebruikt DWD-data op het Europese rooster van circa 7 km. Voor ICON-EU worden velden met drie-uurlijkse stappen na +78 uur per uur geïnterpoleerd. De neerslag uit een drie-uursvak wordt daarbij gelijk over de uren verdeeld.</p><p>De compacte bediening geeft de kaarten meer ruimte. Bij significant weer staan temperatuur en neerslag als getallen op vaste locaties; bij andere kaartlagen zie je de waarde van die laag. De uurknoppen onder de slider werken zoals in het oude vierluik.</p><p>De kaarten tonen scherpere kustlijnen, water en provinciegrenzen, zonder plaatsnamen. Temperatuur, dauwpunt, gevoelstemperatuur en zicht gebruiken waar mogelijk de originele bronvelden. Ook wolkenbasis, sneeuwhoogte en zonduur zijn verfijnd. De kaartkop vermeldt het aangeleverde rooster; standaard betekent een weergaverooster. Ontbrekende waarden blijven herkenbaar gearceerd. Gevoelstemperatuur blijft beperkt tot het JAG/TI-bereik. Kies bij neerslag tussen vloeiende kleuren en rastercellen. Dit verandert alleen de weergave, niet het modelrooster. Neerslagintensiteit, neerslagsommen en modelradar gebruiken waar beschikbaar het originele fijnere neerslagrooster; de opgegeven roosterafstand is de werkelijke bronafstand. Ook ECMWF gebruikt waar beschikbaar het originele volledige 0,1°-raster, met behoud van dezelfde modelrun, meeruursvakken en bestaande tussenuren. De radarkaart is een modelverwachting, geen waargenomen radar. Neerslagtype behoudt de oorspronkelijke modelcodes, zonder extra verzonnen detail. Bij Wind kies je rechtstreeks tussen Beaufort, m/s en km/u. De twee snelheidskaarten gebruiken dezelfde kleuren voor dezelfde fysieke windsnelheid; m/s-getallen staan op één decimaal. Wind en windstoten gebruiken voor HARMONIE waar beschikbaar de volle modelresolutie; ICON-D2/RUC het aangeleverde windrooster. In de kaartkop staat de werkelijke roosterafstand. ECMWF behoudt de oorspronkelijke 0,1°-gegevens en de bestaande tijdvakberekening van windstoten. De vaste windstootschaal onderscheidt 75 km/u en hogere uitschieters; de kleuren zijn geen officiële waarschuwing.</p><p>Dit vierluik haalt bij openen de nieuwste modelruns op en controleert elke 90 seconden opnieuw zolang de pagina zichtbaar is. De tijdbalk past zich vanzelf aan de modellen in beeld aan: hij loopt door zolang er minstens twee te vergelijken zijn, en bij één kaart zo ver als dat model gaat. Is een model eerder afgelopen, dan blijft die kaart leeg en staat erbij tot wanneer het loopt. Bij een tijdelijke storing blijven reeds geladen kaarten staan en wordt de fout vermeld. ECMWF-velden tussen bronstappen worden volgens de bestaande kaartcode geïnterpoleerd.</p><p>Alle kaarten volgen dezelfde lokale tijd. De modelruns en verwachtingstermijnen kunnen verschillen. Het vierluik houdt alle vier de kaarten op één rij. Op een smal scherm schuif je zijwaarts of spring je met de modelknoppen naar een andere kaart. Dezelfde tijd geldt voor alle kaarten.</p><p>Sleep de greep in een kaartkop om de kaarten te herschikken. Sleep op de kaart zelf om de kaart te verschuiven. Gebruik + en − om te zoomen, of zet Infovenster bij de muis aan in Kaartopties om lokale waarden te zien.</p>';
 $('snapshot-info').onclick=()=>showInfo('Jouw live vierluik',comparisonInfo);
 $('help').onclick=()=>{$('options-dialog').close();showInfo('Jouw live vierluik',comparisonInfo);};$('close-info').onclick=()=>$('info-dialog').close();
 $('legend-info').onclick=()=>{
