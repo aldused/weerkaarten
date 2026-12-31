@@ -42,7 +42,8 @@ def _dtype(info: dict, header_dtype: int) -> tuple[np.dtype, str, int]:
 
 
 def _read_header(path: Path) -> tuple[int, int, int, int, int]:
-    raw = path.read_bytes()[:16]
+    with path.open("rb") as handle:
+        raw = handle.read(16)
     if len(raw) != 16:
         raise ValueError(f"Ongeldige rasterheader: {path}")
     n_lat, n_lon, n_steps, n_comp = struct.unpack_from("<HHHH", raw, 0)
@@ -78,7 +79,12 @@ def build_point_source(
     outputs: list[Path] = []
 
     for key in parameters:
-        info = (meta.get("parameters") or {}).get(key)
+        fields = meta.get("parameters") or {}
+        # Same field as the Weerlab detail maps; leave existing object keys intact.
+        source_field = key
+        if model in ("harmonie", "harmonie46") and key in ("temp", "wind", "windstoten", "zicht") and key + "_hr" in fields:
+            source_field = key + "_hr"
+        info = fields.get(source_field)
         if not info:
             continue
         source = source_dir / info["file"]
@@ -123,6 +129,8 @@ def build_point_source(
             "power": info.get("power", 2),
             "bytes_per_value": bytes_per_value,
             "grid": grid,
+            "source_field": source_field,
+            "source_file": info["file"],
         }
         outputs.append(target)
         print(f"point-source {model}/{key}: {target.stat().st_size / 1024 / 1024:.1f} MB")
