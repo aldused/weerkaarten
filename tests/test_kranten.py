@@ -69,6 +69,74 @@ class KrantenTest(unittest.TestCase):
     def test_no_morgen_boundary_rejected(self):
         with self.assertRaises(ValueError): k.parse_source(source_html(start='Later'),self.now)
 
+    def test_ook_morgen_boundary_from_december_source(self):
+        source = k.parse_source(
+            source_html('3 december 2026', start='Ook morgen'),
+            datetime(2026, 12, 3, 7, tzinfo=k.TZ))
+        self.assertEqual(source['eligibleParagraphs'], [1, 2])
+        self.assertEqual(source['publicationDate'], '2026-12-04')
+
+    def test_combined_today_and_tomorrow_is_not_a_boundary(self):
+        with self.assertRaises(ValueError):
+            k.parse_source(source_html(start='Vandaag en morgen'), self.now)
+
+    def test_christmas_boundary_selects_the_actual_next_calendar_day(self):
+        for day, expected in [(24, [1, 2]), (25, [2])]:
+            with self.subTest(day=day):
+                html = source_html(f'{day} december 2026', start='Eerste kerstdag')
+                html = html.replace('De dagen daarna 23 graden.', 'Tweede kerstdag zijn er wolkenvelden.')
+                source = k.parse_source(html, datetime(2026, 12, day, 12, tzinfo=k.TZ))
+                self.assertEqual(source['eligibleParagraphs'], expected)
+                self.assertEqual(source['publicationDate'], f'2026-12-{day + 1}')
+
+    def test_christmas_boundary_cannot_shift_a_different_day(self):
+        for day, start in [(23, 'Eerste kerstdag'), (24, 'Tweede kerstdag'),
+                           (25, 'Eerste kerstdag'), (26, 'Tweede kerstdag')]:
+            with self.subTest(day=day, start=start):
+                with self.assertRaises(ValueError):
+                    k.parse_source(source_html(f'{day} december 2026', start=start),
+                                   datetime(2026, 12, day, 12, tzinfo=k.TZ))
+
+    def test_ook_op_second_christmas_boundary_from_actual_source(self):
+        source = k.parse_source(
+            source_html('25 december 2026', start='Ook op tweede kerstdag'),
+            datetime(2026, 12, 25, 7, tzinfo=k.TZ))
+        self.assertEqual(source['eligibleParagraphs'], [1, 2])
+        self.assertEqual(source['publicationDate'], '2026-12-26')
+
+    def test_prefixed_christmas_requires_next_date_and_separate_paragraph(self):
+        for day, start in [(24, 'Ook op tweede kerstdag'),
+                           (26, 'Ook op tweede kerstdag'),
+                           (25, 'Vandaag en ook op tweede kerstdag')]:
+            with self.subTest(day=day, start=start):
+                with self.assertRaises(ValueError):
+                    k.parse_source(source_html(f'{day} december 2026', start=start),
+                                   datetime(2026, 12, day, 7, tzinfo=k.TZ))
+
+    def test_new_years_day_boundary_from_actual_source_and_year_rollover(self):
+        source = k.parse_source(
+            source_html('31 december 2026', start='Nieuwjaarsdag'),
+            datetime(2026, 12, 31, 7, tzinfo=k.TZ))
+        self.assertEqual(source['eligibleParagraphs'], [1, 2])
+        self.assertEqual(source['publicationDate'], '2027-01-01')
+        self.assertNotIn(0, source['eligibleParagraphs'])
+
+    def test_new_years_day_precedes_later_morgenavond(self):
+        html = source_html('31 december 2026', start='Nieuwjaarsdag').replace('De dagen daarna 23 graden.', 'Morgenavond kan het sneeuwen.')
+        source = k.parse_source(html, datetime(2026, 12, 31, 14, tzinfo=k.TZ))
+        self.assertEqual(source['eligibleParagraphs'], [1, 2])
+
+    def test_new_years_day_requires_correct_date_and_separate_paragraph(self):
+        for day, date, start in [
+                ('30 december 2026', (2026, 12, 30), 'Nieuwjaarsdag'),
+                ('1 januari 2027', (2027, 1, 1), 'Nieuwjaarsdag'),
+                ('31 december 2026', (2026, 12, 31), 'Vandaag en nieuwjaarsdag'),
+                ('31 december 2026', (2026, 12, 31), 'Vanavond, voor nieuwjaarsdag')]:
+            with self.subTest(day=day, start=start):
+                with self.assertRaises(ValueError):
+                    k.parse_source(source_html(day, start=start),
+                                   datetime(*date, 7, tzinfo=k.TZ))
+
     def test_next_weekday_boundary_accepted(self):
         source = k.parse_source(source_html(start='Zondag'), self.now)
         self.assertEqual(source['eligibleParagraphs'], [1, 2])

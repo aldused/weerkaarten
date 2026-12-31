@@ -58,23 +58,11 @@ zijn overgenomen uit `Aanleveren input kranten en radio_v3108.docx`.
 - Schrijf vloeiend Nederlands in volledige zinnen. Controleer hoofdletters,
   interpunctie, alinea's, dubbele woorden en spaties. De automatische controle
   detecteert alleen basale fouten en vervangt deze redactionele controle niet.
-- Schrijf helder krantennederlands in een informele, menselijke toon, zoals een
-  weerman die de lezer rechtstreeks vertelt wat het weer gaat doen. Schrijf
-  concreet en actief. Bouw chronologisch op van het krantweer van vandaag naar
-  morgen en de dagen erna.
-- Gebruik een hoge mate van 'burstiness': wissel korte, krachtige zinnen af met
-  langere, vloeiende zinnen en varieer ook de zinsbouw en zinsopeningen. Laat het
-  ritme natuurlijk aansluiten op de inhoud en de ruimte van iedere krantversie;
-  ook Volkskrant kort blijft een helder bericht in volledige zinnen.
-- Gebruik een hoge mate van 'perplexity' in de bedoelde stilistische zin:
-  een rijke, gevarieerde woordkeuze en afwisseling in formuleringen. Kies precieze,
-  herkenbare woorden; maak de tekst niet onnodig ingewikkeld met moeilijke
-  synoniemen of gekunstelde beeldspraak. Leesbaarheid, brongetrouwheid en de
-  bestaande woord- en tekenlimieten blijven leidend.
-- Vermijd clichés, standaardweerzinnen, herhaling, een droge opsomming,
-  sensationele taal, vakjargon en ambtelijke formuleringen. Vermijd te formele
-  overgangswoorden zoals 'voorts', 'derhalve' en 'desalniettemin'. Verbind zinnen
-  op een natuurlijke manier; forceer geen grapjes of spreektaal.
+- Schrijf alsof Ed het weer aan zijn buurman vertelt: een deskundige die in gewone taal uitlegt wat er buiten gebeurt. Maak het een vlot, zelfstandig verhaal voor de krant, geen modelbespreking en geen samenvatting per weerelement. Lees iedere editie hardop; een zin die Ed niet spontaan zou zeggen, herschrijven. Behoud feiten, tijdlijn, onzekerheid en regionale verschillen.
+- Begin met wat voor de lezer die dag het belangrijkst is. Wissel korte zinnen af met langere, zonder een vast patroon. Laat de zinnen logisch op elkaar volgen. Denk aan gewone zegswijzen als: ‘Vanmiddag verdwijnt de zon en gaat het regenen’, ‘Aan zee waait het een stuk harder’, ‘Tussen de buien door laat de zon zich zien’. Gebruik ze alleen als de bron het ondersteunt en niet als standaardformule.
+- Gebruik zo min mogelijk ‘à’. Varieer met ‘4 of 5 graden’, ‘tussen 4 en 5 graden’, ‘rond 5 graden’ of ‘4 tot 5 graden’ als die betekenis klopt. Vermijd de formuleringen ‘in koudere buien’, ‘de minima liggen’, ‘waar de neerslag intensief is’, ‘minder actief en talrijk’, ‘het weerbeeld verandert weinig’ en andere mechanische modeltaal. Vertel liever hoe de lezer het merkt. Zeg ‘de wind komt uit het west-zuidwesten’, met de juiste windkracht indien de bron die geeft.
+- Geen gekunstelde variatie, dure synoniemen, geforceerde luchtigheid, vaste openingszinnen, clichés of overbodige overgangswoorden. Niet iedere krant hoeft een advies of dezelfde structuur te krijgen. Een concrete, praktische opmerking kan wanneer die echt bij het weer past. Woord- en tekenlimieten blijven hard; voeg geen vulling toe. Een AI-detector is geen betrouwbare maatstaf; streef naar echte, natuurlijke redactie, geen detectiescore.
+- Eindcontrole per krant: klopt vandaag/morgen met de uitgiftedatum, zijn de getallen en weerfeiten uit de bron niet verschoven, is de tekst volledig en helder, klinkt hij bij hardop lezen als Ed, en staat er geen zin dubbel in andere woorden? Controleer daarna pas de lengte. De oude teksten zijn uitsluitend een inhoudelijke referentie; kopieer hun toon niet klakkeloos.
 - Een bericht hoeft niet met het woord 'Vandaag' te beginnen. Kies een natuurlijke,
   informatieve opening, bijvoorbeeld met het belangrijkste weerbeeld. Zorg wel
   dat de tijdlijn voor de krantlezer ondubbelzinnig blijft.
