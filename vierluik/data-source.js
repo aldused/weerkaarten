@@ -1,4 +1,4 @@
-import {nativeCatalog} from './native-catalog.js?v=20261230-tvgetallen';
+import {nativeCatalog} from './native-catalog.js?v=20261231-arome-phase';
 import {cloudCatalog,hasRadarSource,radarCatalog} from './cloud-catalog.js?v=20261230-tvgetallen';
 import {windCatalog,hasWindRaster,regularWindFeed} from './wind-catalog.js?v=20261230-tvgetallen';
 import {rainCatalog,hasRainRaster,regularRainFeed} from './rain-catalog.js?v=20261230-tvgetallen';

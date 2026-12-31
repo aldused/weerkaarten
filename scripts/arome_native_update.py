@@ -150,6 +150,39 @@ def write_bin(path, arrays):
             for a in arrays:f.write(a[i].astype('<f4').tobytes())
 
 
+# Classify water-equivalent surface precipitation in the SAME preceding hour.
+# AROME reports separate amounts, not a weather-code or wet-snow diagnosis.
+# Ignore trace components below 0.02 mm or 10% of the total to avoid
+# classifying numerical packing noise or very small admixtures as a mix.
+PHASE_KIND = 'arome-hydrometeor-hour'
+def precipitation_phase(rain, snow, graupel, total):
+    rain, snow, graupel, total = np.broadcast_arrays(rain, snow, graupel, total)
+    valid = np.isfinite(rain) & np.isfinite(snow) & np.isfinite(graupel) & np.isfinite(total)
+    wet = valid & (total >= .045)
+    kind = np.full(total.shape, 8, dtype=np.uint8)
+    kind[valid & ~wet] = 0
+    dominant = np.argmax(np.stack([rain, snow, graupel]), axis=0)
+    kind[wet] = np.array([1, 2, 9], dtype=np.uint8)[dominant[wet]]
+    threshold = np.maximum(.02, total * .10)
+    r, s, g = rain >= threshold, snow >= threshold, graupel >= threshold
+    kind[wet & r & g & ~s] = 9
+    kind[wet & r & s] = 4
+    return kind
+
+def write_phase_bin(path, phase):
+    t,y,x=phase.shape
+    # Native binary dtype=1, power=scale=1: literal byte codes, no rounding.
+    # Unknown is code 8; missing total-precipitation cells remain masked.
+    with path.open('wb') as f:
+        f.write(struct.pack('<HHHHB',y,x,t,1,1)+b'\x00'*7)
+        f.write(phase.astype(np.uint8,copy=False).tobytes())
+
+def phase_metadata(run):
+    return dict(file=f'arome-native/{run:%Y%m%d%H}/arome_native_data_ptype.bin',
+                components=1,scale=1,power=1,kind=PHASE_KIND,
+                label='Neerslagtype over voorgaand uur',
+                source='AROME HD afzonderlijke uursommen regen, sneeuw en korrelhagel (water-equivalent)')
+
 def build(run,raw,out,workers):
     jobs=[]
     for h in range(52):
@@ -185,6 +218,7 @@ def build(run,raw,out,workers):
             if not np.isfinite(fields[key][1:,iy,ix]).all():raise ValueError(f'{city}: onvolledig veld {key}')
     total=fields['rain_cumul']+fields['snow_cumul']+fields['graupel_cumul']
     precip=hourly_accumulation(total)
+    phase=precipitation_phase(*(hourly_accumulation(fields[k]) for k in ('rain_cumul','snow_cumul','graupel_cumul')),precip)
     # Native packed cumulative solar energy has sub-0.25 W/m² rounding differences.
     radiation=hourly_accumulation(fields['solar_cumul'],3600,tolerance=.25)
     td=dewpoint(fields['temp'],fields['rv'])
@@ -219,6 +253,8 @@ def build(run,raw,out,workers):
     for key,(arrays,label,source) in specs.items():
         name=f'{prefix}_data_{key}.bin';write_bin(out/name,tuple(a[1:] for a in arrays))
         params[key]=dict(file=f'arome-native/{run:%Y%m%d%H}/{name}',components=len(arrays),label=label,source=source)
+    write_phase_bin(out/'arome_native_data_ptype.bin',phase[1:])
+    params['ptype']=phase_metadata(run)
     now=datetime.now(LOCAL)
     meta=dict(model='AROME HD 1,3 km',run=run.astimezone(LOCAL).strftime('%d.%m.%Y %H:%M LT'),run_utc=run.isoformat().replace('+00:00','Z'),bijgewerkt=now.strftime('%d-%m-%Y %H:%M'),uren=51,tijden=times[1:],grid=GRID,parameters=params,overlay='harmonie_overlay.png',source='Météo-France, rechtstreeks uit open GRIB2-pakketten',attribution='Source: Météo-France — Licence Ouverte / Open Licence 2.0',native_resolution_km=1.3,export_grid_step_degrees=.02,source_checked_at=datetime.now(UTC).isoformat(),schema_version=1)
     # Numerical evidence for this exact dataset, kept alongside the external output.
@@ -234,14 +270,65 @@ def build(run,raw,out,workers):
     return meta
 
 
-def publish(out,meta):
-    files=[p['file'] for p in meta['parameters'].values()]+['arome_native_canvas_meta.json']
+def backfill_phase(run, raw, out, meta):
+    if meta['run_utc'] != run.isoformat().replace('+00:00','Z') or meta['grid'] != GRID:
+        raise ValueError('AROME metadata/run/rooster wijkt af; geen type toegevoegd')
+    phase_path=out/'arome_native_data_ptype.bin'
+    if meta['parameters'].get('ptype')==phase_metadata(run) and phase_path.is_file():
+        return meta
+    total_path=out/'arome_native_data_neerslag.bin'
+    with total_path.open('rb') as f:
+        header=f.read(16)
+    if struct.unpack('<HHHH',header[:8]) != (len(LATS),len(LONS),51,1) or header[8]!=0:
+        raise ValueError('Onverwacht AROME-neerslagbestand')
+    total=np.memmap(total_path,dtype='<f4',mode='r',offset=16,shape=(51,len(LATS),len(LONS)))
+    def parts(h):
+        result={}
+        with (raw/f'001-SP2-{h:02d}H.grib2').open('rb') as f:
+            while (g:=ec.codes_grib_new_from_file(f)) is not None:
+                try:
+                    k={'tirf':'rain','tsnowp':'snow','tgrp':'graupel'}.get(ec.codes_get(g,'shortName'))
+                    if not k:continue
+                    if ec.codes_get(g,'dataDate')!=int(run.strftime('%Y%m%d')) or ec.codes_get(g,'dataTime')!=run.hour*100 or ec.codes_get(g,'endStep')!=h or ec.codes_get(g,'startStep')!=0:
+                        raise ValueError('AROME typeveld: run of accumulatie wijkt af')
+                    result[k]=crop(g)
+                finally:ec.codes_release(g)
+        if set(result)!={'rain','snow','graupel'}:raise ValueError(f'AROME type ontbreekt +{h}')
+        return result
+    phase=np.empty(total.shape,dtype=np.uint8)
+    prev=parts(1)
+    prev={k:np.where(np.isfinite(v),0,np.nan).astype('float32') for k,v in prev.items()}
+    for h in range(1,52):
+        cur=parts(h)
+        diff=[cur[k]-prev[k] for k in ('rain','snow','graupel')]
+        if any(np.nanmin(d)<-.1 for d in diff):raise ValueError('AROME type: cumulatief veld neemt af')
+        summed=np.maximum((cur['rain']+cur['snow']+cur['graupel'])-(prev['rain']+prev['snow']+prev['graupel']),0)
+        if not np.allclose(summed,total[h-1],atol=1e-5,equal_nan=True):
+            raise ValueError(f'AROME type en bestaande neerslagsom komen niet overeen +{h}')
+        phase[h-1]=precipitation_phase(*(np.maximum(d,0) for d in diff),total[h-1])
+        prev=cur
+    temp=phase_path.with_suffix('.tmp')
+    write_phase_bin(temp,phase)
+    temp.replace(phase_path)
+    meta={**meta,'phase_updated_at':datetime.now(UTC).isoformat(),'parameters':{**meta['parameters'],'ptype':phase_metadata(run)}}
+    return meta
+
+def publish_files(out,files):
     for name in files:
         content='application/json' if name.endswith('.json') else 'application/octet-stream'
         subprocess.run(['/opt/homebrew/bin/rclone','copyto',str(out/Path(name).name),f'r2:weerlab-harmonie/{name}','--header-upload','Cache-Control: public, max-age=30','--header-upload',f'Content-Type: {content}','--no-traverse'],check=True)
         print('Gepubliceerd:',name,flush=True)
 
 
+
+def publish(out,meta):
+    publish_files(out,[p['file'] for p in meta['parameters'].values()]+['arome_native_canvas_meta.json'])
+
+def publish_phase(out,meta,run):
+    if meta['run_utc']!=run.isoformat().replace('+00:00','Z') or meta['parameters'].get('ptype')!=phase_metadata(run):
+        raise ValueError('Onjuiste AROME-typeversie')
+    # Only the new 8.9 MB field and its index. Metadata is the last write.
+    publish_files(out,[meta['parameters']['ptype']['file'],'arome_native_canvas_meta.json'])
 
 def old_runs(names, keep, current):
     valid=[]
@@ -275,13 +362,27 @@ def cleanup_safely(root, current):
 
 
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--run');ap.add_argument('--root',type=Path,default=ROOT);ap.add_argument('--workers',type=int,default=3);ap.add_argument('--publish',action='store_true');args=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument('--run');ap.add_argument('--root',type=Path,default=ROOT);ap.add_argument('--workers',type=int,default=3);ap.add_argument('--publish',action='store_true');ap.add_argument('--backfill-phase',action='store_true');args=ap.parse_args()
     assert_volume(args.root)
     lock=(args.root/'update.lock').open('w')
     try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     except BlockingIOError:print('AROME-update is al bezig');return 0
-    run=choose_run(args.run);stamp=run.strftime('%Y%m%d%H');folder=args.root/'runs'/stamp;out=folder/'processed'
     state=args.root/'published.json'
+    if args.backfill_phase:
+        if not args.publish or args.run or args.root!=ROOT or not state.is_file():
+            raise ValueError('Backfill uitsluitend op de reeds gepubliceerde productierun, met --publish')
+        previous=json.loads(state.read_text())
+        run=datetime.fromisoformat(previous['run_utc'].replace('Z','+00:00')).astimezone(UTC)
+        folder=args.root/'runs'/run.strftime('%Y%m%d%H');out=folder/'processed'
+        meta_path=out/'arome_native_canvas_meta.json'
+        if folder.is_symlink() or not folder.resolve().is_relative_to((args.root/'runs').resolve()) or Path(previous['folder'])!=folder:
+            raise ValueError('Onverwachte bestaande AROME-runmap')
+        meta=json.loads(meta_path.read_text())
+        new_meta=backfill_phase(run,folder/'raw',out,meta)
+        temp=meta_path.with_suffix('.tmp');temp.write_text(json.dumps(new_meta,indent=2,ensure_ascii=False)+'\n');temp.replace(meta_path)
+        publish_phase(out,new_meta,run)
+        return 0
+    run=choose_run(args.run);stamp=run.strftime('%Y%m%d%H');folder=args.root/'runs'/stamp;out=folder/'processed'
     if args.publish and state.exists():
         previous=json.loads(state.read_text())
         if previous.get('run_utc','')>=run.strftime('%Y-%m-%dT%H:%M:%SZ'):
@@ -289,6 +390,9 @@ def main():
             print('Zelfde of nieuwere volledige AROME-run al gepubliceerd; geen download');return 0
     meta_path=out/'arome_native_canvas_meta.json'
     meta=json.loads(meta_path.read_text()) if meta_path.exists() else build(run,folder/'raw',out,max(1,min(args.workers,4)))
+    if 'ptype' not in meta['parameters']:
+        meta=backfill_phase(run,folder/'raw',out,meta)
+        temp=meta_path.with_suffix('.tmp');temp.write_text(json.dumps(meta,indent=2,ensure_ascii=False)+'\n');temp.replace(meta_path)
     if args.publish:
         publish(out,meta)
         temp=state.with_suffix('.tmp');temp.write_text(json.dumps(dict(run_utc=meta['run_utc'],published_at=datetime.now(UTC).isoformat(),folder=str(folder)),indent=2));temp.replace(state)

@@ -3,7 +3,7 @@ import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261226-overige';
 import {elevationLabels,freezingLevels,freezingLegend} from './height-levels.js?v=20261230-tvgetallen';
-import {readCatalog} from './data-source.js?v=20261230-tvgetallen';
+import {readCatalog} from './data-source.js?v=20261231-arome-phase';
 import {VISIBLE_REFRESH,refreshAfter,followVersion} from './self-update.js?v=20261230-tvgetallen';
 import {avoidPacks} from './pack-check.js?v=20261230-tvgetallen';
 import {moveCard,normalizeCardOrder} from './card-order.js';
@@ -417,7 +417,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261231-regio-png';
+const MAP_URL='map.html?v=20261231-arome-phase';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten

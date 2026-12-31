@@ -15,16 +15,18 @@ export async function nativeCatalog(key,signal,mode='standard'){
   parameters[name]={file:info.file,components:info.components,scale:info.scale,power:info.power,grid:info.grid};
  }
  if(!parameters.temp||!parameters.wind)throw Error('Temperatuur of wind ontbreekt');
- const version=meta.source_checked_at||meta.bijgewerkt||meta.run_utc;
+ const aromePhase=key==='arome'&&meta.parameters.ptype?.kind==='arome-hydrometeor-hour'&&parameters.ptype?.components===1&&parameters.ptype.scale===1&&parameters.ptype.power===1;
+ if(!aromePhase)delete parameters.ptype;
+ const version=meta.phase_updated_at||meta.source_checked_at||meta.bijgewerkt||meta.run_utc;
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify({id,version,times:meta.tijden,parameters})));
  const hash=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,16);
  let last=-Infinity;
  const steps=meta.tijden.map((valid,index)=>{
   if(!/(Z|[+-]\d\d:\d\d)$/.test(valid))throw Error('Native brontijd mist tijdzone');
   const time=Date.parse(valid),lead=(time-stamp)/3600000;if(!Number.isInteger(lead)||lead<0||time<=last)throw Error('Ongeldige native geldigheid');last=time;
-  return {lead,valid:new Date(time).toISOString(),nativeIndex:index,keys:['t2m','ws'],asset:key+'-'+id+'-'+hash+index.toString(16).padStart(4,'0')+'.json',gustPeriod:key==='gfs'?undefined:1};
+  return {lead,valid:new Date(time).toISOString(),nativeIndex:index,keys:['t2m','ws',...(aromePhase?['ptype']:[])],...(aromePhase?{ptypeSource:'arome-hydrometeor-hour'}:{}),asset:key+'-'+id+'-'+hash+index.toString(16).padStart(4,'0')+'.json',gustPeriod:key==='gfs'?undefined:1};
  });
  const windMode=mode==='wind'||mode==='gust',rainMode=mode==='rain'||mode==='rainSum',field=rainMode?(mode==='rainSum'?'cumul':'neerslag'):(mode==='gust'?'windstoten':'wind'),wg=parameters[field]?.grid||g;
  const grid=(windMode||rainMode)&&wg.n_lat*wg.n_lon<=400000?{lon0:wg.lon_min,lat0:wg.lat_max,dx:(wg.lon_max-wg.lon_min)/(wg.n_lon-1),dy:-(wg.lat_max-wg.lat_min)/(wg.n_lat-1),w:wg.n_lon,h:wg.n_lat,...(rainMode?{nativeRain:true}:{nativeWind:true})}:{lon0:.5,lat0:56,dx:.025,dy:-.025,w:433,h:281,...(rainMode?{rainFallback:true}:windMode?{windFallback:true}:{})};
- return {schema:1,key,updated:String(version)+(windMode||rainMode||mode==='cape'?'-'+mode:''),grid,runs:[{id,time:new Date(stamp).toISOString(),enc:{},regional:true,steps,native:{key,version,...(rainMode?{fields:[field]}:windMode?{fields:mode==='gust'?['wind','windstoten']:['wind'],isobars:!!parameters.druk}:mode==='cape'&&parameters.cape?{fields:['cape']}:{}) ,meta:{grid:g,parameters,times:meta.tijden,source:meta.source,attribution:meta.attribution,temperatureHeight:meta.parameters.temp.height_m||2}}}]};
+ return {schema:1,key,updated:String(version)+(windMode||rainMode||mode==='cape'?'-'+mode:''),grid,runs:[{id,time:new Date(stamp).toISOString(),enc:{},regional:true,steps,native:{key,version,phaseField:aromePhase&&mode==='significant',...(rainMode?{fields:[field]}:windMode?{fields:mode==='gust'?['wind','windstoten']:['wind'],isobars:!!parameters.druk}:mode==='cape'&&parameters.cape?{fields:['cape']}:{}) ,meta:{grid:g,parameters,times:meta.tijden,source:meta.source,attribution:meta.attribution,temperatureHeight:meta.parameters.temp.height_m||2}}}]};
 }

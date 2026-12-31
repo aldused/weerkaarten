@@ -128,8 +128,8 @@ async function isobars(step,run,signal,priority){
  catch(error){if(signal?.aborted)throw error;return null;}
 }
 export async function loadNativeFrame(step,run,target,signal,priority){
- const names=run.native.fields|| (run.native.singleField?[run.native.singleField]:['temp','dauwpunt','wind','windstoten','bewolking','neerslag','cumul','druk','zicht','cloud_total','sneeuwhoogte']);
- const [lines,...values]=await Promise.all([run.native.isobars?isobars(step,run,signal,priority):null,...names.map(name=>field(name,step,run,target,name==='windstoten',signal,priority))]),raw=Object.fromEntries(names.map((name,i)=>[name,values[i]]));
+ const names=run.native.fields|| (run.native.singleField?[run.native.singleField]:['temp','dauwpunt','wind','windstoten','bewolking','neerslag','cumul','druk','zicht','cloud_total','sneeuwhoogte',...(run.native.phaseField?['ptype']:[])]);
+ const [lines,...values]=await Promise.all([run.native.isobars?isobars(step,run,signal,priority):null,...names.map(name=>{const pending=field(name,step,run,target,name==='windstoten',signal,priority);return name==='ptype'?pending.catch(error=>{if(signal?.aborted)throw error;return null;}):pending;})]),raw=Object.fromEntries(names.map((name,i)=>[name,values[i]]));
  const f={nativeSource:true,regional:true,gustPeriod:step.gustPeriod,rainSourceHours:step.rainSourceHours,windArrowsStandard:!!run.native.windArrowsStandard};
  for(const [source,dest] of [['temp','t2m'],['dauwpunt','td2m'],['neerslag','rain'],['cumul','ptot'],['zicht','vis'],['cloud_total','tcc'],['sneeuwhoogte','sdep']])if(raw[source])f[dest]=raw[source][0];
  if(['neerslag','cumul'].some(n=>raw[n]&&missingCells(run.native.meta.parameters[n].gaps,step.lead)))f.rainGaps=true;
@@ -159,7 +159,7 @@ export async function loadNativeFrame(step,run,target,signal,priority){
  if(raw.bewolking||raw.cloud_total)f.cloudTotal=f.tcc;
  if(f.rain){
   const n=f.rain.length;f.rate=Float32Array.from(f.rain,v=>Math.max(0,v));f.precipKind=new Uint8Array(n);f.strength=new Uint8Array(n);
-  for(let i=0;i<n;i++)if(f.rate[i]>=.045){f.precipKind[i]=8;f.strength[i]=Math.max(0,[.05,.2,.5,1,2,5,10].findLastIndex(v=>f.rate[i]>=v));}
+  for(let i=0;i<n;i++)if(f.rate[i]>=.045){const code=raw.ptype?.[0][i];f.precipKind[i]=step.ptypeSource==='arome-hydrometeor-hour'&&[1,2,4,9].includes(code)?code:8;f.strength[i]=Math.max(0,[.05,.2,.5,1,2,5,10].findLastIndex(v=>f.rate[i]>=v));}
   f.ptypeMap=f.precipKind;
  }
  return f;
