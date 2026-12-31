@@ -76,7 +76,9 @@ test('kleuren en klassen volgen Wouters kaart Precipitation type', () => {
   assert.deepEqual([.1, .29, .3, .99, 1, 2, 3, 5, 80].map(v => hex(1, v)),
     ['#d2e5fa', '#d2e5fa', '#b2d3f7', '#91bff1', '#6fabeb', '#4e97e7', '#4384d0', '#3a6eb7', '#143781']);
   assert.deepEqual([.3, 1, 2, 3, 5].map(v => hex(4, v)), ['#fae9a3', '#f6d454', '#f2c92c', '#dab328', '#c29d1f']);
-  for (const type of [3, 6, 9]) assert.deepEqual(precipitationShades[type], precipitationShades[4]);
+  assert.deepEqual(precipitationShades[3], precipitationShades[4]);
+  assert.deepEqual(precipitationShades[6], precipitationShades[9]);
+  assert.notDeepEqual(precipitationShades[9], precipitationShades[4]);
 });
 
 test('onbekend type is grijs en geen kleur is groen', () => {

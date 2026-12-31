@@ -16,7 +16,7 @@ import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?
 import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261230-tvgetallen';
 import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261230-tvgetallen';
 import {HOUR,dayKey,validateFeed,comparisonTimes,hasForecastTime,closestIndex} from './forecast-core.js?v=20261230-tvgetallen';
-import {precipitationColors,precipitationShades,precipitationGroups,precipitationTicks} from './precipitation-type.js?v=20261230-tvgetallen';
+import {precipitationColors,precipitationShades,precipitationGroups,precipitationTicks} from './precipitation-type.js?v=20261231-neerslagmix';
 import {SIZES,videoTimes,videoSeconds,makeVideo,encoderConfig} from './video.js?v=20261230-tvgetallen';
 'use strict';
 const $ = id => document.getElementById(id);
@@ -60,7 +60,7 @@ import {isWindExtra,windExtraExplanation} from './wind-extra.js?v=20261230-tvget
 const isWindLayer=layer=>['ws','windDir','gust'].includes(layer)||isWindExtra(layer);
 import {capeLegend,humidityLegend,temperatureLegend,sunColors,sunTicks,scalarLayers} from './scalar-colors.js?v=20261230-tvgetallen';
 import {isScalarMode} from './scalar-catalog.js?v=20261230-tvgetallen';
-import {significantTicks,significantSwatch,significantShades} from './significant-detail.js?v=20261230-tvgetallen';
+import {significantTicks,significantSwatch,significantShades} from './significant-detail.js?v=20261231-neerslagmix';
 const isRainLayer=layer=>['rate','rateQuarter','rainNow','radar','ptot','snow1','snow3','snowSum'].includes(layer);
 const rainWindowHours=()=>Number($('rain-window').value);
 const catalogModeFor=layer=>layer==='ptot'&&isShortSum(rainWindowHours())?'rain':['weather','ptypeMap'].includes(layer)?'significant':layer==='rate'?'rain':layer==='rateQuarter'?'rainQuarter':isMoment(layer)||isWindExtra(layer)?layer:layer==='ptot'?'rainSum':layer==='gust'?'gust':isWindLayer(layer)?'wind':layer==='radar'?'radar':layer==='cloudBase'?'cloudbase':layer==='cloudTotal'?'cloudtotal':isCloudLayer(layer)?'clouds':isScalarMode(layer)?layer:'standard';
@@ -417,7 +417,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261231-compact-png';
+const MAP_URL='map.html?v=20261231-neerslagmix';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten

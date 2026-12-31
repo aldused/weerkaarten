@@ -10,7 +10,7 @@ const item=textContent=>({textContent});
 const bar=(ticks,marks=[])=>({querySelectorAll:s=>s==='b'?marks:[],nextElementSibling:{children:ticks.map(item)}});
 const blocks=[
  {heading:'Totale bewolking'},{bar:bar(['0%','25%','50%','75%','100%'])},
- {heading:'Neerslagtype'},{rows:['Regen','Sneeuw','Mix (natte sneeuw, korrelhagel)','Type onbekend'].map(item)},
+ {heading:'Neerslagtype'},{rows:['Regen','Sneeuw','Mix: regen en natte sneeuw','Korrelhagel / ijskorrels','Type onbekend'].map(item)},
  {heading:'Modelzicht'},{rows:['200 m–1 km','Minder dan 200 m'].map(item)},
  {heading:'Neerslagintensiteit (mm/u) · voorbeeld regen'},{bar:bar(['0,05','','0,2','','0,5','','1','','2','','5','','12','','≥40'])},
  {caption:'Pijlen: richting waarin de lucht stroomt.'}
@@ -21,7 +21,7 @@ test('weather export: side-by-side scales and all source colours, omit unavailab
  assert.equal(scales.length,2);assert.equal(scales[0].y,scales[1].y);assert.equal(scales[0].w,379);assert.equal(scales[1].x,421);
  assert.ok(result.height<=100,result.height);
  const labels=Array.from(result.plan.find(g=>g.kind==='keys').items,i=>i.label);
- assert.deepEqual(labels,['Regen / onbekend','Sneeuw','Mix (natte sneeuw, korrelhagel)']);
+ assert.deepEqual(labels,['Regen / onbekend','Sneeuw','Mix: regen en natte sneeuw','Korrelhagel / ijskorrels']);
  assert.ok(!result.plan.some(g=>g.heading==='Modelzicht'));
  const withVis=legend('weather')(ctx,blocks,{vis:new Float32Array([NaN,500])});
  assert.ok(withVis.plan.some(g=>g.heading==='Modelzicht'));assert.ok(withVis.height<=120);
