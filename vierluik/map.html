@@ -241,8 +241,8 @@ import {radarScale,radarSources,radarExplanation,estimateReflectivity,dbzFromRat
 import {createFrameCache,preloadPolicy} from './frame-cache.js?v=20261127-kaartbuffer';
 import {elevationLabels,freezingColor,freezingLevels,freezingLegend} from './height-levels.js?v=20261230-tvgetallen';
 import {HOME,mapScale,shownCentre,behindHeader} from './map-view.js?v=20261230-tvgetallen';
-import {zhWater} from './region-water.js?v=20261231-regio-ouddorp';
-import {regionHome,regionalMapScale,regionalCentre,validRegion,regionBounds,regionContains,zhGeometry,regionalPlaceLabels,boxesOverlap} from './regions.js?v=20261231-regio-ouddorp';
+import {zhWater} from './region-water.js?v=20261231-regio-png';
+import {regionHome,regionalMapScale,regionalCentre,validRegion,regionBounds,regionContains,zhGeometry,regionalPlaceLabels,boxesOverlap} from './regions.js?v=20261231-regio-png';
 import {noFalseFog,visibilityMinima,visibilityScale,shortMeters,logField,lightNumber} from './visibility-labels.js?v=20261230-tvgetallen';
 import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261230-tvgetallen';
 import {borderLines} from './border-lines.js?v=20261122-bereik';
@@ -548,7 +548,7 @@ async function decodeFrame(step,run,signal,priority){
 let width=1,height=1,dpr=1,scale=1;
 function xy(lon,lat){return [width/2+(lon-state.lon)*scale*HORIZONTAL,height/2+(state.lat-lat)*scale];}
 function ll(x,y){return [state.lon+(x-width/2)/(scale*HORIZONTAL),state.lat-(y-height/2)/scale];}
-let regionKey='benelux',want=HOME,shown=null,headerSpace=0,narrowHeader=false,videoFrame=false,wordless=false,numberFields=null;
+let regionKey='benelux',want=HOME,shown=null,headerSpace=0,narrowHeader=false,videoFrame=false,wordless=false,numberFields=null,regionalPng=false;
 const covered=(x,y)=>!videoFrame&&behindHeader(x,y,headerSpace,narrowHeader);
 let activePlaceLabels=[];
 const overlapsPlace=(x,y,halfX,halfY)=>activePlaceLabels.some(p=>[p.box,p.dotBox].some(b=>boxesOverlap(b,[x-halfX,y-halfY,x+halfX,y+halfY])));
@@ -808,15 +808,17 @@ function arrows(ctx,fields){
   const composite=state.layer==='weather';
   const markerScale=clamp(Math.sqrt(width/720),1,1.85);
   const calmDetail=!composite&&['ws','windDir'].includes(state.layer)&&$('quad').checked;
-  const sx=(composite?(width<490?42:48):calmDetail?(width<490?44:55):(width<490?34:43))*markerScale, sy=composite?49*markerScale:sx;
+  const sx=(composite?(width<490?42:48):calmDetail?(width<490?44:55):(width<490?34:43))*markerScale*(regionalPng&&composite?1.5:1), sy=composite?49*markerScale*(regionalPng?1.5:1):sx;
   ctx.lineJoin='round';ctx.lineCap='round';
   const dark=new Path2D(),light=new Path2D(),bright=lightArrows[state.layer]??Infinity;
   // With numbers on, every arrow stands right above its own number.
   const places=[];
   if(state.layer==='ws'&&$('values').checked){const {font,spots}=valueGrid();for(const [lon,lat] of spots){const [x,y]=xy(lon,lat);places.push([x,y-font*1.05]);}}
   else for(let y=24;y<height-18;y+=sy)for(let x=sx*.6;x<width-12;x+=sx)places.push([x,y]);
+  const valueAvoid=regionalPng&&composite&&$('values').checked?valueGrid(8.5,7.5).spots.map(([lon,lat])=>xy(lon,lat)):[];
   for(const [x,y] of places){
-    if(x<0||x>width||y<0||y>height||overlapsPlace(x,y,11*markerScale,8*markerScale))continue;
+    if(valueAvoid.some(([vx,vy])=>Math.abs(x-vx)<27&&Math.abs(y-vy)<22))continue;
+    if(x<(regionalPng?16:0)||x>width-(regionalPng?16:0)||y<0||y>height||overlapsPlace(x,y,11*markerScale,8*markerScale))continue;
     const [i,j]=gridPoint(...ll(x,y));if(i<0||j<0||i>grid.w-1||j>grid.h-1)continue;
     const u=bilinear(fields.u,i,j),v=bilinear(fields.v,i,j), speed=Math.hypot(u,v);
     if(!Number.isFinite(speed)||speed<(composite ? .6 : 1))continue;
@@ -891,7 +893,7 @@ function valueGrid(spaceX,spaceY){
   const layer=state.layer,wet=wetFrom[layer],wind=layer==='ws',short=logLayers.has(layer),regional=regionKey==='zh',font=Math.round(regional?clamp(12+(scale-170)/150,12,15):clamp(12+(scale-170)/70,12,17));
   const area={west:grid.lon0,north:grid.lat0,east:grid.lon0+(grid.w-1)*grid.dx,south:grid.lat0+(grid.h-1)*grid.dy};
   if(regionKey==='zh'){const b=regionBounds.zh,[w,n]=ll(0,0),[e,s]=ll(width,height);area.west=Math.max(area.west,w,b.west);area.east=Math.min(area.east,e,b.east);area.north=Math.min(area.north,n,b.north);area.south=Math.max(area.south,s,b.south);}
-  const sx=font*(spaceX||(wet?3.1:short?3.9:regional?3.05:3.5)),sy=font*(spaceY||(wind?3.6:wet?2.2:2.6));
+  const sx=font*(spaceX||(wet?3.1:short?3.9:regional?3.05:3.5))*(regionalPng&&wind?1.35:1),sy=font*(spaceY||(wind?3.6:wet?2.2:2.6));
   return {font,spots:gridSpots(area,scale*HORIZONTAL,scale,regional?Math.max(sx,Math.abs(grid.dx)*scale*HORIZONTAL):sx,regional?Math.max(sy,Math.abs(grid.dy)*scale):sy)};
 }
 function gridLabels(ctx,fields){
@@ -909,7 +911,7 @@ function gridLabels(ctx,fields){
     if(!Number.isFinite(value)||(wet&&value<wet))continue;
     const text=layer==='ws'?toWind(value,false,true):regional&&layer==='t2m'?num(value,1):regional&&['rate','rainNow','ptot'].includes(layer)?num(value,value<10?1:0):layer==='vis'&&value<100?'<100':ceiling&&value>=5000?'≥5k':logLayers.has(layer)?shortMeters(value):wet&&wet<.5?num(value,value<.95?1:0):num(value);
     const half=ctx.measureText(text).width/2+2;
-    if(overlapsPlace(x,y,half,font*.65))continue;
+    if(regionalPng&&(x<half+5||x>width-half-5)||overlapsPlace(x,y,half,font*.65))continue;
     if(taken.some(t=>x+half>t[0]&&x-half<t[2]&&y+font*.6>t[1]&&y-font*.6<t[3]))continue;
     if(minimum!==undefined)taken.push([x-half-4,y-font*.8,x+half+4,y+font*.8]);
     // White numbers on open land or sea, in dark fog and on red gusts, dark ones on cloud.
@@ -936,7 +938,7 @@ function cityLabels(ctx,fields){
   const extraSpacing=state.layer==='sunTotal';
   const minX=font*(dense?2.65:3.5);
   const minY=font*(composite?2.5:extraSpacing?2:dense?1.55:1.8);
-  const points=dense?[...valueAnchors,...addedValueAnchors]:valueAnchors;
+  const points=regionalPng&&state.layer==='weather'?valueGrid(8.5,7.5).spots.map(([lon,lat])=>({lon,lat})):dense?[...valueAnchors,...addedValueAnchors]:valueAnchors;
   const budget=dense?Math.min(56,Math.max(15,Math.floor(width*height/(font*font*17)))):Infinity;
   for(const p of points){
     if(spoken.length>=budget)break;
@@ -1907,6 +1909,7 @@ function exportLegendBlocks(){
     }
   }
   flush();
+  if(regionBounds[regionKey]&&state.layer==='weather'&&$('values').checked)blocks.push({caption:'Getallen: temperatuur (°C); blauwe waarden: neerslag (mm/u).',height:24});
   if(state.layer==='wind100')blocks.push({caption:'Windkracht (Bft) in de balk, km/u eronder.',height:24});
   if(['weather','ws','wind100','wind300'].includes(state.layer)&&$('direction').checked){
     blocks.push({caption:'Windpijlen wijzen in de richting waarin de lucht stroomt.',height:24});
@@ -1978,27 +1981,100 @@ function drawExportLegend(c,blocks,top){
     y+=block.height;
   }
 }
+// A regional PNG uses its own geographic canvas, independent of the screen/pane ratio.
+// This keeps the original model raster and projection but draws the labels/lines at print size.
+function regionalExportMap(frame,run,pixelWidth){
+  const b=regionBounds[regionKey],out=document.createElement('canvas');
+  const aspect=(b.east-b.west)*HORIZONTAL/(b.north-b.south);
+  out.width=pixelWidth;out.height=Math.round(pixelWidth/aspect);
+  const kept={width,height,dpr,scale,want,shown,headerSpace,narrowHeader,videoFrame,regionalPng,grid,activePlaceLabels,lineNumbers,state:{...state}};
+  try{
+    width=820;height=out.height*820/out.width;dpr=out.width/width;headerSpace=0;narrowHeader=false;videoFrame=true;regionalPng=true;
+    grid=frame.significantGrid||run.sourceGrid;
+    // At home the padded province fills the entire picture. Preserve a deliberate zoom/pan.
+    if(state.zoom<=1){Object.assign(state,regionHome(regionKey));scale=Math.max(width/((b.east-b.west)*HORIZONTAL),height/(b.north-b.south));}
+    else{want=wanted();shown=null;fit();}
+    render(out.getContext('2d'),frame);
+    return out;
+  }finally{
+    ({width,height,dpr,scale,want,shown,headerSpace,narrowHeader,videoFrame,regionalPng,grid,activePlaceLabels,lineNumbers}=kept);
+    Object.assign(state,kept.state);
+  }
+}
+// Compose compact, two-column legend groups. Long scales get a full row, and all
+// source swatches, units and tick values are retained rather than shortened or dropped.
+function regionalLegendLayout(c,blocks){
+  const groups=[];let g=null;
+  for(const block of blocks){
+    if(block.heading){g={heading:block.heading,blocks:[]};groups.push(g);}
+    else if(block.caption){groups.push({caption:block.caption});g=null;}
+    else{if(!g){g={heading:'',blocks:[]};groups.push(g);}g.blocks.push(block);}
+  }
+  const plan=[];let y=12,rowHeight=0,col=0;
+  const flush=()=>{if(col){y+=rowHeight+9;rowHeight=0;col=0;}};
+  // Combine independent weather scales in the same row, then the type/visibility keys.
+  if(state.layer==='weather')groups.sort((a,b)=>{const rank=g=>g.caption?9:g.heading.startsWith('Totale')?0:g.heading.startsWith('Neerslagintensiteit')?1:g.heading==='Neerslagtype'?2:3;return rank(a)-rank(b);});
+  for(const g of groups){
+    if(g.caption){flush();plan.push({...g,x:20,y,w:780,h:17});y+=17;continue;}
+    const full=groups.filter(q=>!q.caption).length===1||(state.layer!=='weather'&&g.blocks.some(b=>b.bar&&b.bar.nextElementSibling.children.length>9));
+    if(full)flush();
+    const w=full?780:378,x=20+(full?0:col*402);let h=g.heading?19:0;
+    const placed=[];
+    for(const b of g.blocks){
+      if(b.bar){placed.push({...b,y:h});h+=b.bar.querySelectorAll('b').length?34:29;}
+      if(b.rows){
+        c.font='12px system-ui';let rx=0,ry=0;const items=[];
+        for(const row of b.rows){const size=Math.min(w,Math.ceil(c.measureText(row.textContent).width)+29);if(rx&&rx+size>w){rx=0;ry+=18;}items.push({row,x:rx,y:ry,w:size});rx+=size;}
+        placed.push({...b,items,y:h});h+=ry+18;
+      }
+    }
+    plan.push({...g,blocks:placed,x,y,w,h});
+    if(full)y+=h+9;else{rowHeight=Math.max(rowHeight,h);if(++col===2)flush();}
+  }
+  flush();return {plan,height:y+4};
+}
+function drawRegionalLegend(c,layout,top){
+  c.fillStyle='#fff';c.fillRect(0,top,820,layout.height);
+  for(const g of layout.plan){
+    const x=g.x,y=top+g.y;c.textAlign='left';c.fillStyle='#365371';
+    if(g.caption){c.font='11px system-ui';c.fillText(g.caption,x,y+12,g.w);continue;}
+    if(g.heading){c.font='700 12px system-ui';c.fillText(g.heading,x,y+12,g.w);}
+    for(const b of g.blocks){
+      const at=y+b.y;
+      if(b.items){c.font='12px system-ui';for(const item of b.items){drawExportSwatch(c,item.row.firstElementChild,x+item.x,at+item.y);c.fillStyle='#14253b';c.fillText(item.row.textContent,x+item.x+20,at+item.y+11,item.w-22);}}
+      if(b.bar){
+        const colors=[...b.bar.querySelectorAll('span')],marks=[...b.bar.querySelectorAll('b')],sw=g.w/colors.length,tall=marks.length?14:10;
+        colors.forEach((color,i)=>{c.fillStyle=color.style.backgroundColor;c.fillRect(x+sw*i,at,Math.min(sw+.5,g.w-sw*i),tall);});
+        c.font='700 11px system-ui';c.textAlign='center';for(const m of marks){c.fillStyle=m.matches('.light')?'#fff':'#14253b';c.fillText(m.textContent,x+g.w*parseFloat(m.style.left)/100,at+11);}
+        const ticks=[...b.bar.nextElementSibling.children];c.font='11px system-ui';c.fillStyle='#14253b';
+        ticks.forEach((t,i)=>{c.textAlign=i===0?'left':i===ticks.length-1?'right':'center';c.fillText(t.textContent,x+g.w*i/Math.max(1,ticks.length-1),at+tall+12);});c.textAlign='left';
+      }
+    }
+  }
+}
 const modelSource=()=>modelKey.startsWith('ecmwf')?'ECMWF Open Data':modelKey.startsWith('icon')?'DWD':({gfs:'NOAA Open Data',arome:'Météo-France',ukv:'Met Office'})[modelKey]||'KNMI';
 async function downloadMap(other,{title,name}={}){
   const frame=other?comparison.frame:state.frame;
   if(!canExport(frame))return;
   const step=other?comparison.step:state.run.steps[state.idx];
   const run=other?comparison.run:state.run;
-  const source=$(other?'compare-canvas':'canvas');
+  let source=$(other?'compare-canvas':'canvas');
+  const regional=!!regionBounds[regionKey];
   const status=$('export-status');
   const logo=$('export-logo');
   status.hidden=true;
-  fit();
-  render(other?compareCtx:ctx,frame);
+  if(regional)source=regionalExportMap(frame,run,2000);
+  else{fit();render(other?compareCtx:ctx,frame);}
   const out=document.createElement('canvas');
   out.width=Math.max(820,Math.min(2600,source.width));
   const factor=out.width/820;
-  const header=114;
+  const header=regional?98:114;
   const mapHeight=Math.round(out.width*source.height/source.width)/factor;
   const legendTop=header+mapHeight;
   const blocks=exportLegendBlocks();
-  const footerTop=legendTop+42+blocks.reduce((h,b)=>h+b.height,0);
-  const footerHeight=40;
+  const legendLayout=regional?regionalLegendLayout(out.getContext('2d'),blocks):null;
+  const footerTop=legendTop+(regional?legendLayout.height:42+blocks.reduce((h,b)=>h+b.height,0));
+  const footerHeight=regional?36:40;
   out.height=Math.ceil((footerTop+footerHeight)*factor);
   const c=out.getContext('2d');
   c.scale(factor,factor);
@@ -2007,23 +2083,24 @@ async function downloadMap(other,{title,name}={}){
   c.fillStyle='#c8ddf0';c.font='700 12px system-ui';c.textAlign='right';
   c.fillText(regionKey==='zh'?'MODELKAARTEN ZUID-HOLLAND':'MODELKAARTEN BENELUX',800,31);
   c.textAlign='left';c.fillStyle='#fff';c.font='700 22px system-ui';
-  c.fillText(models[modelKey].label+' · '+(title||layerTitle(step)),20,74,780);
+  c.fillText(models[modelKey].label+' · '+(title||layerTitle(step)),20,regional?63:74,780);
   c.font='14px system-ui';c.fillStyle='#dbe9f8';
-  c.fillText('Geldig '+dateFormat.format(new Date(step.valid))+' · '+stepLabel(step),20,97,480);
-  c.textAlign='right';c.fillText('Modelrun '+formatRun(run),800,97,290);c.textAlign='left';
+  c.fillText('Geldig '+dateFormat.format(new Date(step.valid))+' · '+stepLabel(step),20,regional?85:97,480);
+  c.textAlign='right';c.fillText('Modelrun '+formatRun(run),800,regional?85:97,290);c.textAlign='left';
   c.drawImage(source,0,header,820,mapHeight);
-  drawExportLegend(c,blocks,legendTop);
+  if(regional)drawRegionalLegend(c,legendLayout,legendTop);else drawExportLegend(c,blocks,legendTop);
   c.fillStyle='#0d1f3c';c.fillRect(0,footerTop,820,footerHeight);
   c.font='700 14px system-ui';c.fillStyle='#ffffff';
-  c.fillText('Weerlab.nl · Ed Aldus',20,footerTop+25);
+  c.fillText('Weerlab.nl · Ed Aldus',20,footerTop+(regional?22:25));
   const dataSource=modelSource();
-  c.textAlign='right';c.fillStyle='#c8ddf0';c.font='13px system-ui';
-  c.fillText('Modeldata: '+dataSource+' · Kaartgrenzen: Natural Earth',800,footerTop+25);
+  c.textAlign='right';c.fillStyle='#c8ddf0';c.font=regional?'11px system-ui':'13px system-ui';
+  if(regional){c.fillText('Modeldata: '+dataSource+' · Kaartgrenzen: Natural Earth',800,footerTop+14);c.fillText('Water: Kadaster BRT TOP10NL (CC BY 4.0)',800,footerTop+28);}
+  else c.fillText('Modeldata: '+dataSource+' · Kaartgrenzen: Natural Earth',800,footerTop+25);
   c.textAlign='left';
-  const file=[modelKey,name||state.layer,run.id,new Date(step.valid).toISOString().slice(0,16).replace(/[-:]/g,''),'weerlab'].join('-')+'.png';
+  const file=[modelKey,name||(state.layer+(regional?'-zuid-holland':'')),run.id,new Date(step.valid).toISOString().slice(0,16).replace(/[-:]/g,''),'weerlab'].join('-')+'.png';
   try {
     await logo.decode();
-    c.drawImage(logo,16,3,180,48);
+    c.drawImage(logo,16,3,regional?160:180,regional?43:48);
   } catch {
     c.fillStyle='#ffffff';c.font='700 22px system-ui';
     c.fillText('Weerlab.nl',20,34);
