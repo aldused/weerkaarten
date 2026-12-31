@@ -1843,7 +1843,7 @@ const rel=e=>{
   const box=canvas.getBoundingClientRect();
   return [(e.clientX-box.left)*width/box.width,(e.clientY-box.top)*height/box.height];
 };
-let drag=null;
+let drag=null,pointClickTimer;
 canvas.addEventListener('wheel',e=>{if(Math.abs(e.deltaX)>Math.abs(e.deltaY))return;e.preventDefault();zoom(Math.exp(clamp(-e.deltaY*.002,-.25,.25)),...rel(e));},{passive:false});
 canvas.addEventListener('pointerdown',e=>{
   if(!e.isPrimary || e.button!==0)return;
@@ -1863,13 +1863,13 @@ canvas.addEventListener('pointermove',e=>{
 });
 canvas.addEventListener('pointerup',e=>{
   if(drag?.id!==e.pointerId)return;
-  if(!drag.moved)pointPopup(...rel(e),other);
+  if(!drag.moved){pointPopup(...rel(e),other);if(parent!==window&&!other){const [lon,lat]=ll(...rel(e));clearTimeout(pointClickTimer);pointClickTimer=setTimeout(()=>parent.postMessage({type:'map-meteogram',lat,lon},location.origin),280);}}
   drag=null;canvas.classList.remove('dragging');
 });
 canvas.addEventListener('pointercancel',()=>{drag=null;canvas.classList.remove('dragging');});
 canvas.addEventListener('lostpointercapture',()=>{drag=null;canvas.classList.remove('dragging');});
 canvas.addEventListener('pointerleave',()=>{tip.hidden=true;});
-canvas.addEventListener('dblclick',e=>zoom(1.4,...rel(e)));
+canvas.addEventListener('dblclick',e=>{clearTimeout(pointClickTimer);zoom(1.4,...rel(e));});
 canvas.addEventListener('keydown',e=>{
   if(e.key==='ArrowLeft'){parent.postMessage({type:'map-step',delta:-1},location.origin);}
   else if(e.key==='ArrowRight'){parent.postMessage({type:'map-step',delta:1},location.origin);}

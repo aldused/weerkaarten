@@ -1,3 +1,4 @@
+import {createMeteogram} from "./meteogram.js?v=20261231-meteogram";
 import {regionNames,regionHome,validRegion,regionalBestShape} from './regions.js?v=20261231-regio-png';
 import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
@@ -417,7 +418,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261231-frontal-melt';
+const MAP_URL='map.html?v=20261231-meteogram';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten
@@ -781,11 +782,15 @@ function resetAllViews(){
  for(const frame of document.querySelectorAll('.map-card iframe'))frame.contentWindow?.resetVierluikView?.();
  saveTab();
 }
+const openMeteogram=createMeteogram({dialog:$('meteogram-dialog'),onTime:t=>{const i=state.times.indexOf(t);if(i>=0){stop();setTime(i);}}});
 window.addEventListener('message',e=>{
  if(e.origin!==location.origin)return;
  const id=cards.findIndex((_,i)=>$(`frame-${i}`)?.contentWindow===e.source);if(id<0)return;
  const d=e.data;
- if(d.type==='map-view'){
+ if(d.type==='map-meteogram'){
+  const sel=presented?.selections[id];if(!sel||!Number.isFinite(d.lat)||!Number.isFinite(d.lon)||!sel.feed?.runs?.[0])return;
+  stop();openMeteogram({model:sel.model,label:definitions[sel.model].name,run:Date.parse(sel.feed.runs[0].time),time:sel.time,lat:d.lat,lon:d.lon});
+ }else if(d.type==='map-view'){
    if(Date.now()<resetViewUntil||validRegion(d.region)!==chosenRegion())return;
    const view=validView(d.view);
    if(!view)return;
