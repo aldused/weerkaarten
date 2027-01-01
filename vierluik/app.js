@@ -4,7 +4,7 @@ import {sunTimes,hourLight} from './daylight.js?v=20261220-uren';
 import {createFrameCache,preloadPolicy,preloadTimes} from './frame-cache.js?v=20261127-kaartbuffer';
 import {sunshineWindow,sunshineTotalLevels,sunshineTotalColors} from './sunshine.js?v=20261226-overige';
 import {elevationLabels,freezingLevels,freezingLegend} from './height-levels.js?v=20261230-tvgetallen';
-import {readCatalog} from './data-source.js?v=20261231-arome-phase';
+import {readCatalog} from './data-source.js?v=20270101-korrel';
 import {VISIBLE_REFRESH,refreshAfter,followVersion} from './self-update.js?v=20261230-tvgetallen';
 import {avoidPacks} from './pack-check.js?v=20261230-tvgetallen';
 import {moveCard,normalizeCardOrder} from './card-order.js';
@@ -12,7 +12,7 @@ import {visibilityScale} from './visibility-labels.js?v=20261230-tvgetallen';
 import {runStatus} from './run-status.js?v=20261230-tvgetallen';
 import {intensityScale,accumulationScale,snowScale,snowfallScaleFor} from './rain-scale.js?v=20261230-tvgetallen';
 import {fogSightLegend,windDetailColors,windDetailTicks} from './rain-render.js?v=20261230-tvgetallen';
-import {momentExplanation,momentTime,isMoment,isSnowfall,snowfallExplanation} from './rain-moment.js?v=20261230-tvgetallen';
+import {momentExplanation,momentTime,isMoment,isSnowfall,snowfallExplanation} from './rain-moment.js?v=20270101-korrel';
 import {radarScale,radarSources,radarExplanation} from './radar-reflectivity.js?v=20261230-tvgetallen';
 import {cloudBaseLevels,cloudBaseScale,heightLabels} from './cloud-base.js?v=20261230-tvgetallen';
 import {cloudColor,cloudRgbLegend,cloudMixLegend,cloudLowFirstLegend,cloudLowFirstNote,cloudVeilLegend,cloudVeilTicks} from './clouds.js?v=20261230-tvgetallen';
@@ -418,7 +418,7 @@ function resizeNavigation(){
  nav.hidden=narrow?layout===1:maps.scrollWidth<=maps.clientWidth+2;
  [...nav.querySelectorAll('button[data-card]')].forEach((b,pos)=>b.hidden=pos>=layout);
 }
-const MAP_URL='map.html?v=20261231-meteogram';
+const MAP_URL='map.html?v=20270101-korrel';
 let sharedMap;
 // weerlab.nl levert map.html met max-age=0 en zonder validator: vier iframes zouden
 // het elk opnieuw downloaden (4 × 72 KB). Haal het één keer op en geef alle kaarten

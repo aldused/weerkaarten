@@ -29,15 +29,17 @@ class Velden(unittest.TestCase):
 
     def test_cy43(self):
         self.assertEqual(self.kind(grib1(181)), (5000, 'regen'))
-        self.assertEqual(self.kind(grib1(184, tri=4)), (5000, 'som'))
-        for head in (grib1(181, tri=4), grib1(201, tri=4), grib1(201, level_type=200), grib1(11)):
+        self.assertEqual(self.kind(grib1(184, tri=4)), (5000, 'sneeuwtotaal'))
+        self.assertEqual(self.kind(grib1(201, tri=4)), (5000, 'korreltotaal'))
+        for head in (grib1(181, tri=4), grib1(201, tri=4, level_type=200), grib1(201, level_type=200), grib1(11)):
             self.assertIsNone(self.kind(head)[1])
 
     def test_cy46_leden(self):
         for template in (0, 1):
             self.assertEqual(self.kind(grib2(75, template)), (7000, 'korrel'))
         for template in (8, 11):
-            self.assertEqual(self.kind(grib2(66, template)), (7000, 'som'))
+            self.assertEqual(self.kind(grib2(66, template)), (7000, 'sneeuwtotaal'))
+            self.assertEqual(self.kind(grib2(75, template)), (7000, 'korreltotaal'))
         for head in (grib2(65, 11), grib2(66, 1, surface=103), grib2(66, 1, category=0), grib2(66, 1, discipline=2)):
             self.assertIsNone(self.kind(head)[1])
 

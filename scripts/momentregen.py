@@ -3,7 +3,9 @@
 
 Per model: 'regen' = alle neerslag op dat moment (regen, sneeuw en korrelhagel, mm/u) en
 sneeuwval in cm over 1 uur, 3 uur en sinds de start van de run. Sneeuwval is de sneeuw uit
-het model in mm water, met 1 mm water = 1 cm sneeuw. Korrelhagel telt daarin niet mee.
+het model in mm water, met 1 mm water = 1 cm sneeuw. Bij HARMONIE telt korrelhagel mee: dat model
+rekent een groot deel van de winterse neerslag als korrel. Bij ICON-D2 telt korrelhagel niet mee;
+ECMWF kent hem niet als apart veld.
 
 HARMONIE 43 en 46: KNMI P1, elk uur, op het eigen modelraster.
 ICON-D2: PRR_GSP + PRS_GSP + PRG_GSP en SNOW_GSP, elk uur, plus de eigen radar van het model
@@ -163,9 +165,10 @@ class Ecmwf:
 
 
 class Harmonie:
-    """Alleen de vier benodigde velden per uur, via deelverzoeken uit het KNMI-tarbestand."""
+    """Alleen de vijf benodigde velden per uur, via deelverzoeken uit het KNMI-tarbestand."""
     steps, workers = range(1, 61), 7
-    PARTS = ('regen', 'sneeuw', 'korrel')
+    snow = 'sneeuw en korrelhagel'
+    PARTS, TOTALS = ('regen', 'sneeuw', 'korrel'), {'sneeuw': 'sneeuwtotaal', 'korrel': 'korreltotaal'}
 
     def __init__(self, cycle):
         from knmi_credentials import open_data_sleutel
@@ -215,7 +218,7 @@ class Harmonie:
             raise RuntimeError('KNMI-run is nog niet compleet')
 
     def kind(self, head):
-        """Lengte van het bericht en welk veld het is: momentwaarde of sneeuwsom aan de grond."""
+        """Lengte van het bericht en welk veld het is: momentwaarde of som aan de grond."""
         if head[7] == 1:
             number = {181: 'regen', 184: 'sneeuw', 201: 'korrel'}.get(head[16])
             ground = head[17] == 105 and head[18:20] == bytes(2)
@@ -231,12 +234,12 @@ class Harmonie:
             instant, total = template in (0, 1), template in (8, 11)
         if number and ground and instant:
             return size, number
-        return size, 'som' if ground and total and number == 'sneeuw' else None
+        return size, Harmonie.TOTALS.get(number) if ground and total else None
 
     def fields(self, run, step):
         (offset, size), found = self.members[step], {}
         end = offset + size
-        while offset < end and len(found) < 4:
+        while offset < end and len(found) < 5:
             head = self.part(offset, min(640, end - offset))
             if head[:4] != b'GRIB':
                 raise ValueError('geen GRIB ontvangen')
@@ -261,9 +264,9 @@ class Harmonie:
                 self.grid = grid
                 found[name] = np.where(values >= MISSING, np.nan, values)
             offset += span
-        if len(found) < 4:
+        if len(found) < 5:
             raise ValueError(f'KNMI-veld ontbreekt bij +{step}: alleen {sorted(found)}')
-        return sum(found[p] for p in self.PARTS) * 3600, found['som']
+        return sum(found[p] for p in self.PARTS) * 3600, sum(found[t] for t in self.TOTALS.values())
 
 
 MODELS = {'icond2': (IconD2, 'ICON-D2', 'DWD ICON-D2 PRR_GSP, PRS_GSP, PRG_GSP, SNOW_GSP en DBZ_CMAX'),
@@ -298,6 +301,7 @@ def update(key, folder=None):
     from botocore.exceptions import ClientError
     kind, model, credit = MODELS[key]
     source = kind()
+    snow = getattr(source, 'snow', 'sneeuw')
     run = source.latest()
     run_utc = run.strftime('%Y-%m-%dT%H:%MZ')
     index = f'moment_{key}_meta.json'
@@ -305,8 +309,10 @@ def update(key, folder=None):
     if s3:
         try:
             online = json.loads(s3.get_object(Bucket=BUCKET, Key=index)['Body'].read())
+            # Een run die nog volgens een andere definitie van sneeuwval online staat, wordt opnieuw gemaakt.
+            same = online.get('sneeuwval', 'sneeuw') == snow
             wanted = {'sneeuwsom', *getattr(source, 'extra', ())}
-            if online['run_utc'] >= run_utc and wanted <= set(online['parameters']):
+            if online['run_utc'] >= run_utc and same and wanted <= set(online['parameters']):
                 return f'{key} {run_utc} staat al online'
         except ClientError as error:
             if error.response['Error']['Code'] not in ('NoSuchKey', '404'):
@@ -336,7 +342,7 @@ def update(key, folder=None):
         'model': model, 'run_utc': run_utc, 'bijgewerkt': datetime.now(timezone.utc).isoformat(timespec='seconds'),
         'tijden_utc': [(run + timedelta(hours=h)).strftime('%Y-%m-%dT%H:%MZ') for h in source.steps],
         'grid': {'lat_min': SOUTH, 'lat_max': NORTH, 'lon_min': WEST, 'lon_max': EAST, **source.grid},
-        'parameters': parameters, 'source': credit}, indent=1).encode()
+        'sneeuwval': snow, 'parameters': parameters, 'source': credit}, indent=1).encode()
     if folder:
         os.makedirs(folder, exist_ok=True)
         for file, data in (*files.items(), (index, meta)):
