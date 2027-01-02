@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head><script src="/weerlab-native-only.js?v=20261027-audit2"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weerbericht Rijnmond</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="weerbewaking_store.js?v=20260712-mod1"></script>
+<script src="weerbewaking_document.js?v=20260712-mod1"></script>
+<script src="weerbewaking_export.js?v=20260910-scroll-cache-v3"></script>
+
+<script>
+  if (sessionStorage.getItem('stefan_unlocked') !== '1') {
+    window.location.replace('/stefan');
+  }
+</script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Calibri','Segoe UI',sans-serif;background:#f2f2f2;color:#222;padding:20px 10px}
+
+.pagina{max-width:800px;margin:0 auto 20px;background:white;padding:40px 50px;box-shadow:0 2px 12px rgba(0,0,0,.08);border-radius:4px}
+
+/* Toolbar */
+.toolbar{max-width:800px;margin:0 auto 16px;display:block;background:white;padding:14px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.toolbar label{font-size:.85rem;color:#555;font-weight:600}
+.toolbar select,.toolbar input{font-family:inherit;font-size:.86rem;padding:6px 9px;border:1px solid #ccc;border-radius:4px;background:white}
+.toolbar button{font-family:inherit;font-size:.86rem;padding:7px 13px;background:#1f497d;color:white;border:none;border-radius:6px;cursor:pointer;font-weight:700}
+.toolbar button:hover{background:#143258}
+.toolbar .spacer{flex:1}
+.toolbar .status{font-size:.8rem;color:#888}
+.toolbar .sync-toggle{display:inline-flex;align-items:center;gap:4px;color:#555;font-weight:600}
+.toolbar .sync-status{font-size:.72rem;min-width:46px;color:#888}
+.toolbar-top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.toolbar-title{font-size:1rem;font-weight:800;color:#1f497d;letter-spacing:.01em}
+.toolbar-sub{font-size:.76rem;color:#64748b;margin-top:3px}
+.toolbar-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.toolbar .btn-instellingen{background:#eef2f7;color:#1f497d;border:1px solid #cbd5e1}
+.toolbar .btn-instellingen:hover{background:#e2eaf3}
+.toolbar.instellingen-open .btn-instellingen{background:#1f497d;color:white;border-color:#1f497d}
+.toolbar-grid{display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.toolbar.instellingen-open .toolbar-grid{display:grid}
+.toolbar-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:7px;padding:9px 10px;min-width:0}
+.toolbar-group.wide{grid-column:1/-1}
+.toolbar-group .group-label{font-size:.72rem;font-weight:800;color:#1f497d;text-transform:uppercase;letter-spacing:.05em;margin-right:2px}
+.toolbar .field{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.toolbar .field span{font-size:.78rem;color:#475569;font-weight:700}
+.toolbar .button-success{background:#2a7a2a}
+.toolbar .button-danger{background:#a44}
+.toolbar .button-back{background:#64748b;white-space:nowrap}
+.toolbar #save-status{font-size:.72rem;color:#2a7a2a}
+
+/* Header — Rijnmond wordmark links + weericoon rechts (zoals in origineel doc) */
+.doc-header{display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:2px solid #1f497d;gap:20px}
+.doc-header img.logo-l{height:140px;width:auto;object-fit:contain}
+.doc-header img.logo-r{height:170px;width:auto;object-fit:contain}
+.doc-header .spacer{flex:1}
+
+.doc-opgesteld{margin:14px 0 18px;font-size:.95rem;color:#1f497d;font-style:italic;font-weight:600}
+
+/* Sectiekopjes */
+h2.kop{font-size:1rem;font-weight:700;color:#1f497d;text-transform:uppercase;letter-spacing:.04em;margin:20px 0 6px;outline:none}
+h2.kop:focus{background:#fffbe8}
+h2.kop [data-prefix][contenteditable="true"]{cursor:text;border-bottom:1px dashed transparent;transition:border-color .15s}
+h2.kop [data-prefix][contenteditable="true"]:hover{border-bottom-color:#1f497d}
+h2.kop [data-prefix][contenteditable="true"]:focus{background:#fffbe8;border-bottom-color:#1f497d}
+
+.tekstvak{min-height:50px;padding:6px 8px;border:1px dashed #ccc;border-radius:3px;font-size:.92rem;line-height:1.55;color:#222;outline:none;background:#fafafa;text-align:justify;margin:0 0 10px}
+.tekstvak:focus{background:#fffbe8;border-color:#1f497d;border-style:solid}
+.tekstvak:empty::before{content:attr(data-placeholder);color:#aaa;font-style:italic}
+
+/* Verberg-knop per sectie + sectie-toggle bar bovenaan */
+.sectie{position:relative;margin:18px 0}
+.sectie .toggle-knop{position:absolute;right:0;top:0;font-family:inherit;font-size:.72rem;padding:3px 8px;background:#eee;border:1px solid #ccc;border-radius:3px;cursor:pointer;color:#555}
+.sectie .toggle-knop:hover{background:#e0e0e0}
+.sectie.verborgen{display:none}
+.sectie-toggle{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:14px 0 0;padding:8px 12px;background:#f5f8ff;border:1px solid #d0deef;border-radius:4px;font-size:.85rem}
+.sectie-toggle .label{font-size:.78rem;color:#666;font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-right:4px}
+.sectie-toggle label{display:inline-flex;gap:5px;align-items:center;cursor:pointer;color:#1f497d;font-weight:600}
+.sectie-toggle input[type=checkbox]{cursor:pointer;width:16px;height:16px}
+
+/* 5-daagse vooruitblik tabel */
+table.vijfdaagse{width:100%;border-collapse:collapse;margin:16px 0 8px;font-size:.85rem}
+table.vijfdaagse th,table.vijfdaagse td{border:1px solid #aaa;padding:5px 4px;text-align:center}
+table.vijfdaagse td[contenteditable="true"]{outline:none;cursor:text}
+table.vijfdaagse td[contenteditable="true"]:hover{background:#f6faff}
+table.vijfdaagse td[contenteditable="true"]:focus{background:#fffbe8;box-shadow:inset 0 0 0 1px #1f497d}
+table.vijfdaagse th{background:#1f497d;color:white;font-size:.8rem}
+table.vijfdaagse th.dag{width:14%}
+table.vijfdaagse td.rij-label{text-align:left;background:#f0f4f8;font-weight:600;font-size:.78rem;width:30%;padding-left:8px}
+table.vijfdaagse .windpijl{display:inline-block;transform-origin:center;font-weight:700;color:#1f497d;margin-right:3px}
+h2.kop-vijfdaagse{font-size:.95rem;font-weight:700;color:#1f497d;text-transform:uppercase;letter-spacing:.04em;margin:20px 0 6px;outline:none}
+
+@media (max-width:700px){
+  body{padding:8px 6px 20px}
+  .pagina{padding:16px 12px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .toolbar{padding:8px 10px}
+  .toolbar-top{flex-direction:column}
+  .toolbar-actions{justify-content:flex-start}
+  .toolbar-grid{grid-template-columns:1fr}
+  .toolbar-group.wide{grid-column:auto}
+  .toolbar button{font-size:.78rem;padding:5px 8px}
+  .toolbar select,.toolbar input{font-size:.78rem;padding:4px 7px}
+  .doc-header{flex-wrap:wrap;gap:8px}
+  table.vijfdaagse{font-size:.75rem}
+  table.vijfdaagse th,table.vijfdaagse td{padding:3px 4px}
+}
+/* PRINT */
+@media print{
+  *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;color-adjust:exact !important}
+  html,body{background:white;padding:0;margin:0}
+  .toolbar{display:none !important}
+  .pagina{box-shadow:none;margin:0;padding:15mm 18mm;max-width:none;border-radius:0}
+  .tekstvak{border:none;background:white;padding:4px 0}
+  .tekstvak:empty::before{content:''}
+  .sectie .toggle-knop{display:none !important}
+  @page{size:A4;margin:0}
+}
+
+/* Koptekst-grootte */
+body{--kop-scale:1}
+.pagina .doc-opgesteld{font-size:calc(.95rem * var(--kop-scale))}
+.pagina h2.kop{font-size:calc(1rem * var(--kop-scale))}
+</style>
+<link rel="stylesheet" href="weerbewaking_document_ui.css?v=20260823-v1">
+<script src="weerbewaking_document_ui.js?v=20260910-v1" defer></script>
+<link rel="stylesheet" href="weerbewaking_workspace.css?v=20260910-v1">
+<script src="stefan-recent.js?v=20270102"></script>
+<script src="weerbewaking_wp.js?v=20260710"></script>
+<script src="weather24-table.js?v=20261022"></script>
+<style id="rr-modern-style">
+body.rr-modern{--navy:#124453;--teal:#087f7e;--muted:#607985;--line:#dce7ea;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f1f5f6}
+body.rr-modern .wb-nav,body.rr-modern .cms-tools-nav{display:none!important}
+body.rr-modern .toolbar,body.rr-modern .wb-recent,body.rr-modern .pagina{max-width:1060px}
+body.rr-modern .toolbar{position:relative;top:auto;border:1px solid var(--line);box-shadow:none;padding:17px 22px}
+body.rr-modern .toolbar-top{flex-direction:row;align-items:center;justify-content:space-between}
+body.rr-modern .toolbar-actions{justify-content:flex-end;align-items:center}
+body.rr-modern .toolbar-title{color:var(--navy);font-size:1.04rem;letter-spacing:-.02em}
+body.rr-modern .toolbar-eyebrow{color:var(--teal)}
+body.rr-modern .toolbar button{background:var(--teal);color:white;border-color:transparent;border-radius:7px;min-height:36px}
+body.rr-modern .toolbar button:hover{background:#086a6b}
+body.rr-modern .toolbar .btn-instellingen{background:white;color:var(--navy);border:1px solid var(--line)}
+body.rr-modern .toolbar .button-danger{background:#a84444}
+body.rr-modern .toolbar .button-back,body.rr-modern .toolbar .button-success{background:white;color:var(--navy);border:1px solid var(--line)}
+body.rr-modern .wb-recent{display:none}
+body.rr-modern.rr-options-open .wb-recent{display:block}
+body.rr-modern .pagina{padding:0 40px 30px;border:1px solid var(--line);border-radius:11px;overflow:hidden;box-shadow:0 4px 16px #163b4b0d}
+body.rr-modern .rr-skyline{margin:0 -40px;line-height:0;border-bottom:1px solid #d5e6eb}
+body.rr-modern .rr-skyline img{width:100%;height:auto;max-height:none;object-fit:contain;object-position:center bottom}
+body.rr-modern .doc-header{gap:16px;padding:24px 0 20px;border-bottom:1px solid var(--line)}
+body.rr-modern .doc-header img.logo-l{height:65px;max-width:150px;object-fit:contain}
+body.rr-modern .doc-header img.logo-r{height:55px;max-width:62px;object-fit:contain}
+body.rr-modern .doc-header .spacer{flex:1}
+body.rr-modern .rr-brand-text{font-size:.72rem;color:var(--teal);font-weight:750;font-style:italic;letter-spacing:.11em;text-transform:uppercase}
+body.rr-modern .rr-brand-text strong{display:block;letter-spacing:-.04em;text-transform:none;font-size:1.73rem;line-height:1.12;font-style:normal;color:#016bad;margin-top:3px}
+body.rr-modern .doc-opgesteld{color:var(--muted);font-size:.86rem;font-style:normal;margin:22px 0 18px}
+body.rr-modern .sectie-toggle{background:#f7fafb;border:1px solid var(--line);margin:0 0 19px;gap:12px;padding:8px 11px;font-size:.78rem}
+body.rr-modern .sectie-toggle label{color:var(--navy)}
+body.rr-modern .sectie{margin:0;border-bottom:1px solid #e6eef0;padding:19px 0}
+body.rr-modern .sectie.verborgen{display:none}
+body.rr-modern .pagina h2.kop{border:none;margin:0 0 8px;padding:0;letter-spacing:.07em;color:var(--teal);font-size:calc(.81rem * var(--kop-scale))}
+body.rr-modern .tekstvak{border:1px solid transparent;background:transparent;min-height:32px;padding:4px 5px 4px 0;margin:0;font-size:1.03rem;line-height:1.65;text-align:left;color:#18323c;border-radius:4px}
+body.rr-modern .tekstvak:hover{border:1px solid var(--line);background:#f8fbfc}
+body.rr-modern .tekstvak:focus{border:1px solid #159b9a;background:#f2fbfb;box-shadow:none;padding-left:5px}
+body.rr-modern h2.kop-vijfdaagse{color:var(--navy);margin:26px 0 8px;font-size:1.02rem;letter-spacing:-.02em;text-transform:none}
+body.rr-modern #rr-source-status{color:var(--muted);font-size:.72rem;line-height:1.5;margin:0 0 8px;overflow-wrap:anywhere}
+body.rr-modern .rr-table-wrap{overflow:auto}
+body.rr-modern table.vijfdaagse{margin:0 0 8px;min-width:540px;border-color:#cddde1;border-radius:9px;font-size:.9rem;font-variant-numeric:tabular-nums}
+body.rr-modern table.vijfdaagse th{background:#124453;color:#fff;border:0;padding:8px 3px;font-size:.84rem}
+body.rr-modern table.vijfdaagse td{border:0;border-bottom:1px solid #e4edef;padding:7px 5px}
+body.rr-modern table.vijfdaagse tr:nth-child(even) td{background:#f5f9fa}
+body.rr-modern table.vijfdaagse td.rij-label{background:#eef5f6;color:var(--navy);font-weight:600;letter-spacing:0;font-size:.82rem;padding-left:11px}
+body.rr-modern table.vijfdaagse tr:last-child td{border-bottom:0}
+body.rr-modern table.vijfdaagse tr[data-field=tmax] td:not(.rij-label),body.rr-modern table.vijfdaagse tr[data-field=tmin] td:not(.rij-label){font-size:1.07rem;font-weight:700;color:#124453}
+body.rr-modern table.vijfdaagse tr[data-field=tmin] td:not(.rij-label){color:#39758d}
+body.rr-modern table.vijfdaagse td[data-rr-manual]{box-shadow:inset 0 -2px #e6b461}
+body.rr-modern .liability-note{max-width:1000px!important;margin:3px auto 10px!important}
+@media(min-width:850px){body.rr-modern .rr-section-grid{display:grid;grid-template-columns:1fr 1fr;column-gap:38px;row-gap:6px}}
+@media(max-width:700px){body.rr-modern .toolbar-top{flex-direction:column;align-items:stretch}body.rr-modern .toolbar-actions{justify-content:flex-start}body.rr-modern .pagina{padding:0 16px 18px}body.rr-modern .rr-skyline{margin:0 -16px}body.rr-modern .rr-brand-text strong{font-size:1.25rem}body.rr-modern .doc-header img.logo-l{height:44px;max-width:82px}body.rr-modern .doc-header img.logo-r{height:38px;max-width:42px}body.rr-modern .tekstvak{font-size:.96rem}}
+@media print{body.rr-modern{background:white;padding:0}body.rr-modern .pagina{padding:12mm 13mm;max-width:none;box-shadow:none;border:0;overflow:visible}body.rr-modern .rr-section-grid{display:block}body.rr-modern .rr-skyline{margin:0}body.rr-modern .sectie-toggle,body.rr-modern .wb-recent,body.rr-modern #mb-cms-nav,body.rr-modern #rr-source-status{display:none!important}body.rr-modern .tekstvak{border:0;background:white}body.rr-modern table.vijfdaagse{min-width:0}body.rr-modern .rr-table-wrap{overflow:visible}}
+</style></head>
+<body class="wb-document-ui wb-document-rijnmond-kort rr-modern">
+
+<!-- Toolbar -->
+<div class="toolbar">
+  <div class="toolbar-top">
+    <div>
+      <div class="toolbar-title">Weerbericht Rijnmond</div>
+      <div class="toolbar-sub"><span id="save-status"></span></div>
+    </div>
+    <div class="toolbar-actions">
+      <button type="button" onclick="zetNu()" title="Zet alleen de opsteltijd op dit moment; de tabel blijft onveranderd">Opgesteld: nu</button>
+      <button type="button" class="button-success" onclick="RRTable.refreshAndSave()" title="Haal actuele broncijfers op; eigen waarden blijven behouden">Brondata vernieuwen</button>
+      <button type="button" onclick="exporteerPDF().catch(err=>alert('PDF-export is niet gelukt: '+(err?.message || err)))">PDF maken</button>
+      <button type="button" class="btn-instellingen" onclick="toggleInstellingen()" title="Toon of verberg de documentopties">Opties</button>
+    </div>
+  </div>
+
+  <div class="toolbar-grid">
+    <div class="toolbar-group wide">
+      <span class="group-label">Formulier</span>
+      <label class="field"><span>Datum</span><input type="date" id="doc-datum"></label>
+      <button type="button" onclick="zetVandaag()" class="button-back" title="Zet datum op vandaag">Vandaag</button>
+      <label class="field" title="Leeg = nu (auto). Vul in voor latere verzendtijd."><span>Tijd</span><input type="time" id="doc-tijd" style="width:90px"></label>
+      <button type="button" onclick="zetTijdNu()" class="button-back" title="Reset naar huidige tijd (auto)">↻ Nu</button>
+    </div>
+
+    <div class="toolbar-group wide">
+      <span class="group-label">Weergave</span>
+      <label class="field"><span>Koppen</span>
+        <select id="kop-scale-sel" onchange="zetKopScale(this.value)">
+          <option value="0.8">80%</option>
+          <option value="0.9">90%</option>
+          <option value="1" selected>100%</option>
+          <option value="1.1">110%</option>
+          <option value="1.2">120%</option>
+          <option value="1.35">135%</option>
+          <option value="1.5">150%</option>
+        </select>
+      </label>
+      <button type="button" class="button-back" onclick="RRTable.resetAndSave()" title="Vervang alle eigen tabelaanpassingen na bevestiging">Tabel terug naar bron</button><button type="button" class="button-danger" onclick="wisDraft()" title="Wis opgeslagen teksten van deze dag">Wissen</button>
+      <label class="sync-toggle no-pdf" title="Gedeelde opslag nog niet beschikbaar: concepten blijven in deze browser."><input type="checkbox" id="wb-live-sync" disabled> Live sync</label>
+      <span class="sync-status no-pdf" id="wb-live-sync-status" data-wb-sync-status>Alleen lokaal</span>
+    </div>
+  </div>
+</div>
+
+<!-- DOCUMENT -->
+<div class="pagina" id="doc"><div class="rr-skyline"><img alt="Skyline Rijnmond met Euromast, De Rotterdam, Erasmusbrug en havenkranen" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221000%22%20height%3D%22164%22%20viewBox%3D%220%200%201000%20164%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22sky%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23f8fbfc%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23deedf2%22%2F%3E%3C%2FlinearGradient%3E%3Cpattern%20id%3D%22win%22%20width%3D%228%22%20height%3D%2212%22%20patternUnits%3D%22userSpaceOnUse%22%3E%3Cpath%20d%3D%22M1%203h4v6H1z%22%20fill%3D%22%23bdd5de%22%2F%3E%3C%2Fpattern%3E%3Cpattern%20id%3D%22grid%22%20width%3D%229%22%20height%3D%2210%22%20patternUnits%3D%22userSpaceOnUse%22%3E%3Cpath%20d%3D%22M0%200h9M0%200v10%22%20stroke%3D%22%237195a4%22%20stroke-width%3D%22.7%22%20fill%3D%22none%22%2F%3E%3C%2Fpattern%3E%3C%2Fdefs%3E%3Crect%20width%3D%221000%22%20height%3D%22164%22%20fill%3D%22url(%23sky)%22%2F%3E%3Cpath%20d%3D%22M0%20121h1000v43H0z%22%20fill%3D%22%23e1eff2%22%2F%3E%3Cg%20fill%3D%22%23c6dce3%22%3E%3Cpath%20d%3D%22M0%20119v-12h14V83h31v36h8V94h24v25h14V69h12v50h40V90h25v29h10V60h24v59h10V81h15v38h22V98h12v21h20V77h26v42h24V92h31v27h28V83h25v36h40V97h20v22h27V94h29v25h40V87h27v32h36V93h32v26h21V71h25v48h31V93h31v26h28V73h25v46h39v-28h41v28h25V92h39v27h21v-18h57v18z%22%2F%3E%3C%2Fg%3E%3C!--%20Euromast%3A%20100%20m%20concrete%20mast%2C%20broad%20tapered%20restaurant%2Fobservation%20platform%2C%2085%20m%20Space%20Tower%20above%20--%3E%3Cg%20stroke%3D%22%23365d71%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M75%20122h10l-1.6-55h-7z%22%20fill%3D%22%237197a7%22%20stroke-width%3D%221.1%22%2F%3E%3Cpath%20d%3D%22M78%20120h2.5L80%2068%22%20fill%3D%22none%22%20stroke%3D%22%23a9c5cf%22%20stroke-width%3D%221.4%22%2F%3E%3C!--%20Crow's%20nest%20underside%20slopes%20towards%20the%20mast%2C%20wide%20glazed%20restaurant%20at%20the%20top%20--%3E%3Cpath%20d%3D%22M61%2058h38l-4.8%2012H66z%22%20fill%3D%22%236d93a3%22%20stroke-width%3D%221.05%22%2F%3E%3Cpath%20d%3D%22M62.5%2059.5h35L94.3%2066H65.5z%22%20fill%3D%22%23dbeaf0%22%20stroke-width%3D%22.8%22%2F%3E%3Cg%20stroke%3D%22%23527b8d%22%20stroke-width%3D%22.8%22%3E%3Cpath%20d%3D%22M66.5%2060l1.9%205.6m3.3-5.6%201.2%205.6m3.7-5.6.4%205.6m3.4-5.6v5.6m3.5-5.6-.4%205.6m4.2-5.6-1.1%205.6m4.7-5.6-1.9%205.6%22%2F%3E%3C%2Fg%3E%3C!--%20Open%20lookout%20deck%20and%20second-level%20service%20room%20--%3E%3Cpath%20d%3D%22M59%2057h42v2H59z%22%20fill%3D%22%23365d71%22%20stroke-width%3D%22.7%22%2F%3E%3Cpath%20d%3D%22M61%2056v-3m5%203v-3m5%203v-3m18%203v-3m5%203v-3m5%203v-3M61%2053h38%22%20stroke-width%3D%22.65%22%20fill%3D%22none%22%2F%3E%3Cpath%20d%3D%22M72%2055V48h16v7z%22%20fill%3D%22%23426d81%22%20stroke-width%3D%22.8%22%2F%3E%3Cpath%20d%3D%22M73%2048h14%22%20stroke-width%3D%221.7%22%2F%3E%3Cpath%20d%3D%22M75%2050h10v3H75z%22%20fill%3D%22%23bdd5de%22%20stroke%3D%22none%22%2F%3E%3C!--%20Space%20Tower%20upper%20cylindrical%20steel%20mast%20proportionately%20tall%20and%20thin%2C%20with%20Euroscoop%20capsule%20--%3E%3Cpath%20d%3D%22M78.2%2048h3.6V7h-3.6z%22%20fill%3D%22%237197a7%22%20stroke-width%3D%22.8%22%2F%3E%3Cpath%20d%3D%22M79%209v38%22%20stroke%3D%22%23bbd4dc%22%20stroke-width%3D%22.65%22%2F%3E%3Cpath%20d%3D%22M74%2013.4q6-2%2012%200l-.4%205.7q-5.6%202-11.2%200z%22%20fill%3D%22%237197a7%22%20stroke-width%3D%22.8%22%2F%3E%3Cpath%20d%3D%22M75%2014.8h10v3.2H75z%22%20fill%3D%22%23d9e8ed%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M78%2014.8v3.2m4-3.2v3.2%22%20stroke-width%3D%22.65%22%2F%3E%3Cpath%20d%3D%22M80%207V2%22%20stroke-width%3D%221%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M69%20122h22v3H69z%22%20fill%3D%22%23365d71%22%20stroke-width%3D%22.7%22%2F%3E%3C%2Fg%3E%3C!--%20Markthal%20--%3E%3Cg%20stroke%3D%22%234d7a8b%22%20stroke-width%3D%221.8%22%3E%3Cpath%20d%3D%22M118%20121v-22a38%2038%200%200%201%2076%200v22z%22%20fill%3D%22%2388aebd%22%2F%3E%3Cpath%20d%3D%22M130%20121V99a26%2026%200%200%201%2052%200v22z%22%20fill%3D%22%23d8e7ed%22%2F%3E%3Cpath%20d%3D%22M130%20121V99a26%2026%200%200%201%2052%200v22z%22%20fill%3D%22url(%23grid)%22%2F%3E%3Cpath%20d%3D%22M112%20121h90%22%20stroke%3D%22%23365d71%22%20stroke-width%3D%223%22%2F%3E%3C%2Fg%3E%3C!--%20Cube%20houses%20--%3E%3Cg%20stroke%3D%22%234d7a8b%22%20stroke-width%3D%221.4%22%20fill%3D%22%23d9b970%22%3E%3Cpath%20d%3D%22M203%20102l10-17%2019%202%207%2019-16%2013z%22%2F%3E%3Cpath%20d%3D%22M203%20102l20%208%209-23m-9%2023v9%22%2F%3E%3Cpath%20d%3D%22M229%2099l11-19%2019%203%206%2019-18%2015z%22%2F%3E%3Cpath%20d%3D%22M229%2099l18%2011%2012-27m-12%2027v7%22%2F%3E%3Cpath%20d%3D%22M257%20103l11-19%2019%203%206%2019-18%2013z%22%2F%3E%3Cpath%20d%3D%22M257%20103l18%209%2012-25m-12%2025v7%22%2F%3E%3C%2Fg%3E%3C!--%20Willemsbrug%20hint%20--%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%2391b5c3%22%20stroke-width%3D%222%22%3E%3Cpath%20d%3D%22M280%20119h103M319%20119V74l22%2045M323%2082l-30%2037m30-30%2042%2030%22%2F%3E%3C%2Fg%3E%3C!--%20Hotel%20New%20York%2C%20two%20corner%20towers%20--%3E%3Cg%20stroke%3D%22%23426b7c%22%20stroke-width%3D%221.3%22%3E%3Cpath%20d%3D%22M297%20122V99h7V86h9V76h4v-5h5v5h5v10h11v13h58V86h9V76h4v-5h5v5h5v10h9v13h7v23z%22%20fill%3D%22%23809eaa%22%2F%3E%3Cpath%20d%3D%22M338%2099l29-15%2029%2015%22%20fill%3D%22%23426b7c%22%2F%3E%3Cpath%20d%3D%22M312%2087h17m73%200h17%22%20fill%3D%22none%22%2F%3E%3Cpath%20d%3D%22M307%20110h124v11H307z%22%20fill%3D%22url(%23win)%22%2F%3E%3Cpath%20d%3D%22M315%2099v9m8-9v9m81-9v9m8-9v9%22%20stroke%3D%22%23d7e8ec%22%2F%3E%3Cpath%20d%3D%22M345%20106h5v9h-5zm11%200h5v9h-5zm11%200h5v9h-5zm11%200h5v9h-5zm11%200h5v9h-5z%22%20fill%3D%22%23dce8ea%22%2F%3E%3C%2Fg%3E%3C!--%20Erasmusbrug%20across%20the%20Nieuwe%20Maas%20--%3E%3Cg%20stroke%3D%22%232d586d%22%20fill%3D%22none%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M382%20127H657%22%20stroke-width%3D%225%22%2F%3E%3Cpath%20d%3D%22M450%20124L486%2025l9-4-10%2085-22%2020%22%20fill%3D%22%23486f80%22%20stroke-width%3D%222.5%22%2F%3E%3Cpath%20d%3D%22M486%2025L505%2060l-20%2046%22%20stroke%3D%22%23486f80%22%20stroke-width%3D%223%22%2F%3E%3Cg%20stroke-width%3D%221.4%22%3E%3Cpath%20d%3D%22M495%2027L633%20125M495%2038l121%2087M494%2048l104%2077M493%2058l88%2067M492%2068l70%2057M489%2078l56%2047M487%2088l40%2037M485%2098l24%2027%22%2F%3E%3Cpath%20d%3D%22M486%2025l-90%20100m87-89-67%2089m63-69-44%2069%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M656%20127h10%22%20stroke-width%3D%224%22%2F%3E%3C%2Fg%3E%3C!--%20De%20Rotterdam%20three%20stacked%20towers%20--%3E%3Cg%20stroke%3D%22%23426a7f%22%20stroke-width%3D%221.5%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M626%20122V72h-5V33h34v11h10v78z%22%20fill%3D%22%234a7588%22%2F%3E%3Cpath%20d%3D%22M630%2036h18v34h-18zm3%2038h24v44h-24z%22%20fill%3D%22url(%23win)%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M664%20122V61h-4V19h35v27h9v76z%22%20fill%3D%22%23375d71%22%2F%3E%3Cpath%20d%3D%22M666%2024h24v35h-24zm4%2040h29v54h-29z%22%20fill%3D%22url(%23win)%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M705%20122V69h-4V37h34v10h7v75z%22%20fill%3D%22%23668b9c%22%2F%3E%3Cpath%20d%3D%22M707%2041h24v25h-24zm4%2031h27v46h-27z%22%20fill%3D%22url(%23win)%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M621%20122h121v6H621z%22%20fill%3D%22%23365d71%22%2F%3E%3C%2Fg%3E%3C!--%20Kop%20van%20Zuid%20towers%20--%3E%3Cg%20fill%3D%22%237193a2%22%20stroke%3D%22%234f7789%22%20stroke-width%3D%221.2%22%3E%3Cpath%20d%3D%22M755%20125V65h13V46h22v79z%22%2F%3E%3Cpath%20d%3D%22M801%20125V69h12V40h29v85z%22%2F%3E%3Cpath%20d%3D%22M758%2070h28v50h-28zm58-25h20v74h-20z%22%20fill%3D%22url(%23win)%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M854%20125V92h40v33z%22%2F%3E%3Cpath%20d%3D%22M864%2096h26v25h-26z%22%20fill%3D%22url(%23win)%22%20stroke%3D%22none%22%2F%3E%3C%2Fg%3E%3C!--%20Port%20cranes%2C%20containers%20and%20river%20--%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23597e90%22%20stroke-width%3D%222.5%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M909%20126l8-66%2037%2010m-37-10h-26m26%200%2012%2066m25-56v27M955%20127l7-57%2033%2012m-33-12h-23m23%200%2013%2057m20-45v21%22%2F%3E%3Cpath%20d%3D%22M909%20114h24m23-1h20%22%20stroke-width%3D%221.5%22%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%22%23749cac%22%3E%3Crect%20x%3D%22884%22%20y%3D%22105%22%20width%3D%2226%22%20height%3D%2210%22%2F%3E%3Crect%20x%3D%22912%22%20y%3D%22105%22%20width%3D%2226%22%20height%3D%2210%22%2F%3E%3Crect%20x%3D%22939%22%20y%3D%22105%22%20width%3D%2224%22%20height%3D%2210%22%2F%3E%3Crect%20x%3D%22898%22%20y%3D%2294%22%20width%3D%2227%22%20height%3D%2210%22%2F%3E%3Crect%20x%3D%22925%22%20y%3D%2294%22%20width%3D%2227%22%20height%3D%2210%22%2F%3E%3Cpath%20d%3D%22M873%20116h119l-15%2013h-81z%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M0%20129h1000%22%20stroke%3D%22%23365d71%22%20stroke-width%3D%222%22%2F%3E%3Cg%20stroke%3D%22%23a3c6d1%22%20stroke-width%3D%221%22%3E%3Cpath%20d%3D%22M20%20143h111m29%200h73m26%200h132m28%200h166m24%200h170m24%200h124m24%200h40M75%20153h181m72%200h133m35%200h90m30%200h150m33%200h152%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"></div>
+
+  <div class="doc-header">
+    <img class="logo-l" src="rijnmond_wordmark.png" alt="Rijnmond" onerror="this.style.display='none'">
+    <div class="rr-brand-text">Weerbericht voor de radiouitzending<strong>Het weer in Rijnmond</strong></div><div class="spacer"></div>
+    <img class="logo-r" src="weerbericht_icoon.jpg" alt="Weerbericht" onerror="this.style.display='none'">
+  </div>
+
+  <div class="doc-opgesteld">Opgesteld: <span id="hdr-datum">–</span></div>
+
+  <!-- Sectie-toggles (alleen op scherm, niet in PDF) -->
+  <div class="sectie-toggle no-pdf">
+    <span class="label">Toon secties:</span>
+    <label><input type="checkbox" data-sec="sec-vandaag" checked> Vandaag</label>
+    <label><input type="checkbox" data-sec="sec-avond" checked> Vanavond + nacht</label>
+    <label><input type="checkbox" data-sec="sec-morgen" checked> Morgen</label>
+    <label><input type="checkbox" data-sec="sec-komend" checked> Komende dagen</label>
+  </div>
+
+  <div class="rr-section-grid"><div class="sectie" id="sec-vandaag">
+    <h2 class="kop"><span data-prefix="VANDAAG" contenteditable="true" data-save="vandaag-prefix" title="Klik en typ bv. MIDDAG">VANDAAG</span>: <span class="dagnaam" data-offset="0">–</span></h2>
+    <div class="tekstvak" contenteditable="true" data-save="vandaag" data-placeholder="Beschrijf het weer voor vandaag..."></div>
+  </div>
+
+  <div class="sectie" id="sec-avond">
+    <h2 class="kop">VANAVOND EN VANNACHT:</h2>
+    <div class="tekstvak" contenteditable="true" data-save="avond" data-placeholder="Beschrijf de avond en de nacht..."></div>
+  </div>
+
+  <div class="sectie" id="sec-morgen">
+    <h2 class="kop"><span data-prefix="MORGEN">MORGEN</span>: <span class="dagnaam" data-offset="1">–</span></h2>
+    <div class="tekstvak" contenteditable="true" data-save="morgen" data-placeholder="Beschrijf het weer voor morgen..."></div>
+  </div>
+
+  <div class="sectie" id="sec-komend">
+    <h2 class="kop">KOMENDE DAGEN:</h2>
+    <div class="tekstvak" contenteditable="true" data-save="komend" data-placeholder="Beschrijf de komende dagen..."></div>
+  </div>
+
+  <!-- 5-daagse vooruitblik (uit MOS/MIX Rotterdam Airport) -->
+  </div><h2 class="kop-vijfdaagse">De komende vijf dagen</h2><p id="rr-source-status" class="no-pdf" role="status">Bronnen controleren…</p><div class="rr-table-wrap">
+  <table class="vijfdaagse" id="vijfdaagse-tabel">
+    <thead>
+      <tr id="vijfdaagse-dagen"><th class="rij-label"></th></tr>
+    </thead>
+    <tbody id="vijfdaagse-body"></tbody>
+  </table></div>
+
+</div>
+
+<script>
+const DAGLANG=['ZONDAG','MAANDAG','DINSDAG','WOENSDAG','DONDERDAG','VRIJDAG','ZATERDAG'];
+const DAGLANG_KLEIN=['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'];
+const MND=['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
+
+function vandaagISO(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
+function exportNaam(...waarden){
+  const rauw=(waarden.find(v=>(v||'').trim()) || 'Document').split(',')[0].trim();
+  return rauw.replace(/[\\/:*?"<>|]+/g,'').replace(/\s+/g,'_').replace(/^_+|_+$/g,'') || 'Document';
+}
+function huidigeDatumObj(){
+  const v=document.getElementById('doc-datum').value;
+  if(!v) return new Date();
+  // Lokaal middag om DST-issues te vermijden
+  return new Date(v+'T12:00:00');
+}
+
+function pad2(n){ return String(n).padStart(2,'0'); }
+
+/* NOAA/Meeus solar geometry; sea-level horizon, standard -0.833° solar elevation.
+   Rotterdam 51.92 N, 4.48 E. No forecast/API requests. Date is the local document date. */
+function rrSolarTimes(date) {
+  if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return null;
+  const midnight=Date.parse(date+'T00:00:00Z');
+  if(!Number.isFinite(midnight)||new Date(midnight).toISOString().slice(0,10)!==date)return null;
+  const rad=Math.PI/180,deg=1/rad,lat=51.92*rad,lon=4.48,jd=midnight/86400000+2440587.5;
+  function solar(minutes) {
+    const t=(jd+minutes/1440-2451545)/36525;
+    const L=(280.46646+t*(36000.76983+.0003032*t))*rad;
+    const M=(357.52911+t*(35999.05029-.0001537*t))*rad;
+    const e=.016708634-t*(.000042037+.0000001267*t);
+    const C=(Math.sin(M)*(1.914602-t*(.004817+.000014*t))+Math.sin(2*M)*(.019993-.000101*t)+Math.sin(3*M)*.000289)*rad;
+    const omega=(125.04-1934.136*t)*rad;
+    const lambda=L+C-(.00569+.00478*Math.sin(omega))*rad;
+    const eps0=(23+(26+(21.448-t*(46.815+t*(.00059-t*.001813)))/60)/60)*rad;
+    const eps=eps0+.00256*rad*Math.cos(omega);
+    const y=Math.tan(eps/2)**2;
+    const decl=Math.asin(Math.sin(eps)*Math.sin(lambda));
+    const eq=4*deg*(y*Math.sin(2*L)-2*e*Math.sin(M)+4*e*y*Math.sin(M)*Math.cos(2*L)-.5*y*y*Math.sin(4*L)-1.25*e*e*Math.sin(2*M));
+    const c=(Math.cos(90.833*rad)-Math.sin(lat)*Math.sin(decl))/(Math.cos(lat)*Math.cos(decl));
+    return {eq,ha:Math.abs(c)<=1?Math.acos(c)*deg:NaN};
+  }
+  function event(sign) {
+    let mins=720-4*lon;
+    for(let i=0;i<5;i++){let {eq,ha}=solar(mins);mins=720-4*(lon+sign*ha)-eq;}
+    if(!Number.isFinite(mins))return null;
+    const dt=new Date(midnight+mins*60000);
+    return new Intl.DateTimeFormat('nl-NL',{timeZone:'Europe/Amsterdam',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(dt);
+  }
+  const rise=event(1),set=event(-1); return rise&&set?{rise,set}:null;
+}
+function rrSolarLine(date) {
+  const sun=rrSolarTimes(date);
+  return sun?'Rotterdam · Zon op '+sun.rise+' uur · Zon onder '+sun.set+' uur':'';
+}
+
+function updateRRSun(){const node=document.getElementById('rr-sun-text');if(node)node.textContent=rrSolarLine(document.getElementById('doc-datum').value||vandaagISO());}
+document.addEventListener('DOMContentLoaded',updateRRSun);
+function updateOpgesteldKop(){
+  // "Opgesteld: zaterdag 25 april om 07:15 uur"
+  // Datum komt uit doc-datum picker, tijd uit doc-tijd (handmatig) of huidige tijd (auto)
+  const d=huidigeDatumObj();
+  const tijdEl=document.getElementById('doc-tijd');
+  let uu, mm;
+  if(tijdEl && tijdEl.value){
+    const [h,m]=tijdEl.value.split(':');
+    uu=h; mm=m;
+  } else {
+    const nu=new Date();
+    uu=pad2(nu.getHours()); mm=pad2(nu.getMinutes());
+  }
+  const dnaam=DAGLANG_KLEIN[d.getDay()];
+  const tekst=`${dnaam} ${d.getDate()} ${MND[d.getMonth()]} om ${uu}:${mm} uur`;
+  document.getElementById('hdr-datum').textContent=tekst;updateRRSun();
+}
+
+function updateDagnamen(){
+  const basis=huidigeDatumObj();
+  document.querySelectorAll('.dagnaam').forEach(el=>{
+    const off=parseInt(el.getAttribute('data-offset')||'0');
+    const d=new Date(basis.getTime()+off*24*3600*1000);
+    el.textContent=DAGLANG[d.getDay()];
+  });
+}
+
+function pasSectieToe(id, zichtbaar){
+  const s=document.getElementById(id);
+  if(!s) return;
+  s.classList.toggle('verborgen', !zichtbaar);
+}
+function syncCheckboxesNaarSecties(){
+  document.querySelectorAll('.sectie-toggle input[type=checkbox]').forEach(cb=>{
+    pasSectieToe(cb.getAttribute('data-sec'), cb.checked);
+  });
+}
+function syncSectiesNaarCheckboxes(){
+  document.querySelectorAll('.sectie-toggle input[type=checkbox]').forEach(cb=>{
+    const s=document.getElementById(cb.getAttribute('data-sec'));
+    if(s) cb.checked = !s.classList.contains('verborgen');
+  });
+}
+// Behouden voor compat (oude knoppen) — niet meer gebruikt
+function verbergSectie(id){ pasSectieToe(id,false); syncSectiesNaarCheckboxes(); saveDraft(); }
+function toonSectieWeer(id){ pasSectieToe(id,true); syncSectiesNaarCheckboxes(); saveDraft(); }
+function toonVerborgenBar(){
+  // legacy stub — verborgen-bar is verwijderd
+  const bar=document.getElementById('verborgen-bar');
+  const lijst=document.getElementById('verborgen-lijst');
+  if(!bar) return;
+  const verborgen=Array.from(document.querySelectorAll('.sectie.verborgen'));
+  if(verborgen.length===0){ bar.style.display='none'; return; }
+  bar.style.display='';
+  lijst.innerHTML=verborgen.map(s=>{
+    const k=s.querySelector('h2.kop')?.textContent.replace(':','').trim()||s.id;
+    return `<button onclick="toonSectieWeer('${s.id}')" style="margin:0 4px;padding:2px 8px;border:1px solid #ccc;background:#eef;border-radius:3px;cursor:pointer;font-family:inherit;font-size:.78rem">+ ${k}</button>`;
+  }).join('');
+}
+
+/* ── PDF ── */
+function schoonTekst(el){
+  return (el?.innerText || '').replace(/\u00a0/g,' ').replace(/[ \t]+\n/g,'\n').trim();
+}
+
+async function afbeeldingDataUrl(img){
+  if(window.WBExport?.safeImageDataUrl&&!String(img?.src||'').toLowerCase().startsWith('data:image/svg')) return WBExport.safeImageDataUrl(img);
+  if(!img || !img.complete || !img.naturalWidth || !img.naturalHeight) return null;
+  try{
+    const canvas=document.createElement('canvas');
+    canvas.width=img.naturalWidth;
+    canvas.height=img.naturalHeight;
+    const ctx=canvas.getContext('2d');
+    ctx.drawImage(img,0,0);
+    return canvas.toDataURL('image/png');
+  }catch(e){
+    return null;
+  }
+}
+
+async function tekenLogo(pdf,img,x,y,maxW,maxH){
+  const data=await afbeeldingDataUrl(img);
+  if(!data) return;
+  const ratio=img.naturalWidth/img.naturalHeight;
+  let w=maxW, h=w/ratio;
+  if(h>maxH){ h=maxH; w=h*ratio; }
+  pdf.addImage(data,'PNG',x,y,w,h);
+}
+
+function extraPaginaIndienNodig(pdf,y,ruimte){
+  if(y+ruimte<=276) return y;
+  pdf.addPage();
+  return 18;
+}
+
+function schrijfParagraaf(pdf,tekst,x,y,maxW,lineH){
+  const stukken=tekst.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+  if(!stukken.length) return y;
+  stukken.forEach((stuk,idx)=>{
+    const regels=pdf.splitTextToSize(stuk,maxW);
+    regels.forEach(regel=>{y=extraPaginaIndienNodig(pdf,y,lineH+3);pdf.text(regel,x,y);y+=lineH;});
+    if(idx<stukken.length-1) y+=lineH*.55;
+  });
+  return y;
+}
+
+async function exporteerPDF({save=true}={}){
+  const jsPDFCtor=(window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+  if(!jsPDFCtor){
+    alert('PDF-module is nog niet geladen. Probeer het over enkele seconden opnieuw.');
+    return;
+  }
+
+  updateOpgesteldKop();
+  const pdf=new jsPDFCtor({unit:'mm',format:'a4',orientation:'portrait',compress:true});
+  const blauw=[18,68,83],teal=[8,127,126];
+  const x=18, maxW=174;
+  let y=15;
+
+  await tekenLogo(pdf,document.querySelector('.rr-skyline img'),18,9,174,28.6);
+  await tekenLogo(pdf,document.querySelector('.logo-l'),18,45,35,18);
+  await tekenLogo(pdf,document.querySelector('.logo-r'),172,45,20,20);
+  pdf.setFont('helvetica','bolditalic');pdf.setFontSize(7.5);pdf.setTextColor(...teal);pdf.text('WEERBERICHT VOOR DE RADIOUITZENDING',55,51);
+  pdf.setFont('helvetica','bold');pdf.setFontSize(19);pdf.setTextColor(1,107,173);pdf.text('Het weer in Rijnmond',55,60);
+  y=70;
+  pdf.setDrawColor(...blauw);
+  pdf.setLineWidth(.25);
+  pdf.line(18,y,192,y);
+  y+=8;
+
+  pdf.setFont('helvetica','normal');
+  pdf.setFontSize(9.5);
+  pdf.setTextColor(...blauw);
+  pdf.text('Opgesteld: '+schoonTekst(document.getElementById('hdr-datum')),x,y);
+  y+=15;
+
+  const schaal=parseFloat(getComputedStyle(document.body).getPropertyValue('--kop-scale'))||1;
+  const secties=Array.from(document.querySelectorAll('#doc .sectie')).filter(s=>!s.classList.contains('verborgen'));
+  secties.forEach(sectie=>{
+    const kop=schoonTekst(sectie.querySelector('h2.kop'));
+    const tekst=schoonTekst(sectie.querySelector('.tekstvak'));
+    if(!kop && !tekst) return;
+    y=extraPaginaIndienNodig(pdf,y,22);
+    pdf.setFont('helvetica','bold');
+    pdf.setFontSize(10*schaal);
+    pdf.setTextColor(...teal);
+    pdf.text(kop,x,y);
+    y+=7;
+    if(tekst){
+      pdf.setFont('helvetica','normal');
+      pdf.setFontSize(11);
+      pdf.setTextColor(34,34,34);
+      y=schrijfParagraaf(pdf,tekst,x,y,maxW,5.8);
+      y+=6;
+    }
+  });
+
+  // 5-daagse vooruitblik tabel
+  tekenVijfdaagseTabel(pdf, x, y, maxW, schaal, blauw);
+
+  // Bestandsnaam: documentnaam + documentdatum, zonder tijd
+  for(let i=1;i<=pdf.getNumberOfPages();i++){pdf.setPage(i);pdf.setFont('helvetica','normal');pdf.setFontSize(8.5);pdf.setTextColor(96,121,133);const sunLine=rrSolarLine(document.getElementById('doc-datum').value||vandaagISO());if(sunLine){const textW=pdf.getTextWidth(sunLine),iconSlot=6.2,sunX=105-(textW+iconSlot)/2+2.2,sunY=283.8;pdf.setDrawColor(219,142,38);pdf.setFillColor(255,212,106);pdf.setLineWidth(.3);pdf.circle(sunX,sunY,.95,'FD');for(let ray=0;ray<8;ray++){const angle=ray*Math.PI/4;pdf.line(sunX+1.4*Math.cos(angle),sunY+1.4*Math.sin(angle),sunX+2.15*Math.cos(angle),sunY+2.15*Math.sin(angle));}pdf.text(sunLine,105+iconSlot/2,285,{align:'center'});}}
+  if(save) pdf.save(`${exportNaam('Rijnmondweer')}_${document.getElementById('doc-datum').value || vandaagISO()}.pdf`);
+  return pdf;
+}
+
+/* Teken de 5-daagse vooruitblik tabel in de PDF */
+function tekenVijfdaagseTabel(pdf, x, startY, maxW, schaal, blauw){
+  const tabel=document.getElementById('vijfdaagse-tabel');
+  if(!tabel) return;
+  // Lees data uit DOM
+  const dagheaders=Array.from(tabel.querySelectorAll('#vijfdaagse-dagen .dag')).map(th=>{
+    const small=th.querySelector('small');
+    const dag=(th.firstChild?.textContent||'').trim();
+    const datum=(small?.textContent||'').trim();
+    return {dag,datum};
+  });
+  if(dagheaders.length===0) return; // Tabel niet klaar
+  const rijen=Array.from(tabel.querySelectorAll('#vijfdaagse-body tr')).map(tr=>{
+    const cells=Array.from(tr.querySelectorAll('td'));
+    return {
+      label:(cells[0]?.textContent||'').trim(),
+      waarden:cells.slice(1).map(td=>(td.textContent||'').replace(/[↓↑←→]/g,'').trim())
+    };
+  });
+  if(rijen.length===0) return;
+
+  const colLabel=44;
+  const colDay=(maxW-colLabel)/dagheaders.length;
+  const rowH=7.4;
+  const totH=(rijen.length+1)*rowH;
+  let y=startY+4;
+  // Eventueel naar nieuwe pagina
+  y=extraPaginaIndienNodig(pdf, y, totH+12);
+
+  // Sectiekop
+  pdf.setFont('helvetica','bold');
+  pdf.setFontSize(11*schaal);
+  pdf.setTextColor(...blauw);
+  pdf.text('De komende vijf dagen', x, y);
+  y+=4.5;
+
+  // Header-rij: één doorlopende blauwe balk over de volle breedte (geen gaps tussen cellen)
+  pdf.setFillColor(...blauw);
+  pdf.rect(x, y, maxW, rowH, 'F');
+  // Teksten per dag-kolom op de balk plaatsen
+  let cx=x+colLabel;
+  pdf.setTextColor(255,255,255);
+  dagheaders.forEach(dh=>{
+    pdf.setFont('helvetica','bold');
+    pdf.setFontSize(8);
+    pdf.text(dh.dag, cx+colDay/2, y+3, {align:'center'});
+    pdf.setFontSize(7);
+    pdf.setFont('helvetica','normal');
+    pdf.text(dh.datum, cx+colDay/2, y+5.4, {align:'center'});
+    cx+=colDay;
+  });
+  y+=rowH;
+
+  // Data-rijen
+  pdf.setDrawColor(214,228,232);
+  pdf.setLineWidth(0.2);
+  rijen.forEach((rij,index)=>{
+    cx=x;
+    // Label-cel met lichte achtergrond
+    pdf.setFillColor(238,245,246);
+    pdf.rect(cx, y, colLabel, rowH, 'F');
+    pdf.rect(cx, y, colLabel, rowH, 'S');
+    pdf.setTextColor(34,34,34);
+    pdf.setFont('helvetica','bold');
+    pdf.setFontSize(8);
+    pdf.text(rij.label, cx+2, y+4.7);
+    cx+=colLabel;
+    // Waarde-cellen
+    pdf.setFont('helvetica','normal');
+    pdf.setFontSize(index<2?10:9);if(index<2){pdf.setFont('helvetica','bold');pdf.setTextColor(18,68,83);}
+    rij.waarden.forEach(val=>{
+      pdf.setFillColor(...(index%2?[245,249,250]:[255,255,255]));pdf.rect(cx,y,colDay,rowH,'F');pdf.rect(cx, y, colDay, rowH, 'S');
+      pdf.text(val||'–', cx+colDay/2, y+4.7, {align:'center'});
+      cx+=colDay;
+    });
+    y+=rowH;
+  });
+}
+
+/* ── Auto-save per dag ── */
+const SAVE_PREFIX='wb_stefan_rr_draft_';
+function huidigeDatumKey(){ const el=document.getElementById('doc-datum'); return (el && el.value) ? el.value : vandaagISO(); }
+function saveKey(){ return SAVE_PREFIX+huidigeDatumKey(); }
+function gedeeldeSyncBeschikbaar(){ return false; }
+let laatstGeschrevenTs = 0;
+function bouwDraftObject(){
+  const d={__ts:Date.now()}; if(window.RRTable?.snapshot()?.date===huidigeDatumKey())d.rrTable=RRTable.snapshot();
+  document.querySelectorAll('[data-save]').forEach(el=>{ d[el.getAttribute('data-save')]=el.innerHTML; });
+  d.verborgen = Array.from(document.querySelectorAll('.sectie.verborgen')).map(s=>s.id);
+  d.tijd = document.getElementById('doc-tijd')?.value || '';
+  return d;
+}
+function saveDraft(){
+  if(hasPendingSave){hasPendingSave=false;clearTimeout(saveTimer);}
+  window.rrProtectedDate=huidigeDatumKey();
+  const d=bouwDraftObject();
+  laatstGeschrevenTs=d.__ts;
+  try{ localStorage.setItem(saveKey(), JSON.stringify(d)); if(window.WBRecent) WBRecent.capture(saveKey(),d); toonSaveStatus(d.__ts); }catch(e){ if(window.WBRecent) WBRecent.storageError(); }
+  // Schrijf ook naar gedeelde KV (best-effort, blokkeert UI niet)
+  if(gedeeldeSyncBeschikbaar()) WBSync.putJson(saveKey(), d).catch(()=>{});
+}
+function leegForm(){
+  window.rrProtectedDate='';
+  // Reset secties zichtbaar; teksten leegmaken zodat placeholders verschijnen
+  document.querySelectorAll('.tekstvak[data-save]').forEach(el=>{ el.innerHTML=''; });
+  document.querySelectorAll('[data-save][data-prefix]').forEach(el=>{ el.textContent=el.getAttribute('data-prefix'); });
+  document.querySelectorAll('.sectie').forEach(s=>s.classList.remove('verborgen'));
+  document.querySelectorAll('.tekstvak[data-save]').forEach(s=>s.textContent='');
+  document.querySelector('[data-save="vandaag-prefix"]').textContent='VANDAAG';
+  document.querySelectorAll('.sectie-toggle input[type=checkbox]').forEach(cb=>{cb.checked=true});
+  document.getElementById('doc-tijd').value='';
+  toonVerborgenBar();
+}
+function pasDraftToe(d, voorvoegsel='Hersteld'){
+  if(!d || typeof d!=='object') return false;
+  if(['vandaag','avond','morgen','komend'].some(k=>typeof d[k]==='string'&&d[k].trim()))window.rrProtectedDate=huidigeDatumKey();
+  // Niet overschrijven als de gebruiker net iets typt en zijn versie nieuwer is
+  document.querySelectorAll('[data-save]').forEach(el=>{
+    const k=el.getAttribute('data-save');
+    if(d[k]!=null) el.innerHTML=d[k];
+  });
+  document.querySelectorAll('.sectie').forEach(s=>s.classList.remove('verborgen'));
+  if(Array.isArray(d.verborgen)){
+    d.verborgen.forEach(id=>document.getElementById(id)?.classList.add('verborgen'));
+  }
+  syncSectiesNaarCheckboxes();
+  if(d.tijd!=null) document.getElementById('doc-tijd').value = d.tijd; if(d.rrTable)window.RRTable?.apply(d.rrTable);
+  updateOpgesteldKop();
+  toonVerborgenBar();
+  if(d.__ts){ laatstGeschrevenTs=d.__ts; toonSaveStatus(d.__ts, voorvoegsel); }
+  return true;
+}
+function restoreDraft(){
+  // Lokaal eerst (snel), daarna gedeelde KV checken (mogelijk nieuwer van andere kant)
+  let lokaal=null;
+  try{
+    const j=localStorage.getItem(saveKey()) ?? (localStorage.getItem('wb_stefan_rr_deleted_'+huidigeDatumKey()) ? null : localStorage.getItem('wb_rr_draft_'+huidigeDatumKey()));
+    if(j) lokaal=JSON.parse(j);
+  }catch(e){}
+  if(lokaal){
+    pasDraftToe(lokaal, 'Hersteld');
+  } else {
+    leegForm(); updateOpgesteldKop();
+    document.getElementById('save-status').textContent='💾 Nieuw document ('+huidigeDatumKey()+')';
+  }
+  // Async: probeer KV — als die nieuwer is dan lokaal, overschrijven
+  haalGedeeldeDraft(true);
+}
+
+async function haalGedeeldeDraft(initieel=false){
+  if(!gedeeldeSyncBeschikbaar()) return;
+  if(document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-save], [contenteditable], input, select, textarea')) {
+    // Gebruiker is aan het typen — niet overschrijven
+    return;
+  }
+  try{
+    const targetKey=saveKey(),d=await WBSync.getJson(targetKey);
+    if(targetKey!==saveKey()||document.activeElement?.matches('[data-save], [contenteditable], input, select, textarea')||!d||!d.__ts)return;
+    if(d.__ts > (laatstGeschrevenTs||0) + 500){
+      // Andere kant heeft nieuwere versie → toepassen
+      pasDraftToe(d, initieel?'Hersteld (gedeeld)':'Bijgewerkt door andere kant');
+      try{ localStorage.setItem(saveKey(), JSON.stringify(d)); if(window.WBRecent) WBRecent.capture(saveKey(),d); }catch(e){ if(window.WBRecent) WBRecent.storageError(); }
+    }
+  }catch(e){ /* offline of KV niet beschikbaar — geen probleem, lokaal blijft werken */ }
+}
+// Periodiek pollen voor wijzigingen van de andere kant
+if(window.WBSync){
+  WBSync.initToggle({
+    onEnable(){ haalGedeeldeDraft(true); },
+    onDisable(){ toonSaveStatus(Date.now(), 'Alleen lokaal opgeslagen'); }
+  });
+}
+// Sync-interval: 5 min i.p.v. 30s (Workers-quota sparen); focus-event triggert sneller.
+setInterval(()=>{ if(document.visibilityState==='visible') haalGedeeldeDraft(false); }, 300000);
+// Direct na visibility-change ook pollen (gebruiker kwam terug op tabblad)
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState==='visible') haalGedeeldeDraft(false);
+});
+function toonSaveStatus(ts,voorvoegsel='Opgeslagen'){
+  const el=document.getElementById('save-status'); if(!el) return;
+  const t=new Date(ts);
+  el.textContent=`💾 ${voorvoegsel} · ${huidigeDatumKey()} · ${pad2(t.getHours())}:${pad2(t.getMinutes())}`;
+}
+function wisDraft(){
+  if(!confirm('Opgeslagen tekst van '+huidigeDatumKey()+' wissen?')) return;
+  localStorage.removeItem(saveKey()); localStorage.setItem('wb_stefan_rr_deleted_'+huidigeDatumKey(),'1');
+  location.reload();
+}
+let saveTimer;
+let hasPendingSave=false;
+function debSave(){ const targetKey=saveKey();hasPendingSave=true;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{hasPendingSave=false;if(targetKey===saveKey())saveDraft();},600); }
+function saveDraftNow(){
+  if(!hasPendingSave) return;
+  hasPendingSave=false;
+  clearTimeout(saveTimer);
+  saveDraft();
+}
+
+document.addEventListener('input', e=>{
+  if(e.target.closest('[data-save]')) debSave();
+});
+document.querySelectorAll('.sectie-toggle input[type=checkbox]').forEach(cb=>{
+  cb.addEventListener('change', ()=>{
+    pasSectieToe(cb.getAttribute('data-sec'), cb.checked);
+    saveDraft();
+  });
+});
+document.addEventListener('blur', e=>{
+  if(e.target.closest('[data-save]')) saveDraft();
+},true);
+window.addEventListener('pagehide', saveDraftNow);
+window.addEventListener('beforeunload', saveDraftNow);
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState==='hidden') saveDraftNow();
+});
+
+document.getElementById('doc-datum').value=WBRecent.startDate(vandaagISO());
+document.getElementById('doc-datum').addEventListener('change', ()=>{
+  updateOpgesteldKop();
+  updateDagnamen();
+  RRTable.load();
+  restoreDraft();
+});
+document.getElementById('doc-tijd').addEventListener('change', ()=>{
+  updateOpgesteldKop();
+  saveDraft();
+});
+
+function zetTijdNu(){
+  document.getElementById('doc-tijd').value='';
+  updateOpgesteldKop();
+  saveDraft();
+}
+
+function zetVandaag(){
+  document.getElementById('doc-datum').value=vandaagISO();
+  updateOpgesteldKop();
+  updateDagnamen();
+  RRTable.load();
+  restoreDraft();
+}
+
+/* Alleen opsteltijd = nu; documentdatum en tabel blijven ongewijzigd. */
+function zetNu(){
+  document.getElementById('doc-tijd').value=pad2(new Date().getHours())+':'+pad2(new Date().getMinutes());
+  updateOpgesteldKop();
+  saveDraft();
+}
+/* Instellingen-paneel inklapbaar (standaard dicht) */
+const TOOLBAR_OPEN_KEY='wb_stefan_rr_toolbar_open';
+function toggleInstellingen(force){
+  const tb=document.querySelector('.toolbar');
+  const open = force!=null ? !!force : !tb.classList.contains('instellingen-open');
+  tb.classList.toggle('instellingen-open', open); document.body.classList.toggle('rr-options-open',open);
+  try{ localStorage.setItem(TOOLBAR_OPEN_KEY, open?'1':'0'); }catch(e){}
+}
+try{ if((localStorage.getItem(TOOLBAR_OPEN_KEY)??localStorage.getItem('wb_rr_toolbar_open'))==='1'){document.querySelector('.toolbar').classList.add('instellingen-open');document.body.classList.add('rr-options-open');} }catch(e){}
+
+/* ── Koptekst-grootte ── */
+const KOP_KEY='wb_stefan_rr_kopscale';
+function zetKopScale(v){
+  document.body.style.setProperty('--kop-scale', v);
+  try{ localStorage.setItem(KOP_KEY, v); }catch(e){}
+}
+(function herstelKopScale(){
+  try{
+    const v=localStorage.getItem(KOP_KEY)??localStorage.getItem('wb_rr_kopscale');
+    if(v){
+      document.body.style.setProperty('--kop-scale', v);
+      const sel=document.getElementById('kop-scale-sel');
+      if(sel) sel.value=v;
+    }
+  }catch(e){}
+})();
+
+function gaTerug(){
+  window.top.location.href='/stefan';
+}
+
+
+(function(){
+ const fields=['tmax','tmin','zon','nsk','nsm','bft','ri'],labels=['Max. temperatuur (°C)','Min. temperatuur (°C)','Zonuren','Neerslagkans (%)','Neerslag (mm)','Windkracht (Bft)','Windrichting'],dirs=['N','NNO','NO','ONO','O','OZO','ZO','ZZO','Z','ZZW','ZW','WZW','W','WNW','NW','NNW'];
+ const fmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ const day=t=>fmt.format(new Date(t)).slice(0,10),shift=(d,n)=>new Date(Date.parse(d+'T12:00Z')+n*86400000).toISOString().slice(0,10),keys=d=>[0,1,2,3,4].map(n=>shift(d,n)),okDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00Z'))&&shift(d,0)===d;
+ const age=(s,max,now=Date.now())=>Number.isFinite(Date.parse(s))&&Date.parse(s)<=now+60000&&now-Date.parse(s)<=max;
+ const ver='rr-special-meteogroup-v1',bounds={tmax:[-70,65],tmin:[-70,65],zon:[0,24],nsk:[0,100],nsm:[0,1000],bft:[0,12]};
+ function norm(f,v){
+  if(v==null||/^[\s—–-]*$/.test(String(v)))return null;
+  if(f==='ri'){if(typeof v==='number')return Number.isFinite(v)&&v>=0&&v<=360?v%360:undefined;const i=dirs.indexOf(String(v).replace(/[↓↑←→\s]/g,'').toUpperCase());return i>=0?i*22.5:undefined;}
+  const n=typeof v==='number'?v:Number(String(v).trim().replace(',','.')), [lo,hi]=bounds[f];
+  return !Number.isFinite(n)||n<lo||n>hi||(['tmax','tmin','nsk','bft'].includes(f)&&!Number.isInteger(n))?undefined:n||0;
+ }
+ function grid(g){if(!g||!Array.isArray(g.iy)||!Array.isArray(g.ix)||g.iy.length!==g.ix.length||!(g.dlat>0&&g.dlon>0))return -1;let p=-1,sc=Infinity;g.iy.forEach((v,i)=>{const a=g.lat0+v*g.dlat,b=g.lon0+g.ix[i]*g.dlon,z=(a-51.957)**2+((b-4.437)*Math.cos(51.957*Math.PI/180))**2;if(z<sc){sc=z;p=i;}});return sc<.015?p:-1;}
+ function temp(raw,g,i){try{if(i<0)return null;const b=atob(raw),o=i*2;if(b.length!==g.iy.length*2||o+1>=b.length)return null;const n=(b.charCodeAt(o)|(b.charCodeAt(o+1)<<8))<<16>>16,v=n/10;return n===-32768||v< -70||v>65?null:Math.ceil(v)||0;}catch{return null;}}
+ function rows(tx,tn,city,d,now=Date.now()){
+   const out={...Weather24Table.daily(age(city?.fetched,3*3600000,now)?city:null,keys(d)),tmax:[],tmin:[]};
+   const a=age(tx?.gemaakt_utc,24*3600000,now)?grid(tx?.rooster):-1,b=age(tn?.gemaakt_utc,24*3600000,now)?grid(tn?.rooster):-1;
+   const local=s=>Number.isFinite(Date.parse(s))?fmt.format(new Date(s)).replace(' ','T'):'';
+   for(const date of keys(d)){const prev=shift(date,-1),x=tx?.dagen?.find(n=>n.label===date),n=tn?.nachten?.find(n=>n.label===prev);
+   const max=x&&x.onvolledig!==true?temp(x.txmax,tx.rooster,a):null,min=n&&local(n.start)===prev+'T18:00'&&local(n.eind)===date+'T09:00'?temp(n.tn,tn.rooster,b):null;out.tmax.push(max);out.tmin.push(max!==null&&min!==null&&min>max?null:min);}
+   for(const f of fields)out[f]=out[f].map(v=>norm(f,v)??null);return out;
+ }
+ const current=()=>document.getElementById('doc-datum').value||day(Date.now()),storage=d=>'wb_stefan_rr_tabel_'+d;
+ function empty(d){return {version:ver,date:d,updatedAt:0,resetAt:0,source:{},base:Object.fromEntries(fields.map(f=>[f,[null,null,null,null,null]])),manual:{}}}
+ function validate(v,d){if(!v||v.version!==ver||v.date!==d||!okDate(d)||!Number.isFinite(v.updatedAt)||v.updatedAt<0||v.updatedAt>Date.now()+60000)return null;const s=empty(d);s.updatedAt=v.updatedAt;s.legacy=v.legacy===true;s.resetAt=Number.isFinite(v.resetAt)&&v.resetAt>=0&&v.resetAt<=Date.now()+60000?v.resetAt:0;
+  for(const f of fields){if(!Array.isArray(v.base?.[f])||v.base[f].length!==5)return null;s.base[f]=v.base[f].map(x=>norm(f,x));if(s.base[f].some(x=>x===undefined))return null;}
+  for(const [k,val] of Object.entries(v.manual||{})){const m=/^(tmax|tmin|zon|nsk|nsm|bft|ri):([0-4])$/.exec(k);if(!m||!Number.isFinite(val?.at)||val.at<0||val.at>Date.now()+60000)return null;const n=norm(m[1],val.value);if(n===undefined)return null;s.manual[k]={value:n,at:val.at};}
+  for(const k of ['tx','tn','meteogroup','loadedAt'])if(Number.isFinite(Date.parse(v.source?.[k])))s.source[k]=v.source[k];return s;
+ }
+ function merge(a,b){if(!a)return b;if(!b)return a;const later=b.updatedAt>a.updatedAt?b:a,earlier=later===b?a:b,reset=Math.max(a.resetAt||0,b.resetAt||0),manual={};for(const item of [earlier,later])for(const [k,v] of Object.entries(item.manual||{}))if(v.at>=reset&&(!manual[k]||manual[k].at<=v.at))manual[k]=v;return {...later,manual,resetAt:reset};}
+ function legacy(v,d){if(typeof v?.headers!=='string'||typeof v?.body!=='string')return null;const parse=s=>{const t=document.createElement('template');t.innerHTML=s;return t.content;};const h=[...parse('<table><thead><tr>'+v.headers+'</tr></thead></table>').querySelectorAll('th.dag small')].map(e=>e.textContent.trim()),expected=keys(d).map(x=>x.slice(8)+'-'+x.slice(5,7));if(JSON.stringify(h)!==JSON.stringify(expected))return null;
+  const r=[...parse('<table><tbody>'+v.body+'</tbody></table>').querySelectorAll('tr')];if(r.length!==7)return null;const s=empty(d);s.legacy=true;s.updatedAt=Number.isFinite(v.__ts)&&v.__ts<=Date.now()+60000?v.__ts:Date.now();
+  for(let j=0;j<7;j++){const f=fields[j],c=[...r[j].children];if(c.length!==6||c[0].textContent.toLowerCase().trim()!==labels[j].toLowerCase())return null;for(let i=0;i<5;i++){const n=norm(f,c[i+1].textContent);if(n===undefined)return null;s.base[f][i]=n;}}return s;
+ }
+ let state=null,generation=0;
+ function display(f,v){return v===null?'–':f==='ri'?dirs[Math.round((v%360)/22.5)%16]:String(v).replace('.',',');}
+ function set(el,f,v){el.textContent='';if(f==='ri'&&v!==null){const a=document.createElement('span');a.className='windpijl';a.style.transform='rotate('+v+'deg)';a.textContent='↓';el.append(a,' '+display(f,v));}else el.textContent=display(f,v);}
+ function stamp(s){return Number.isFinite(Date.parse(s))?new Intl.DateTimeFormat('nl-NL',{timeZone:'Europe/Amsterdam',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(s)):'niet beschikbaar';}
+ function status(extra=''){const e=document.getElementById('rr-source-status');if(!e||!state)return;const s=state.source,prior=state.date!==day(Date.now())?'Historische tabel · geen actuele brondata. ':state.legacy?'Oude opgeslagen tabel behouden · ververs bewust met de bronknop. ':'';e.textContent=prior+'Temperatuur Speciale MOS/MIX: TX '+stamp(s.tx)+' · TN '+stamp(s.tn)+' · overige cijfers MeteoGroup '+stamp(s.meteogroup)+'. Minima: voorafgaande nacht (18–09 uur).'+(Object.keys(state.manual).length?' Eigen waarden zijn onderstreept.':'')+(extra?' '+extra:'');}
+ function render(){if(!state)return;const t=document.getElementById('vijfdaagse-dagen'),b=document.getElementById('vijfdaagse-body');t.replaceChildren(document.createElement('th'));keys(state.date).forEach(d=>{const th=document.createElement('th');th.className='dag';th.scope='col';th.append(['ZO','MA','DI','WO','DO','VR','ZA'][new Date(d+'T12:00Z').getUTCDay()],document.createElement('br'));const sm=document.createElement('small');sm.textContent=d.slice(8)+'-'+d.slice(5,7);th.append(sm);t.append(th);});b.replaceChildren();
+  fields.forEach((f,j)=>{const row=document.createElement('tr');row.dataset.field=f;const label=document.createElement('td');label.className='rij-label';label.textContent=labels[j];row.append(label);for(let i=0;i<5;i++){const key=f+':'+i,td=document.createElement('td');td.contentEditable='true';td.dataset.rrKey=key;td.setAttribute('aria-label',labels[j]+' '+keys(state.date)[i]);if(f==='ri')td.classList.add('wind-cel');const own=state.manual[key];if(own)td.dataset.rrManual='1';set(td,f,own?own.value:state.base[f][i]);row.append(td);}b.append(row);});status();}
+ function save(){try{if(state?.date===current())localStorage.setItem(storage(current()),JSON.stringify(state));}catch{}}
+ function apply(v){const next=validate(v,current());if(!next)return false;state=merge(state?.date===next.date?state:null,next);save();render();return true;}
+ async function fetchSource(n){const r=await fetch('https://data.weerlab.nl/'+n+'.json',{cache:'no-store',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error(n);return r.json();}
+ async function refresh(reset=false){const d=current();if(!okDate(d)||d!==day(Date.now())){status('Historische datum: niet vernieuwen.');return false;}const gen=++generation;status('Bronnen controleren…');
+  const r=await Promise.allSettled([fetchSource('wgt_tx_dagen'),fetchSource('wgt_nachten'),WeatherProSrc.feedCity('rotterdam')]);if(gen!==generation||d!==current())return false;
+  const [tx,tn,city]=r.map(a=>a.status==='fulfilled'?a.value:null),out=rows(tx,tn,city,d),complete=fields.every(f=>out[f].every(v=>v!==null));
+  if(state?.updatedAt>0&&!complete){status('Bron onvolledig; opgeslagen tabel behouden.');return false;}
+  if(!state||state.date!==d)state=empty(d);if(state.legacy&&!reset){status();return false;}if(document.activeElement?.matches('[data-rr-key]')){status('Rond eerst de handmatige aanpassing af.');return false;}
+  const previous=state,now=Date.now();state={...empty(d),base:out,updatedAt:now,source:{tx:tx?.gemaakt_utc,tn:tn?.gemaakt_utc,meteogroup:city?.fetched,loadedAt:new Date(now).toISOString()},manual:reset?{}:previous.manual,resetAt:reset?now:previous.resetAt||0};save();render();if(!complete)status('Streepje = ontbrekende bronwaarde.');return true;
+ }
+ function load(){++generation;const d=current();let old;try{old=JSON.parse(localStorage.getItem(storage(d))??localStorage.getItem('wb_rr_tabel_'+d)??'null');}catch{}state=validate(old,d)||legacy(old,d)||empty(d);render();if(d===day(Date.now())&&!state.legacy&&!age(state.source?.loadedAt,5*60000))refresh(false);}
+ function capture(el){const key=el?.dataset.rrKey;if(!key||!state||state.date!==current())return;const [f,i]=key.split(':'),prior=state.manual[key],prev=prior?prior.value:state.base[f][i],val=norm(f,el.textContent);if(val===undefined){el.setAttribute('aria-invalid','true');return false;}el.removeAttribute('aria-invalid');if(val===prev)return true;const now=Date.now();state.manual[key]={value:val,at:now};state.updatedAt=now;el.dataset.rrManual='1';save();status();debSave();return true;}
+ document.addEventListener('input',e=>{if(e.target.matches('[data-rr-key]'))capture(e.target);});
+ document.addEventListener('focusin',e=>{const td=e.target;if(td.matches?.('[data-rr-key]')){const r=document.createRange(),s=window.getSelection();r.selectNodeContents(td);s.removeAllRanges();s.addRange(r);}});
+ document.addEventListener('blur',e=>{const el=e.target,key=el.dataset?.rrKey;if(!key||!state)return;capture(el);el.removeAttribute('aria-invalid');const [f,i]=key.split(':'),own=state.manual[key];set(el,f,own?own.value:state.base[f][i]);},true);
+ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-rr-key]')){e.preventDefault();e.target.blur();}});
+ document.addEventListener('paste',e=>{if(!e.target.matches('[data-rr-key]'))return;e.preventDefault();document.execCommand('insertText',false,e.clipboardData?.getData('text/plain')||'');});
+ async function refreshAndSave(){if(current()!==day(Date.now())){status('Historische datum: tabel bewaard.');return;}const reset=state?.legacy===true;if(reset&&!confirm('Dit formulier bevat oudere opgeslagen cijfers. Vervang ze door actuele brondata?'))return;if(await refresh(reset))saveDraft();}
+ async function resetAndSave(){if(current()!==day(Date.now())){status('Historische datum: tabel bewaard.');return;}if(confirm('Actuele brondata ophalen en alle eigen tabelaanpassingen vervangen?')&&await refresh(true))saveDraft();}
+ function replaceSnapshot(v){const next=validate(v,current());if(!next)return false;++generation;state=next;save();render();return true;}
+ window.RRTable={load,refresh,apply,replace:replaceSnapshot,snapshot:()=>state,rows,validate,merge,refreshAndSave,resetAndSave};
+ window.herlaadTabel=refreshAndSave;
+})();
+
+RRTable.load();updateOpgesteldKop();updateDagnamen();
+// Tijd-deel automatisch ververs elke minuut zodat "om HH:MM uur" actueel blijft
+setInterval(updateOpgesteldKop, 60*1000);
+restoreDraft();
+</script>
+<p id="rr-sun-footer" style="font:600 12px/1.6 system-ui,sans-serif;color:#607985;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px;max-width:1060px;margin:12px auto 10px;padding:0 20px;break-inside:avoid" aria-label="Zon op en onder Rotterdam"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" style="flex:none" xmlns="http://www.w3.org/2000/svg"><g stroke="#db8e26" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4.6" fill="#ffd46a"/><path d="M12 2.2v3.2m0 13.2v3.2M2.2 12h3.2m13.2 0h3.2M5.07 5.07l2.26 2.26m9.34 9.34 2.26 2.26m0-13.86-2.26 2.26m-9.34 9.34-2.26 2.26" fill="none"/></g></svg><span id="rr-sun-text"></span></p>
+<script>/* Shared Rijnmond editor only. Both origins call their own same-origin path.
+ No background polling; deliberate load and version-checked save. Ordinary local autosave stays on.
+*/
+(function(){'use strict';
+ const date=document.getElementById('doc-datum'),host=document.querySelector('.toolbar-actions');if(!date||!host||!window.RRTable)return;
+ const base=location.hostname==='weerlab.nl'?'/api/rijnmond-shared/':'/cms/api/rijnmond-shared/';
+ const localDay=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const slot=()=>{const h=+new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Amsterdam',hour:'2-digit',hourCycle:'h23'}).format(new Date());return h>=14?'14:00':h>=10?'10:00':'04:00'};
+ const names=['vandaag','vandaag-prefix','avond','morgen','komend'];const el=k=>document.querySelector('[data-save="'+k+'"]');
+ const label=document.createElement('label');label.textContent='Gedeelde editie ';const edition=document.createElement('select');edition.id='rr-shared-edition';for(const v of ['04:00','10:00','14:00'])edition.append(new Option(v,v));edition.value=slot();label.append(edition);
+ const button=(name,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=name;b.addEventListener('click',fn);return b};
+ const status=document.createElement('p');status.id='rr-shared-status';status.setAttribute('role','status');status.style.cssText='font-size:12px;color:#52717c;margin:8px 0 0;';
+ let selected=date.value,known=null,hasSnapshot=false,busy=false,generation=0;const backKey=()=> 'rr_shared_local_backup_'+date.value;
+ function paint(msg){status.textContent=msg;load.disabled=busy;save.disabled=busy||!hasSnapshot;edition.disabled=busy;try{restore.hidden=!localStorage.getItem(backKey())}catch{restore.hidden=true} }
+ const load=button('Gedeeld concept laden',()=>loadNow(true));load.id='rr-shared-load';const save=button('Gedeeld concept opslaan',saveNow);save.id='rr-shared-save';const restore=button('Eigen reserveconcept laden',restoreBackup);restore.id='rr-shared-restore';restore.hidden=true;const bar=document.createElement('div');bar.className='rr-shared-controls';bar.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid #dce7ea;margin-top:12px;padding-top:12px';status.style.flex='1 1 200px';status.style.margin='0';bar.append(label,load,save,restore,status);host.parentElement.after(bar);
+ function snapshot(){const t=structuredClone(RRTable.snapshot());t.legacy=t.legacy===true;t.source=Object.fromEntries(Object.entries(t.source||{}).filter(([,v])=>typeof v==='string'&&Number.isFinite(Date.parse(v))));const hidden=[...document.querySelectorAll('.sectie.verborgen')].map(e=>e.id);if(edition.value==='14:00'&&!hidden.includes('sec-vandaag'))hidden.push('sec-vandaag');return {day:date.value,edition:edition.value,time:document.getElementById('doc-tijd').value,hidden,text:Object.fromEntries(names.map(k=>[k,el(k)?.innerText||''])),table:t}}
+ function backup(){try{const key='rr_shared_local_backup_'+date.value;localStorage.setItem(key,JSON.stringify({createdAt:Date.now(),draft:bouwDraftObject(),sharedEdition:edition.value}));return true;}catch{return false;}}
+ function enforceEdition(){const h=edition.value==='14:00',cb=document.querySelector('[data-sec="sec-vandaag"]');if(h)document.getElementById('sec-vandaag').classList.add('verborgen');if(cb){cb.disabled=h;syncSectiesNaarCheckboxes();}}
+ function restoreBackup(){try{const b=JSON.parse(localStorage.getItem(backKey())||'null');if(!b?.draft||!confirm('Je eigen lokale reserveconcept terugzetten? Dit wordt niet gedeeld opgeslagen.'))return;if(b.draft.rrTable&&!RRTable.replace(b.draft.rrTable)){paint('Reserve-tabel is ongeldig; niets teruggezet.');return;}window.rrSharedDay=date.value;pasDraftToe(b.draft,'Lokale reserveversie');edition.value=b.sharedEdition||'04:00';enforceEdition();saveDraft();hasSnapshot=false;paint('Eigen reserveconcept geladen; kopieer je wijzigingen en laad de gedeelde versie om ze bewust samen te voegen.');}catch{paint('Lokale reservekopie niet beschikbaar.');}}
+ function apply(s){const doc=s.document;if(!doc||doc.day!==date.value||!RRTable.replace(doc.table))return false;window.rrSharedDay=date.value;for(const k of names)if(el(k))el(k).textContent=doc.text[k];edition.value=doc.edition;document.getElementById('doc-tijd').value=doc.time;document.querySelectorAll('.sectie').forEach(e=>e.classList.toggle('verborgen',doc.hidden.includes(e.id)));if(typeof syncSectiesNaarCheckboxes==='function')syncSectiesNaarCheckboxes();if(typeof toonVerborgenBar==='function')toonVerborgenBar();if(typeof updateOpgesteldKop==='function')updateOpgesteldKop();enforceEdition();window.rrProtectedDate=date.value;saveDraft();return true;}
+ function desc(s){return 'Versie '+s.revision+' · '+s.document.edition+' · bewerkt door '+(s.updatedBy==='ed'?'Ed':'Stefan')+'.';}
+ async function query(d){const r=await fetch(base+d,{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw Error('Toegang of verbinding niet beschikbaar');return r.json();}
+ async function loadNow(explicit){if(busy)return;const d=date.value,gen=++generation;busy=true;paint('Gedeelde versie controleren…');try{const s=await query(d);if(gen!==generation||d!==date.value)return;known=s.revision;if(s.revision===0){hasSnapshot=true;paint('Nog geen gedeeld concept. Sla bewust deze versie op om te beginnen.');return;}if(!explicit){hasSnapshot=false;paint(desc(s)+' Klik op Laden om de gedeelde versie te bekijken. Lokale tekst is behouden.');return;}if(!confirm('De gedeelde Rijnmond-versie laden? Je huidige lokale concept blijft in een lokale reservekopie.')){hasSnapshot=false;paint('Lokale tekst behouden; gedeelde versie niet geladen.');return;}if(!backup()){hasSnapshot=false;paint('Reservekopie kon niet worden gemaakt. Lokale tekst behouden.');return;}if(!apply(s)){hasSnapshot=false;paint('Gedeelde tabel kon niet veilig worden geladen. Lokale tekst behouden.');return;}hasSnapshot=true;paint(desc(s)+' Geladen. Wijzigingen kun je opslaan.');}catch(e){known=null;hasSnapshot=false;paint('Gedeelde opslag niet beschikbaar; lokaal opslaan blijft werken.');}finally{busy=false;paint(status.textContent);}}
+ async function saveNow(){if(busy||!hasSnapshot||known===null)return;const d=date.value,rev=known,gen=++generation;const doc=snapshot();if(!confirm('Deze Rijnmond-tekst en vijfdaagse tabel als gedeeld concept opslaan voor Ed en Stefan?'))return;saveDraft();busy=true;paint('Gedeeld concept opslaan…');try{const r=await fetch(base+d,{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({expectedRevision:rev,document:doc})});const s=await r.json();if(gen!==generation||d!==date.value)return;if(r.status===409){hasSnapshot=false;known=s.revision;backup();paint('Conflict: '+desc(s)+' Jouw wijzigingen blijven lokaal staan. Laad de gedeelde versie pas nadat je je tekst hebt veiliggesteld.');return;}if(!r.ok)throw Error(s.error||'Fout');known=s.revision;hasSnapshot=true;window.rrSharedDay=d;paint(desc(s)+' Gedeeld opgeslagen.');}catch(e){paint('Niet gedeeld opgeslagen: '+e.message+'. Jouw lokale concept blijft behouden.');}finally{busy=false;paint(status.textContent);}}
+ edition.addEventListener('change',()=>{if(edition.value==='14:00'){document.getElementById('sec-vandaag').classList.add('verborgen');syncSectiesNaarCheckboxes();toonVerborgenBar();window.rrProtectedDate=date.value;saveDraft();}else{document.getElementById('sec-vandaag').classList.remove('verborgen');syncSectiesNaarCheckboxes();toonVerborgenBar();saveDraft();}enforceEdition();});
+ function dateChanged(){if(date.value===selected)return;selected=date.value;++generation;known=null;hasSnapshot=false;busy=false;edition.value=date.value===localDay()?slot():'04:00';enforceEdition();loadNow(false);}
+ date.addEventListener('change',dateChanged);document.addEventListener('click',()=>queueMicrotask(dateChanged));enforceEdition();paint('Gedeelde versie controleren…');loadNow(false);
+})();
+</script></body>
+</html>
